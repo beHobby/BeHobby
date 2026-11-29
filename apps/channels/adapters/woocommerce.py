@@ -1,8 +1,11 @@
 """WooCommerce REST API v3 on behobby.com (consumer key + secret over HTTPS).
 
 Products are variable: product SKU = type letter + BrickLink number (S75367-1), and each
-variation SKU adds condition + BrickLink colour id (S75367-1N0, P3001U5). A lot's
-external id here is "<product id>:<variation id>".
+variation SKU adds condition + a colour number (S75367-1N0, P2821N51). That colour number is
+the shop's own (Bricqer's), not BrickLink's: P2821N51 is Medium Nougat, BrickLink colour 150.
+So the colour comes from the variation's colour attribute (pa_color), matched by name to our
+BrickLink colours; the number is only used when a variation has no colour name (sets: 0).
+A lot's external id here is "<product id>:<variation id>".
 
 Creating new products with full content (titles, descriptions, images, categories) is a
 later step; until then a push only updates existing variations.
@@ -12,7 +15,7 @@ import re
 from datetime import datetime
 from decimal import Decimal
 
-from apps.catalog.models import ItemType
+from apps.catalog.models import Color, ItemType
 from apps.channels.credentials import channel_secrets
 from apps.channels.http import ChannelError
 from apps.sales.models import SalesOrder
@@ -23,7 +26,7 @@ PER_PAGE = 100
 # Ask WordPress only for the fields we read: full products carry images, translations and
 # meta data and are many times larger and slower to build.
 PRODUCT_FIELDS = "id,sku"
-VARIATION_FIELDS = "id,sku,stock_quantity,regular_price,price"
+VARIATION_FIELDS = "id,sku,stock_quantity,regular_price,price,attributes"
 BATCH = 100  # products per round of parallel variation requests
 WORKERS = 8  # parallel requests to the shop; kept low so the site stays fast for buyers
 TYPE_LETTERS = {t.value for t in ItemType}
@@ -51,6 +54,20 @@ def parse_variation_sku(product_sku: str, variation_sku: str):
     if not m:
         return None
     return product_sku[0], product_sku[1:], m["condition"], int(m["color"])
+
+
+def color_key(name: str) -> str:
+    """'Light Bluish Gray', 'light-bluish-gray' and 'Light Bluish Grey' all give 'lightbluishgray'."""
+    return re.sub(r"[^a-z0-9]", "", (name or "").lower().replace("grey", "gray"))
+
+
+def color_name(attributes) -> str:
+    """The colour name from a variation's attributes or an order line's meta data, '' when none."""
+    for a in attributes or []:
+        key = (a.get("slug") or a.get("key") or a.get("name") or "").lower()
+        if key in ("pa_color", "pa_colour", "color", "colour"):
+            return str(a.get("option") or a.get("display_value") or a.get("value") or "")
+    return ""
 
 
 def _when(value) -> datetime | None:
@@ -83,6 +100,24 @@ class WooCommerceAdapter(ChannelAdapter):
         self.api = channel.base_url.rstrip("/") + "/wp-json/wc/v3"
         self._auth = None
         self.progress = None  # optional callable(done, total) for long reads
+        self._colors = None
+
+    @property
+    def colors(self) -> dict[str, int]:
+        """Our colours by name key -> BrickLink colour id (names used twice are left out)."""
+        if self._colors is None:
+            seen: dict[str, set] = {}
+            for pk, name in Color.objects.values_list("id", "name"):
+                seen.setdefault(color_key(name), set()).add(pk)
+            self._colors = {k: next(iter(ids)) for k, ids in seen.items() if len(ids) == 1}
+        return self._colors
+
+    def _color(self, name: str, number: int | None):
+        """(BrickLink colour id, ok). A colour name wins; a name we don't know means no match."""
+        if name:
+            pk = self.colors.get(color_key(name))
+            return (pk, True) if pk is not None else (None, False)
+        return number, True
 
     @property
     def auth(self):
@@ -130,10 +165,13 @@ class WooCommerceAdapter(ChannelAdapter):
                 self.progress(min(start + BATCH, len(products)), len(products))
         return lots
 
-    @staticmethod
-    def _lot(product: dict, v: dict) -> RemoteLot:
+    def _lot(self, product: dict, v: dict) -> RemoteLot:
         parsed = parse_variation_sku(product.get("sku", ""), v.get("sku", ""))
         item_type, number, condition, color_id = parsed or (None, None, "U", None)
+        if parsed:
+            color_id, ok = self._color(color_name(v.get("attributes")), color_id)
+            if not ok:
+                item_type = None  # reported as not mapped, with its SKU
         return RemoteLot(
             external_id=f"{product['id']}:{v['id']}", item_type=item_type, number=number,
             color_id=color_id, condition=condition, completeness="",
@@ -150,8 +188,7 @@ class WooCommerceAdapter(ChannelAdapter):
             params["modified_after"] = since.isoformat()
         return [self._order(o) for o in self._get_all("/orders", "/orders", **params)]
 
-    @staticmethod
-    def _order(o: dict) -> RemoteOrder:
+    def _order(self, o: dict) -> RemoteOrder:
         lines, subtotal = [], Decimal("0")
         for li in o.get("line_items", []):
             qty = int(li.get("quantity") or 0)
@@ -164,6 +201,10 @@ class WooCommerceAdapter(ChannelAdapter):
             if m:
                 parsed = parse_variation_sku(m["product"], sku)
             item_type, number, condition, color_id = parsed or (None, None, "U", None)
+            if parsed:
+                color_id, ok = self._color(color_name(li.get("meta_data")), color_id)
+                if not ok:
+                    item_type = None
             lines.append(RemoteOrderLine(
                 external_lot_id=f"{li.get('product_id')}:{li.get('variation_id')}", item_type=item_type,
                 number=number, color_id=color_id, condition=condition, quantity=qty,

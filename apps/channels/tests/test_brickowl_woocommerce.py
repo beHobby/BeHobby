@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from apps.catalog.models import CatalogExternalId
+from apps.catalog.models import CatalogExternalId, Color
 from apps.channels.adapters.brickowl import BrickOwlAdapter, bo_condition
 from apps.channels.adapters.woocommerce import WooCommerceAdapter, parse_variation_sku
 from apps.channels.models import Channel
@@ -194,4 +194,34 @@ def test_woocommerce_asks_only_for_needed_fields(woo_channel):
                .add("GET", r"/products/10/variations$", []))
     WooCommerceAdapter(woo_channel, session=session).fetch_inventory()
     assert session.calls[0]["query"]["_fields"] == "id,sku"
-    assert session.calls[1]["query"]["_fields"] == "id,sku,stock_quantity,regular_price,price"
+    assert session.calls[1]["query"]["_fields"] == "id,sku,stock_quantity,regular_price,price,attributes"
+
+
+def test_woocommerce_colour_comes_from_the_colour_name_not_the_sku_number(woo_channel, stock):
+    Color.objects.create(id=150, name="Medium Nougat")
+    Color.objects.create(id=86, name="Light Bluish Gray")
+    colour = lambda name: [{"id": 4, "name": "Color", "slug": "pa_color", "option": name},
+                           {"id": 5, "name": "Condition", "slug": "pa_condition", "option": "New"}]
+    session = (FakeSession()
+               .add("GET", r"/products$", [{"id": 10, "sku": "P2821"}, {"id": 20, "sku": "S75367-1"}])
+               .add("GET", r"/products/10/variations$", [
+                   {"id": 11, "sku": "P2821N51", "stock_quantity": 40, "price": "0.10", "attributes": colour("Medium Nougat")},
+                   {"id": 12, "sku": "P2821N34", "stock_quantity": 5, "price": "0.10", "attributes": colour("Light Bluish Grey")},
+                   {"id": 13, "sku": "P2821N8", "stock_quantity": 3, "price": "0.10", "attributes": colour("Unknown Pink")}])
+               .add("GET", r"/products/20/variations$", [
+                   {"id": 21, "sku": "S75367-1U0", "stock_quantity": 3, "price": "549.99", "attributes": []}]))
+    lots = {l.sku: l for l in WooCommerceAdapter(woo_channel, session=session).fetch_inventory()}
+    assert (lots["P2821N51"].item_type, lots["P2821N51"].number, lots["P2821N51"].color_id) == ("P", "2821", 150)
+    assert lots["P2821N34"].color_id == 86  # grey/gray and case don't matter
+    assert lots["P2821N8"].item_type is None  # a colour we don't know is reported, never guessed from the number
+    assert lots["S75367-1U0"].color_id == 0  # no colour name: the number is used
+
+
+def test_woocommerce_order_line_colour_comes_from_meta_data(woo_channel, stock):
+    Color.objects.create(id=150, name="Medium Nougat")
+    order = {"id": 1, "number": "1", "status": "processing", "currency": "EUR", "total": "4.00",
+             "line_items": [{"product_id": 10, "variation_id": 11, "sku": "P2821N51", "quantity": 40, "total": "4.00",
+                             "total_tax": "0", "meta_data": [{"key": "pa_color", "value": "medium-nougat",
+                                                              "display_key": "Color", "display_value": "Medium Nougat"}]}]}
+    [o] = WooCommerceAdapter(woo_channel, session=FakeSession().add("GET", r"/orders$", [order])).fetch_orders(None)
+    assert (o.lines[0].item_type, o.lines[0].number, o.lines[0].color_id, o.lines[0].condition) == ("P", "2821", 150, "N")
