@@ -75,7 +75,11 @@ class Lot(TimeStamped):
 
     @property
     def variation_sku(self) -> str:
-        """WooCommerce variation SKU: product SKU + condition + BrickLink colour id (S75367-1N0)."""
+        """Variation SKU in BrickLink terms: product SKU + condition + BrickLink colour id (S75367-1N0).
+
+        Existing behobby.com variations use the shop's own colour numbers instead (P2821N51 is
+        Medium Nougat, BrickLink 150), so never match shop variations on this; use the colour name.
+        """
         return f"{self.item.sku}{self.condition}{self.color_id}"
 
 
