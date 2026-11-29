@@ -43,36 +43,64 @@ class Transport:
 
     def request(self, method: str, url: str, *, params=None, json=None, data=None, headers=None, auth=None,
                 endpoint_label: str | None = None):
+        self._check_budget(1)
+        call = {"method": method, "url": url, "params": params, "json": json, "data": data, "headers": headers,
+                "auth": auth, "endpoint_label": endpoint_label}
+        return self._finish(call, self._send(call))
+
+    def request_many(self, calls: list[dict], *, workers: int = 8) -> list:
+        """Send several requests at once (same keys as request()). Answers come back in order.
+
+        Only the HTTP part runs in threads; logging and health checks stay in this thread,
+        so the database is used from one connection. Raises like request() at the first
+        failed answer.
+        """
+        from concurrent.futures import ThreadPoolExecutor
+
+        if not calls:
+            return []
+        self._check_budget(len(calls))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            outcomes = list(pool.map(self._send, calls))
+        return [self._finish(call, outcome) for call, outcome in zip(calls, outcomes)]
+
+    def _check_budget(self, needed: int):
         budget = self.channel.daily_call_budget
-        if budget and calls_last_24h(self.channel) >= budget:
+        if budget and calls_last_24h(self.channel) + needed > budget:
             self._mark(Channel.Status.DEGRADED, f"Daily call budget of {budget} reached")
             raise BudgetExceeded(f"{self.channel}: daily call budget of {budget} reached")
 
+    def _send(self, call: dict):
+        """HTTP only, no database: safe to run in a thread. Returns (response or exception, duration ms)."""
         started = time.monotonic()
-        status_code = None
         try:
-            response = self.session.request(
-                method, url, params=params, json=json, data=data, headers=headers, auth=auth,
-                timeout=TIMEOUT_SECONDS,
+            result = self.session.request(
+                call["method"], call["url"], params=call.get("params"), json=call.get("json"),
+                data=call.get("data"), headers=call.get("headers"), auth=call.get("auth"), timeout=TIMEOUT_SECONDS,
             )
-            status_code = response.status_code
         except requests.RequestException as exc:
-            self._mark(Channel.Status.DOWN, f"{type(exc).__name__}: {exc}")
-            raise ChannelUnavailable(f"{self.channel}: {exc}") from exc
-        finally:
-            ApiCall.objects.create(
-                channel=self.channel, service=self.service, method=method,
-                endpoint=(endpoint_label or url.split("?")[0])[:300], status_code=status_code,
-                duration_ms=int((time.monotonic() - started) * 1000),
-            )
+            result = exc
+        return result, int((time.monotonic() - started) * 1000)
 
+    def _finish(self, call: dict, outcome):
+        result, duration_ms = outcome
+        failed = isinstance(result, Exception)
+        ApiCall.objects.create(
+            channel=self.channel, service=self.service, method=call["method"],
+            endpoint=(call.get("endpoint_label") or call["url"].split("?")[0])[:300],
+            status_code=None if failed else result.status_code, duration_ms=duration_ms,
+        )
+        if failed:
+            self._mark(Channel.Status.DOWN, f"{type(result).__name__}: {result}")
+            raise ChannelUnavailable(f"{self.channel}: {result}") from result
+        status_code = result.status_code
         if status_code == 429 or status_code >= 500:
             self._mark(Channel.Status.DOWN, f"HTTP {status_code}")
             raise ChannelUnavailable(f"{self.channel}: HTTP {status_code}")
         if status_code >= 400:
-            raise ChannelError(f"{self.channel}: HTTP {status_code}: {response.text[:500]}")
+            raise ChannelError(f"{self.channel}: HTTP {status_code}: {result.text[:500]}")
         self._mark(Channel.Status.OK, "")
-        return response
+        return result
 
     def _mark(self, status: str, error: str):
         fields = {"status": status, "last_error": error[:2000]}

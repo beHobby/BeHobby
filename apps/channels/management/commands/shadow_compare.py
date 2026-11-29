@@ -14,7 +14,10 @@ class Command(BaseCommand):
 
     def handle(self, *args, channel, **options):
         ch = get_channel(channel)
-        report = compare_inventory(ch, adapter_for(ch))
+        adapter = adapter_for(ch)
+        if hasattr(adapter, "progress"):
+            adapter.progress = lambda done, total: self.stdout.write(f"  read {done:,} of {total:,} products")
+        report = compare_inventory(ch, adapter)
         for line in report.as_lines():
             self.stdout.write(line)
         self.stdout.write("Details are stored in the job run (admin > Job runs).")

@@ -20,6 +20,8 @@ from apps.sales.models import SalesOrder
 from .base import ChannelAdapter, RemoteAddress, RemoteLot, RemoteOrder, RemoteOrderLine, dec
 
 PER_PAGE = 100
+BATCH = 100  # products per round of parallel variation requests
+WORKERS = 8  # parallel requests to the shop; kept low so the site stays fast for buyers
 TYPE_LETTERS = {t.value for t in ItemType}
 VARIATION_SUFFIX = re.compile(r"^(?P<condition>[NU])(?P<color>\d+)$")
 
@@ -76,6 +78,7 @@ class WooCommerceAdapter(ChannelAdapter):
             raise ValueError(f"{channel}: base_url (e.g. https://behobby.com) is required")
         self.api = channel.base_url.rstrip("/") + "/wp-json/wc/v3"
         self._auth = None
+        self.progress = None  # optional callable(done, total) for long reads
 
     @property
     def auth(self):
@@ -84,8 +87,8 @@ class WooCommerceAdapter(ChannelAdapter):
             self._auth = (c["consumer_key"], c["consumer_secret"])
         return self._auth
 
-    def _get_all(self, path: str, label: str, **params) -> list[dict]:
-        rows, page = [], 1
+    def _get_all(self, path: str, label: str, page_from: int = 1, **params) -> list[dict]:
+        rows, page = [], page_from
         while True:
             response = self.transport.request(
                 "GET", self.api + path, params={"per_page": PER_PAGE, "page": page, **params}, auth=self.auth,
@@ -100,20 +103,38 @@ class WooCommerceAdapter(ChannelAdapter):
     # -- inventory -------------------------------------------------------------------------
 
     def fetch_inventory(self) -> list[RemoteLot]:
+        products = self._get_all("/products", "/products", type="variable", status="any")
         lots = []
-        for product in self._get_all("/products", "/products", type="variable", status="any"):
-            variations = self._get_all(f"/products/{product['id']}/variations", "/products/{id}/variations")
-            for v in variations:
-                parsed = parse_variation_sku(product.get("sku", ""), v.get("sku", ""))
-                item_type, number, condition, color_id = parsed or (None, None, "U", None)
-                lots.append(RemoteLot(
-                    external_id=f"{product['id']}:{v['id']}", item_type=item_type, number=number,
-                    color_id=color_id, condition=condition, completeness="",
-                    quantity=int(v.get("stock_quantity") or 0),
-                    price=dec(v.get("regular_price") or v.get("price")),
-                    remote_item_id=str(product["id"]), sku=v.get("sku", ""), raw=v,
-                ))
+        # Variations are asked for several products at a time: one request each is slow on WordPress.
+        for start in range(0, len(products), BATCH):
+            batch = products[start:start + BATCH]
+            answers = self.transport.request_many([
+                {"method": "GET", "url": f"{self.api}/products/{p['id']}/variations",
+                 "params": {"per_page": PER_PAGE, "page": 1}, "auth": self.auth,
+                 "endpoint_label": "/products/{id}/variations"}
+                for p in batch
+            ], workers=WORKERS)
+            for product, answer in zip(batch, answers):
+                variations = answer.json()
+                if len(variations) == PER_PAGE:  # rare: more than 100 variations, read the rest one by one
+                    variations += self._get_all(f"/products/{product['id']}/variations", "/products/{id}/variations",
+                                                page_from=2)
+                lots.extend(self._lot(product, v) for v in variations)
+            if self.progress:
+                self.progress(min(start + BATCH, len(products)), len(products))
         return lots
+
+    @staticmethod
+    def _lot(product: dict, v: dict) -> RemoteLot:
+        parsed = parse_variation_sku(product.get("sku", ""), v.get("sku", ""))
+        item_type, number, condition, color_id = parsed or (None, None, "U", None)
+        return RemoteLot(
+            external_id=f"{product['id']}:{v['id']}", item_type=item_type, number=number,
+            color_id=color_id, condition=condition, completeness="",
+            quantity=int(v.get("stock_quantity") or 0),
+            price=dec(v.get("regular_price") or v.get("price")),
+            remote_item_id=str(product["id"]), sku=v.get("sku", ""), raw=v,
+        )
 
     # -- orders ----------------------------------------------------------------------------
 

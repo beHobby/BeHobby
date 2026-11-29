@@ -154,3 +154,35 @@ def test_brickowl_coloured_boid_maps_through_design_boid(bo_channel, stock):
     lots = BrickOwlAdapter(bo_channel, session=session).fetch_inventory()
     assert [(l.item_type, l.number, l.color_id, l.condition) for l in lots] == [("P", "3001", 11, "U"),
                                                                                 ("P", "3001", 11, "N")]
+
+
+def test_woocommerce_reads_many_products_in_parallel_in_order(woo_channel):
+    from apps.channels.models import ApiCall
+
+    products = [{"id": n, "sku": f"S{n}-1"} for n in range(1, 151)]
+    seen = []
+    session = (FakeSession()
+               .add("GET", r"/products$", lambda call: products[:100] if call["query"]["page"] == "1" else products[100:])
+               .add("GET", r"/products/\d+/variations$", lambda call: [
+                   {"id": 1000 + int(call["path"].split("/")[-2]), "sku": f"S{call['path'].split('/')[-2]}-1U0",
+                    "stock_quantity": 1, "regular_price": "10"}]))
+    adapter = WooCommerceAdapter(woo_channel, session=session)
+    adapter.progress = lambda done, total: seen.append((done, total))
+    lots = adapter.fetch_inventory()
+    assert [l.number for l in lots] == [f"{n}-1" for n in range(1, 151)]
+    assert seen == [(100, 150), (150, 150)]
+    assert ApiCall.objects.filter(service="woocommerce").count() == 2 + 150
+
+
+def test_woocommerce_parallel_read_fails_cleanly_when_shop_is_down(woo_channel):
+    import pytest as _pytest
+
+    from apps.channels.http import ChannelUnavailable
+
+    session = (FakeSession()
+               .add("GET", r"/products$", [{"id": 1, "sku": "S1-1"}, {"id": 2, "sku": "S2-1"}])
+               .add("GET", r"/products/\d+/variations$", {"code": "error"}, status=503))
+    with _pytest.raises(ChannelUnavailable):
+        WooCommerceAdapter(woo_channel, session=session).fetch_inventory()
+    woo_channel.refresh_from_db()
+    assert woo_channel.status == "down"
