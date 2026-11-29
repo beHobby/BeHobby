@@ -6,8 +6,9 @@ them to BrickLink numbers through CatalogExternalId / ColorExternalId (filled fr
 Rebrickable dumps and BrickOwl's catalog lookup); a lot that does not map yet is still
 returned, with item_type None, so the comparison report can list it.
 
-Field names follow BrickOwl's documentation; shadow mode is where we confirm them against
-real answers before anything is ever pushed.
+BrickOwl documents request parameters but not its answers, so response field names here
+are best guesses; `manage.py probe_channel BrickOwl` prints the real ones (names only) to
+confirm them before anything is ever pushed. Rate limit: 600 requests a minute.
 """
 
 from datetime import datetime, timezone as dt_timezone
@@ -201,10 +202,15 @@ class BrickOwlAdapter(ChannelAdapter):
             boid = self.boid_for(lot)
             if not boid:
                 raise ChannelError(f"No BrickOwl id known for {lot.item} colour {lot.color_id}")
-            created = self._post(
-                "/inventory/create", boid=boid, quantity=quantity, price=price_str,
-                condition=bo_condition(lot.condition, lot.completeness),
-            )
+            fields = {"boid": boid, "quantity": quantity, "price": price_str,
+                      "condition": bo_condition(lot.condition, lot.completeness), "external_id": str(lot.pk)}
+            if lot.item.item_type == "P":  # BrickOwl requires its own colour id for parts
+                self._load_maps()
+                bo_color = next((k for k, v in self._colors.items() if v == lot.color_id), None)
+                if bo_color is None:
+                    raise ChannelError(f"No BrickOwl colour known for BrickLink colour {lot.color_id}")
+                fields["color_id"] = bo_color
+            created = self._post("/inventory/create", **fields)
             return str(created["lot_id"])
         if quantity <= 0:
             self._post("/inventory/delete", lot_id=external_id)

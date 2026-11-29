@@ -62,3 +62,21 @@ def test_woocommerce_inventory_reads_variations(woo_channel):
     assert (lot.external_id, lot.item_type, lot.number, lot.condition, lot.color_id, lot.quantity, lot.price) == (
         "10:11", "S", "75367-1", "U", 0, 3, Decimal("549.99"))
     assert session.calls[0]["auth"] == ("wck", "wcs")
+
+
+def test_brickowl_create_sends_brickowl_colour_for_parts(bo_channel, stock):
+    from apps.catalog.models import ColorExternalId
+
+    CatalogExternalId.objects.create(item=stock["part"].item, color=stock["part"].color, marketplace="brickowl",
+                                     external_id="771344-38")
+    ColorExternalId.objects.create(color=stock["part"].color, marketplace="brickowl", external_id="38")
+    session = FakeSession().add("POST", r"/inventory/create$", {"lot_id": "9100"})
+    assert BrickOwlAdapter(bo_channel, session=session).push(stock["part"], "", 5, Decimal("0.05")) == "9100"
+    assert session.calls[0]["data"]["color_id"] == "38"
+
+
+def test_probe_shape_hides_values():
+    from apps.channels.management.commands.probe_channel import shape
+
+    assert shape({"name": "Jan", "items": [{"price": "1.0", "qty": 2}]}) == {
+        "items": [{"price": "str", "qty": "int"}, "(1 items)"], "name": "str"}
