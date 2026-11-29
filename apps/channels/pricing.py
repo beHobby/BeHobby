@@ -1,0 +1,33 @@
+"""What price a channel should show for a lot.
+
+For now this applies the channel's first active "lot price" rule: a markup in % (Bricqer
+adds 10% on BrickLink and behobby.com) plus rounding. Market-based rules (BL Metrics
+style) come later and will plug in here.
+"""
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from .models import Channel, PricingRule
+
+ROUNDING = {
+    "none": Decimal("0.0001"),
+    "3dp": Decimal("0.001"),
+    "cent": Decimal("0.01"),
+}
+
+
+def channel_rule(channel: Channel) -> PricingRule | None:
+    return channel.pricing_rules.filter(is_active=True, basis=PricingRule.Basis.LOT_PRICE).order_by("position").first()
+
+
+def channel_price(base: Decimal, channel: Channel, rule: PricingRule | None = None) -> Decimal:
+    rule = rule if rule is not None else channel_rule(channel)
+    if rule is None:
+        return Decimal(base)
+    price = Decimal(base) * (1 + rule.adjustment_pct / 100) + rule.adjustment_abs
+    price = price.quantize(ROUNDING.get(rule.rounding, ROUNDING["none"]), rounding=ROUND_HALF_UP)
+    if rule.min_price is not None:
+        price = max(price, rule.min_price)
+    if rule.max_price is not None:
+        price = min(price, rule.max_price)
+    return price

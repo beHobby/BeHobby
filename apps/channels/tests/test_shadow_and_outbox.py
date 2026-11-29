@@ -92,3 +92,23 @@ def test_paused_channel_sends_nothing(compared, bl_channel, stock):
     queue_lot(stock["part"], [bl_channel])
     assert process_outbox(bl_channel, adapter=None).stopped_reason == "paused"
     assert SyncOutbox.objects.get().status == SyncOutbox.Status.PENDING
+
+
+def test_channel_markup_is_applied_in_comparison_and_outbox(bl_channel, stock):
+    from apps.channels.models import PricingRule
+
+    PricingRule.objects.create(channel=bl_channel, name="Bricqer markup", basis="lot_price",
+                               adjustment_pct=Decimal("10"), rounding="3dp")
+    inventory = {"meta": {"code": 200}, "data": [
+        {"inventory_id": 501, "item": {"no": "75367-1", "type": "SET"}, "color_id": 0, "quantity": 3,
+         "new_or_used": "U", "completeness": "C", "unit_price": "549.9890"},  # 499.99 + 10%
+        {"inventory_id": 502, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 100,
+         "new_or_used": "U", "unit_price": "0.0500"},  # markup missing here
+    ]}
+    session = FakeSession().add("GET", r"/inventories$", inventory)
+    report = compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=session))
+    assert [(d["external_id"], d["our_price"], d["base_price"]) for d in report.price_differences] == [
+        ("502", "0.0550", "0.0500")]
+    consume_fifo(stock["part"], 1)
+    [row] = queue_lot(stock["part"], [bl_channel])
+    assert row.price == Decimal("0.055")
