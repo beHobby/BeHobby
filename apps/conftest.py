@@ -23,7 +23,7 @@ def channel_env(monkeypatch):
 @pytest.fixture
 def bl_channel(db):
     return Channel.objects.create(name="BrickLink", kind=Channel.Kind.BRICKLINK, credentials_ref="BRICKLINK",
-                                  daily_call_budget=4500)
+                                  daily_call_budget=4000)
 
 
 @pytest.fixture
