@@ -138,3 +138,19 @@ def test_brickowl_order_uses_confirmed_fields(bo_channel, stock):
     assert (o.buyer_username, o.shipping_method, o.channel_fee, o.grand_total, o.status) == (
         "owlfan", "PostNL", Decimal("0.24"), Decimal("9.50"), "to_pick")
     assert o.paid_at == o.ordered_at
+
+
+def test_brickowl_coloured_boid_maps_through_design_boid(bo_channel, stock):
+    from apps.catalog.models import ColorExternalId
+
+    CatalogExternalId.objects.create(item=stock["part"].item, color=None, marketplace="brickowl",
+                                     external_id="771344")
+    ColorExternalId.objects.create(color=stock["part"].color, marketplace="brickowl", external_id="38")
+    session = FakeSession().add("GET", r"/inventory/list$", [
+        {"lot_id": "9001", "boid": "771344-38", "type": "Part", "con": "usedg", "qty": "100", "price": "0.055"},
+        {"lot_id": "9002", "boid": "771344-38", "type": "Part", "color_id": "38", "con": "new", "qty": "5",
+         "price": "0.1"},
+    ])
+    lots = BrickOwlAdapter(bo_channel, session=session).fetch_inventory()
+    assert [(l.item_type, l.number, l.color_id, l.condition) for l in lots] == [("P", "3001", 11, "U"),
+                                                                                ("P", "3001", 11, "N")]

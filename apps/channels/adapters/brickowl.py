@@ -3,7 +3,8 @@
 Docs: https://www.brickowl.com/api_docs (requests only; the answers' field names below
 were confirmed with `manage.py probe_channel BrickOwl` on 29 November 2026).
 
-BrickOwl has its own item ids (BOIDs, without colour) and colour ids. We map them to
+BrickOwl has its own item ids (BOIDs; a part's lot carries the design BOID plus a colour
+suffix, 771344-38) and colour ids. We map them to
 BrickLink numbers:
 * colours: catalog/color_list gives each BrickOwl colour its BrickLink ids (bl_ids);
 * items: the "ids" list BrickOwl sends with items (when it holds a BrickLink number), or
@@ -139,6 +140,12 @@ class BrickOwlAdapter(ChannelAdapter):
         self._load_maps()
         boid = str(boid or "")
         found = self._items.get(boid) or (self._learn(boid, row) if row and boid else None)
+        if not found and "-" in boid:
+            # Lots of parts carry a coloured BOID ("771344-38"): the design BOID plus BrickOwl's colour id.
+            base, _, suffix = boid.rpartition("-")
+            found = self._items.get(base)
+            if found and bo_color in (None, "", "0", 0) and suffix.isdigit():
+                bo_color = suffix
         if not found:
             return None, None, None
         item_type, number, color_id = found
