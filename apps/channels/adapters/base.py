@@ -1,0 +1,111 @@
+"""What every channel adapter offers, in our own terms.
+
+Adapters translate each platform's API into RemoteLot and RemoteOrder. Nothing outside
+the adapters knows a platform's field names. Item numbers, item types and colour ids are
+always BrickLink's: adapters for other platforms map them on the way in and out.
+"""
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal
+
+from apps.channels.http import Transport
+from apps.channels.models import Channel
+
+
+@dataclass
+class RemoteLot:
+    external_id: str  # the platform's lot / inventory / variation id
+    item_type: str | None  # ItemType value (S, P, M...), None when the platform item is unmapped
+    number: str | None  # BrickLink item number
+    color_id: int | None  # BrickLink colour id
+    condition: str  # N or U
+    completeness: str  # "", C, B or S
+    quantity: int
+    price: Decimal  # in the channel currency
+    remote_item_id: str = ""  # BOID, Woo product id...
+    sku: str = ""
+    raw: dict = field(default_factory=dict, repr=False)
+
+
+@dataclass
+class RemoteOrderLine:
+    external_lot_id: str
+    item_type: str | None
+    number: str | None
+    color_id: int | None
+    condition: str
+    quantity: int
+    unit_price: Decimal  # in the order currency
+    description: str = ""
+    completeness: str = ""
+    sku: str = ""
+
+
+@dataclass
+class RemoteAddress:
+    name: str
+    line1: str
+    postal_code: str
+    city: str
+    country_code: str
+    line2: str = ""
+    region: str = ""
+    company: str = ""
+    phone: str = ""
+
+
+@dataclass
+class RemoteOrder:
+    ref: str  # the platform's order number
+    ordered_at: datetime
+    status: str  # our SalesOrder.Status value
+    currency: str
+    subtotal: Decimal
+    shipping: Decimal
+    grand_total: Decimal
+    buyer_name: str
+    buyer_email: str = ""
+    buyer_username: str = ""
+    paid_at: datetime | None = None
+    insurance: Decimal = Decimal("0")
+    surcharge: Decimal = Decimal("0")
+    discount: Decimal = Decimal("0")
+    vat_amount: Decimal = Decimal("0")
+    channel_fee: Decimal = Decimal("0")
+    shipping_method: str = ""
+    payment_method: str = ""
+    shipping_address: RemoteAddress | None = None
+    billing_address: RemoteAddress | None = None
+    lines: list[RemoteOrderLine] = field(default_factory=list)
+    raw: dict = field(default_factory=dict, repr=False)
+
+
+class ChannelAdapter:
+    service = ""
+
+    def __init__(self, channel: Channel, session=None):
+        self.channel = channel
+        self.transport = Transport(channel, self.service, session=session)
+
+    def fetch_inventory(self) -> list[RemoteLot]:
+        raise NotImplementedError
+
+    def fetch_orders(self, since: datetime | None) -> list[RemoteOrder]:
+        """Orders created or changed since `since` (all recent orders when None)."""
+        raise NotImplementedError
+
+    def push(self, lot, external_id: str, quantity: int, price: Decimal) -> str:
+        """Set the absolute quantity and price of one lot on the platform.
+
+        external_id "" means the lot is not listed there yet and is created. quantity 0
+        takes it off sale. Returns the external id to remember ("" once removed).
+        Never called in shadow mode.
+        """
+        raise NotImplementedError
+
+
+def dec(value, default="0") -> Decimal:
+    if value in (None, ""):
+        return Decimal(default)
+    return Decimal(str(value))

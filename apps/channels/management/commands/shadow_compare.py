@@ -1,0 +1,20 @@
+from django.core.management.base import BaseCommand
+
+from apps.channels.adapters import adapter_for
+from apps.channels.shadow import compare_inventory
+
+from ._common import get_channel
+
+
+class Command(BaseCommand):
+    help = "Read a channel's listings, compare them with our stock and link lots. Sends nothing."
+
+    def add_arguments(self, parser):
+        parser.add_argument("channel")
+
+    def handle(self, *args, channel, **options):
+        ch = get_channel(channel)
+        report = compare_inventory(ch, adapter_for(ch))
+        for line in report.as_lines():
+            self.stdout.write(line)
+        self.stdout.write("Details are stored in the job run (admin > Job runs).")

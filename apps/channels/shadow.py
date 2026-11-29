@@ -1,0 +1,165 @@
+"""Shadow mode: read what a platform shows, compare it with our stock, push nothing.
+
+While Bricqer still manages the shops, this report shows where Bricqer's listings and our
+database disagree, and it links each platform lot to our lot (Listing.external_id) so
+the switch to live mode needs no manual matching.
+"""
+
+from collections import Counter
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+from django.db import transaction
+from django.db.models import Sum
+from django.db.models.functions import Coalesce
+from django.utils import timezone
+
+from apps.core.models import JobRun
+from apps.inventory.models import Lot
+
+from .adapters import ChannelAdapter
+from .matching import LotMatcher
+from .models import Channel, Listing
+
+EXAMPLES = 200  # differences kept per kind in the job summary
+
+
+@dataclass
+class ShadowReport:
+    channel: str
+    remote_lots: int = 0
+    matched: int = 0
+    matched_by: Counter = field(default_factory=Counter)
+    newly_linked: int = 0
+    remote_units: int = 0
+    our_units_listed: int = 0
+    quantity_differences: list = field(default_factory=list)
+    price_differences: list = field(default_factory=list)
+    only_on_platform: list = field(default_factory=list)
+    only_in_our_stock: list = field(default_factory=list)
+    unmapped_items: list = field(default_factory=list)
+    ambiguous: list = field(default_factory=list)
+
+    def summary(self) -> dict:
+        return {
+            "channel": self.channel,
+            "remote_lots": self.remote_lots,
+            "matched": self.matched,
+            "matched_by": dict(self.matched_by),
+            "newly_linked": self.newly_linked,
+            "remote_units": self.remote_units,
+            "our_units_listed": self.our_units_listed,
+            "counts": {
+                "quantity_differences": len(self.quantity_differences),
+                "price_differences": len(self.price_differences),
+                "only_on_platform": len(self.only_on_platform),
+                "only_in_our_stock": len(self.only_in_our_stock),
+                "unmapped_items": len(self.unmapped_items),
+                "ambiguous": len(self.ambiguous),
+            },
+            "examples": {
+                k: getattr(self, k)[:EXAMPLES]
+                for k in ["quantity_differences", "price_differences", "only_on_platform", "only_in_our_stock",
+                          "unmapped_items", "ambiguous"]
+            },
+        }
+
+    def as_lines(self) -> list[str]:
+        s = self.summary()
+        lines = [
+            f"Channel:                   {self.channel}",
+            f"Lots on the platform:      {self.remote_lots:,} ({self.remote_units:,} units)",
+            f"Our listed units:          {self.our_units_listed:,}",
+            f"Matched to our lots:       {self.matched:,} "
+            + ", ".join(f"{k} {v:,}" for k, v in sorted(self.matched_by.items())),
+            f"Newly linked:              {self.newly_linked:,}",
+        ]
+        labels = {
+            "quantity_differences": "Quantity differs:",
+            "price_differences": "Price differs:",
+            "only_on_platform": "Only on the platform:",
+            "only_in_our_stock": "Only in our stock:",
+            "unmapped_items": "Item not mapped yet:",
+            "ambiguous": "Several lots fit:",
+        }
+        for key, label in labels.items():
+            lines.append(f"{label:<27}{s['counts'][key]:,}")
+        return lines
+
+
+def _money(value) -> str:
+    return f"{Decimal(value):.4f}"
+
+
+def compare_inventory(channel: Channel, adapter: ChannelAdapter, *, price_tolerance=Decimal("0.005")) -> ShadowReport:
+    job = JobRun.objects.create(name=f"shadow_compare:{channel.name}")
+    try:
+        remote = adapter.fetch_inventory()
+        report = _compare(channel, remote, price_tolerance)
+    except Exception as exc:
+        job.status, job.error, job.finished_at = JobRun.Status.FAILED, str(exc)[:5000], timezone.now()
+        job.save()
+        raise
+    job.status, job.summary, job.finished_at = JobRun.Status.OK, report.summary(), timezone.now()
+    job.save()
+    return report
+
+
+@transaction.atomic
+def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
+    report = ShadowReport(channel=channel.name, remote_lots=len(remote))
+    matcher = LotMatcher(channel)
+    lots = {
+        lot.id: lot
+        for lot in Lot.objects.select_related("item").annotate(
+            qty=Coalesce(Sum("batches__quantity_remaining"), 0)
+        )
+    }
+    listings = {l.lot_id: l for l in Listing.objects.filter(channel=channel)}
+    seen_lots = set()
+    now = timezone.now()
+
+    for r in remote:
+        report.remote_units += r.quantity
+        desc = {"external_id": r.external_id, "item": f"{r.item_type or '?'}{r.number or r.remote_item_id}",
+                "color_id": r.color_id, "condition": r.condition, "remote_quantity": r.quantity,
+                "remote_price": _money(r.price)}
+        if r.item_type is None:
+            report.unmapped_items.append({**desc, "sku": r.sku})
+            continue
+        lot_id, how = matcher.match(r.external_id, r.item_type, r.number, r.color_id, r.condition, r.completeness)
+        if lot_id is None or lot_id in seen_lots:
+            (report.ambiguous if how == "ambiguous" else report.only_on_platform).append(desc)
+            continue
+        seen_lots.add(lot_id)
+        lot = lots[lot_id]
+        report.matched += 1
+        report.matched_by[how] += 1
+
+        listing = listings.get(lot_id)
+        if listing is None:
+            listing = Listing.objects.create(lot=lot, channel=channel, external_id=r.external_id)
+            listings[lot_id] = listing
+            report.newly_linked += 1
+        elif listing.external_id != r.external_id:
+            listing.external_id = r.external_id
+            report.newly_linked += 1
+        # Remember what the platform shows now: a later live push compares against this.
+        listing.pushed_quantity, listing.pushed_price, listing.pushed_at = r.quantity, r.price, now
+        listing.save(update_fields=["external_id", "pushed_quantity", "pushed_price", "pushed_at", "updated_at"])
+
+        expected = max(lot.qty - channel.safety_stock, 0) if lot.is_listed else 0
+        if expected != r.quantity:
+            report.quantity_differences.append({**desc, "lot_id": lot_id, "our_quantity": expected})
+        if channel.currency == "EUR" and abs(lot.price - r.price) > price_tolerance:
+            report.price_differences.append({**desc, "lot_id": lot_id, "our_price": _money(lot.price)})
+
+    for lot_id, lot in lots.items():
+        if lot.is_listed and lot.qty > 0 and lot.status == Lot.Status.ACTIVE:
+            report.our_units_listed += lot.qty
+            if lot_id not in seen_lots:
+                report.only_in_our_stock.append({
+                    "lot_id": lot_id, "item": f"{lot.item.item_type}{lot.item.number}", "color_id": lot.color_id,
+                    "condition": lot.condition, "our_quantity": lot.qty, "our_price": _money(lot.price),
+                })
+    return report

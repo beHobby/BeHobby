@@ -1,0 +1,234 @@
+"""BrickLink Store API v1 (OAuth 1.0a, 5,000 calls a day).
+
+Docs: https://www.bricklink.com/v3/api.page
+Order amounts are taken from `cost` (the seller's currency), not `disp_cost` (the buyer's).
+BrickLink only accepts quantity changes as +/- deltas, so a push first reads the lot's
+current quantity, then sends the difference to reach our absolute target.
+"""
+
+import base64
+import hashlib
+import hmac
+import secrets
+import time
+from datetime import datetime
+from decimal import Decimal
+from urllib.parse import quote, urlencode
+
+from apps.catalog.models import ItemType
+from apps.channels.credentials import channel_secrets
+from apps.sales.models import SalesOrder
+
+from .base import ChannelAdapter, RemoteAddress, RemoteLot, RemoteOrder, RemoteOrderLine, dec
+
+BASE_URL = "https://api.bricklink.com/api/store/v1"
+
+TYPE_TO_BL = {
+    ItemType.SET: "SET", ItemType.PART: "PART", ItemType.MINIFIG: "MINIFIG", ItemType.BOOK: "BOOK",
+    ItemType.GEAR: "GEAR", ItemType.CATALOG: "CATALOG", ItemType.INSTRUCTION: "INSTRUCTION",
+    ItemType.ORIGINAL_BOX: "ORIGINAL_BOX",
+}
+BL_TO_TYPE = {v: k.value for k, v in TYPE_TO_BL.items()}
+
+STATUS_MAP = {
+    "PENDING": SalesOrder.Status.AWAITING_PAYMENT,
+    "UPDATED": SalesOrder.Status.AWAITING_PAYMENT,
+    "PROCESSING": SalesOrder.Status.AWAITING_PAYMENT,
+    "READY": SalesOrder.Status.AWAITING_PAYMENT,
+    "NPB": SalesOrder.Status.AWAITING_PAYMENT,
+    "PAID": SalesOrder.Status.TO_PICK,
+    "PACKED": SalesOrder.Status.PACKED,
+    "SHIPPED": SalesOrder.Status.SHIPPED,
+    "RECEIVED": SalesOrder.Status.COMPLETED,
+    "COMPLETED": SalesOrder.Status.COMPLETED,
+    "OCBR": SalesOrder.Status.CANCELLED,
+    "NPX": SalesOrder.Status.CANCELLED,
+    "NRS": SalesOrder.Status.CANCELLED,
+    "NSS": SalesOrder.Status.CANCELLED,
+    "CANCELLED": SalesOrder.Status.CANCELLED,
+    "PURGED": SalesOrder.Status.CANCELLED,
+}
+
+CREDENTIAL_FIELDS = ["consumer_key", "consumer_secret", "token_value", "token_secret"]
+
+
+def _enc(value: str) -> str:
+    return quote(str(value), safe="~-._")
+
+
+def oauth_header(method: str, url: str, params: dict, creds: dict, *, nonce: str | None = None,
+                 timestamp: str | None = None) -> str:
+    """OAuth 1.0a HMAC-SHA1 Authorization header, as BrickLink expects."""
+    oauth = {
+        "oauth_consumer_key": creds["consumer_key"],
+        "oauth_token": creds["token_value"],
+        "oauth_signature_method": "HMAC-SHA1",
+        "oauth_timestamp": timestamp or str(int(time.time())),
+        "oauth_nonce": nonce or secrets.token_hex(16),
+        "oauth_version": "1.0",
+    }
+    all_params = {**{k: str(v) for k, v in (params or {}).items()}, **oauth}
+    param_string = "&".join(f"{_enc(k)}={_enc(v)}" for k, v in sorted(all_params.items()))
+    base_string = "&".join([method.upper(), _enc(url), _enc(param_string)])
+    key = f"{_enc(creds['consumer_secret'])}&{_enc(creds['token_secret'])}"
+    signature = base64.b64encode(hmac.new(key.encode(), base_string.encode(), hashlib.sha1).digest()).decode()
+    oauth["oauth_signature"] = signature
+    return "OAuth " + ", ".join(f'{k}="{_enc(v)}"' for k, v in sorted(oauth.items()))
+
+
+def _when(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+class BrickLinkAdapter(ChannelAdapter):
+    service = "bricklink"
+
+    def __init__(self, channel, session=None):
+        super().__init__(channel, session=session)
+        self.base_url = (channel.base_url or BASE_URL).rstrip("/")
+        self._creds = None
+
+    @property
+    def creds(self) -> dict:
+        if self._creds is None:
+            self._creds = channel_secrets(self.channel.credentials_ref or "BRICKLINK", CREDENTIAL_FIELDS)
+        return self._creds
+
+    def _call(self, method: str, path: str, params: dict | None = None, body: dict | None = None,
+              label: str | None = None):
+        url = self.base_url + path
+        headers = {"Authorization": oauth_header(method, url, params or {}, self.creds)}
+        response = self.transport.request(
+            method, url + (("?" + urlencode(params)) if params else ""), json=body, headers=headers,
+            endpoint_label=label or path,
+        )
+        payload = response.json()
+        meta = payload.get("meta", {})
+        if meta.get("code", 200) >= 400:
+            from apps.channels.http import ChannelError
+
+            raise ChannelError(f"BrickLink {path}: {meta.get('code')} {meta.get('message')} {meta.get('description')}")
+        return payload.get("data")
+
+    # -- inventory -------------------------------------------------------------------------
+
+    def fetch_inventory(self) -> list[RemoteLot]:
+        rows = self._call("GET", "/inventories") or []
+        return [self._lot(r) for r in rows]
+
+    @staticmethod
+    def _lot(r: dict) -> RemoteLot:
+        item = r.get("item", {})
+        return RemoteLot(
+            external_id=str(r["inventory_id"]),
+            item_type=BL_TO_TYPE.get(item.get("type")),
+            number=item.get("no"),
+            color_id=int(r.get("color_id") or 0),
+            condition=r.get("new_or_used", "N"),
+            completeness=r.get("completeness", "") if item.get("type") == "SET" else "",
+            quantity=int(r.get("quantity", 0)),
+            price=dec(r.get("unit_price")),
+            raw=r,
+        )
+
+    # -- orders ----------------------------------------------------------------------------
+
+    def fetch_orders(self, since: datetime | None) -> list[RemoteOrder]:
+        summaries = self._call("GET", "/orders", {"direction": "in"}) or []
+        orders = []
+        for s in summaries:
+            changed = _when(s.get("date_status_changed")) or _when(s.get("date_ordered"))
+            if since and changed and changed <= since:
+                continue
+            order_id = s["order_id"]
+            detail = self._call("GET", f"/orders/{order_id}", label="/orders/{id}")
+            batches = self._call("GET", f"/orders/{order_id}/items", label="/orders/{id}/items") or []
+            orders.append(self._order(detail, [i for batch in batches for i in batch]))
+        return orders
+
+    @staticmethod
+    def _order(d: dict, items: list[dict]) -> RemoteOrder:
+        cost = d.get("cost", {})
+        payment = d.get("payment", {})
+        shipping = d.get("shipping", {})
+        addr = shipping.get("address") or {}
+        name = addr.get("name") or {}
+        address = None
+        if addr:
+            address = RemoteAddress(
+                name=name.get("full") or " ".join(filter(None, [name.get("first"), name.get("last")])),
+                line1=addr.get("address1", ""), line2=addr.get("address2", ""),
+                postal_code=addr.get("postal_code", ""), city=addr.get("city", ""),
+                region=addr.get("state", ""), country_code=addr.get("country_code", ""),
+                phone=addr.get("phone_number", ""),
+            )
+        subtotal = dec(cost.get("subtotal"))
+        grand_total = dec(cost.get("grand_total"))
+        return RemoteOrder(
+            ref=str(d["order_id"]),
+            ordered_at=_when(d.get("date_ordered")),
+            paid_at=_when(payment.get("date_paid")),
+            status=STATUS_MAP.get(d.get("status", ""), SalesOrder.Status.AWAITING_PAYMENT),
+            currency=cost.get("currency_code", "EUR"),
+            subtotal=subtotal,
+            shipping=dec(cost.get("shipping")),
+            insurance=dec(cost.get("insurance")),
+            surcharge=dec(cost.get("etc1")) + dec(cost.get("etc2")),
+            discount=dec(cost.get("coupon")),
+            vat_amount=dec(cost.get("vat_amount")),
+            grand_total=grand_total,
+            buyer_name=address.name if address else d.get("buyer_name", ""),
+            buyer_username=d.get("buyer_name", ""),
+            buyer_email=d.get("buyer_email", ""),
+            shipping_method=shipping.get("method", ""),
+            payment_method=payment.get("method", ""),
+            shipping_address=address,
+            lines=[
+                RemoteOrderLine(
+                    external_lot_id=str(i.get("inventory_id", "")),
+                    item_type=BL_TO_TYPE.get(i.get("item", {}).get("type")),
+                    number=i.get("item", {}).get("no"),
+                    color_id=int(i.get("color_id") or 0),
+                    condition=i.get("new_or_used", "N"),
+                    completeness=i.get("completeness", "") if i.get("item", {}).get("type") == "SET" else "",
+                    quantity=int(i.get("quantity", 0)),
+                    unit_price=dec(i.get("unit_price_final", i.get("unit_price"))),
+                    description=i.get("item", {}).get("name", "")[:300],
+                )
+                for i in items
+            ],
+            raw=d,
+        )
+
+    # -- push ------------------------------------------------------------------------------
+
+    def push(self, lot, external_id: str, quantity: int, price: Decimal) -> str:
+        price_str = f"{Decimal(price):.4f}"
+        if not external_id:
+            if quantity <= 0:
+                return ""
+            created = self._call("POST", "/inventories", body={
+                "item": {"no": lot.item.number, "type": TYPE_TO_BL[ItemType(lot.item.item_type)]},
+                "color_id": lot.color_id,
+                "quantity": quantity,
+                "unit_price": price_str,
+                "new_or_used": lot.condition,
+                "completeness": lot.completeness or ("C" if lot.item.item_type == ItemType.SET else ""),
+                "description": lot.comments,
+                "bulk": lot.bulk,
+                "is_retain": False,
+                "is_stock_room": False,
+            })
+            return str(created["inventory_id"])
+        if quantity <= 0:
+            self._call("DELETE", f"/inventories/{external_id}", label="/inventories/{id}")
+            return ""
+        current = self._call("GET", f"/inventories/{external_id}", label="/inventories/{id}")
+        delta = quantity - int(current.get("quantity", 0))
+        body = {"unit_price": price_str}
+        if delta:
+            body["quantity"] = f"{delta:+d}"
+        self._call("PUT", f"/inventories/{external_id}", body=body, label="/inventories/{id}")
+        return external_id

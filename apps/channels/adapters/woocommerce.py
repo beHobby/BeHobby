@@ -1,0 +1,183 @@
+"""WooCommerce REST API v3 on behobby.com (consumer key + secret over HTTPS).
+
+Products are variable: product SKU = type letter + BrickLink number (S75367-1), and each
+variation SKU adds condition + BrickLink colour id (S75367-1N0, P3001U5). A lot's
+external id here is "<product id>:<variation id>".
+
+Creating new products with full content (titles, descriptions, images, categories) is a
+later step; until then a push only updates existing variations.
+"""
+
+import re
+from datetime import datetime
+from decimal import Decimal
+
+from apps.catalog.models import ItemType
+from apps.channels.credentials import channel_secrets
+from apps.channels.http import ChannelError
+from apps.sales.models import SalesOrder
+
+from .base import ChannelAdapter, RemoteAddress, RemoteLot, RemoteOrder, RemoteOrderLine, dec
+
+PER_PAGE = 100
+TYPE_LETTERS = {t.value for t in ItemType}
+VARIATION_SUFFIX = re.compile(r"^(?P<condition>[NU])(?P<color>\d+)$")
+
+STATUS_MAP = {
+    "pending": SalesOrder.Status.AWAITING_PAYMENT,
+    "on-hold": SalesOrder.Status.AWAITING_PAYMENT,
+    "checkout-draft": SalesOrder.Status.AWAITING_PAYMENT,
+    "processing": SalesOrder.Status.TO_PICK,
+    "completed": SalesOrder.Status.COMPLETED,
+    "cancelled": SalesOrder.Status.CANCELLED,
+    "refunded": SalesOrder.Status.CANCELLED,
+    "failed": SalesOrder.Status.CANCELLED,
+}
+
+
+def parse_variation_sku(product_sku: str, variation_sku: str):
+    """('S75367-1', 'S75367-1N0') -> ('S', '75367-1', 'N', 0); None when it does not follow the pattern."""
+    product_sku = (product_sku or "").strip()
+    variation_sku = (variation_sku or "").strip()
+    if len(product_sku) < 2 or product_sku[0] not in TYPE_LETTERS or not variation_sku.startswith(product_sku):
+        return None
+    m = VARIATION_SUFFIX.match(variation_sku[len(product_sku):])
+    if not m:
+        return None
+    return product_sku[0], product_sku[1:], m["condition"], int(m["color"])
+
+
+def _when(value) -> datetime | None:
+    if not value:
+        return None
+    text = str(value)
+    if not text.endswith("Z") and "+" not in text[10:]:
+        text += "+00:00"  # *_gmt fields carry no offset
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def _address(a: dict | None) -> RemoteAddress | None:
+    if not a or not (a.get("country") or a.get("address_1")):
+        return None
+    return RemoteAddress(
+        name=" ".join(filter(None, [a.get("first_name"), a.get("last_name")])),
+        company=a.get("company", "") or "", line1=a.get("address_1", "") or "", line2=a.get("address_2", "") or "",
+        postal_code=a.get("postcode", "") or "", city=a.get("city", "") or "", region=a.get("state", "") or "",
+        country_code=a.get("country", "") or "", phone=a.get("phone", "") or "",
+    )
+
+
+class WooCommerceAdapter(ChannelAdapter):
+    service = "woocommerce"
+
+    def __init__(self, channel, session=None):
+        super().__init__(channel, session=session)
+        if not channel.base_url:
+            raise ValueError(f"{channel}: base_url (e.g. https://behobby.com) is required")
+        self.api = channel.base_url.rstrip("/") + "/wp-json/wc/v3"
+        self._auth = None
+
+    @property
+    def auth(self):
+        if self._auth is None:
+            c = channel_secrets(self.channel.credentials_ref or "WOOCOMMERCE", ["consumer_key", "consumer_secret"])
+            self._auth = (c["consumer_key"], c["consumer_secret"])
+        return self._auth
+
+    def _get_all(self, path: str, label: str, **params) -> list[dict]:
+        rows, page = [], 1
+        while True:
+            response = self.transport.request(
+                "GET", self.api + path, params={"per_page": PER_PAGE, "page": page, **params}, auth=self.auth,
+                endpoint_label=label,
+            )
+            batch = response.json()
+            rows.extend(batch)
+            if len(batch) < PER_PAGE:
+                return rows
+            page += 1
+
+    # -- inventory -------------------------------------------------------------------------
+
+    def fetch_inventory(self) -> list[RemoteLot]:
+        lots = []
+        for product in self._get_all("/products", "/products", type="variable", status="any"):
+            variations = self._get_all(f"/products/{product['id']}/variations", "/products/{id}/variations")
+            for v in variations:
+                parsed = parse_variation_sku(product.get("sku", ""), v.get("sku", ""))
+                item_type, number, condition, color_id = parsed or (None, None, "U", None)
+                lots.append(RemoteLot(
+                    external_id=f"{product['id']}:{v['id']}", item_type=item_type, number=number,
+                    color_id=color_id, condition=condition, completeness="",
+                    quantity=int(v.get("stock_quantity") or 0),
+                    price=dec(v.get("regular_price") or v.get("price")),
+                    remote_item_id=str(product["id"]), sku=v.get("sku", ""), raw=v,
+                ))
+        return lots
+
+    # -- orders ----------------------------------------------------------------------------
+
+    def fetch_orders(self, since: datetime | None) -> list[RemoteOrder]:
+        params = {"orderby": "modified", "order": "asc"}
+        if since:
+            params["modified_after"] = since.isoformat()
+        return [self._order(o) for o in self._get_all("/orders", "/orders", **params)]
+
+    @staticmethod
+    def _order(o: dict) -> RemoteOrder:
+        lines, subtotal = [], Decimal("0")
+        for li in o.get("line_items", []):
+            qty = int(li.get("quantity") or 0)
+            line_total = dec(li.get("total")) + dec(li.get("total_tax"))
+            subtotal += line_total
+            parsed = None
+            sku = li.get("sku", "") or ""
+            # The line only carries the variation SKU; the product SKU is everything before condition + colour.
+            m = re.match(r"^(?P<product>[A-Z].+?)(?P<suffix>[NU]\d+)$", sku)
+            if m:
+                parsed = parse_variation_sku(m["product"], sku)
+            item_type, number, condition, color_id = parsed or (None, None, "U", None)
+            lines.append(RemoteOrderLine(
+                external_lot_id=f"{li.get('product_id')}:{li.get('variation_id')}", item_type=item_type,
+                number=number, color_id=color_id, condition=condition, quantity=qty,
+                unit_price=(line_total / qty).quantize(Decimal("0.0001")) if qty else Decimal("0"),
+                description=(li.get("name") or "")[:300], sku=sku,
+            ))
+        shipping_lines = o.get("shipping_lines") or [{}]
+        billing = _address(o.get("billing"))
+        shipping = _address(o.get("shipping")) or billing
+        return RemoteOrder(
+            ref=str(o.get("number") or o["id"]),
+            ordered_at=_when(o.get("date_created_gmt")),
+            paid_at=_when(o.get("date_paid_gmt")),
+            status=STATUS_MAP.get(o.get("status", ""), SalesOrder.Status.AWAITING_PAYMENT),
+            currency=o.get("currency", "EUR"),
+            subtotal=subtotal,
+            shipping=dec(o.get("shipping_total")) + dec(o.get("shipping_tax")),
+            discount=dec(o.get("discount_total")) + dec(o.get("discount_tax")),
+            vat_amount=dec(o.get("total_tax")),
+            grand_total=dec(o.get("total")),
+            buyer_name=billing.name if billing else "",
+            buyer_email=(o.get("billing") or {}).get("email", ""),
+            shipping_method=shipping_lines[0].get("method_title", ""),
+            payment_method=o.get("payment_method_title", ""),
+            shipping_address=shipping,
+            billing_address=billing,
+            lines=lines,
+            raw=o,
+        )
+
+    # -- push ------------------------------------------------------------------------------
+
+    def push(self, lot, external_id: str, quantity: int, price: Decimal) -> str:
+        if not external_id:
+            raise ChannelError(
+                f"{lot.variation_sku} is not on behobby.com yet; creating products comes with the product content step"
+            )
+        product_id, variation_id = external_id.split(":")
+        self.transport.request(
+            "PUT", f"{self.api}/products/{product_id}/variations/{variation_id}", auth=self.auth,
+            json={"manage_stock": True, "stock_quantity": max(quantity, 0), "regular_price": f"{Decimal(price):.2f}"},
+            endpoint_label="/products/{id}/variations/{id}",
+        )
+        return external_id
