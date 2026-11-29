@@ -65,3 +65,16 @@ python manage.py process_outbox            # shadow mode: logs what would be pus
 A channel only pushes after its mode is switched to `live`, and only lots with
 `managed_by = own`. Stock is only taken for orders on live channels; in shadow mode Bricqer
 keeps handling stock and orders are recorded for comparison.
+
+## Server
+
+On a fresh Ubuntu 24.04 VPS, with the domain's A record pointing to it, run as root:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/beHobby/BeHobby/main/deploy/install.sh | bash -s -- app.behobby.com you@example.com
+```
+
+It installs PostgreSQL, nginx with a Let's Encrypt certificate, the app (gunicorn, systemd),
+scheduled jobs (orders every 10 minutes, outbox every 5, ECB rates daily), a daily database
+backup and a firewall. Secrets and API keys live in `/etc/behobby/behobby.env`, generated on
+first run and never overwritten. Run the same command again to update.

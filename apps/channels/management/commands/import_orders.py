@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand
 
 from apps.channels.adapters import adapter_for
+from apps.channels.credentials import MissingCredentials
 from apps.channels.http import ChannelUnavailable
 from apps.channels.models import Channel
 from apps.sales.order_import import import_orders
@@ -21,6 +22,9 @@ class Command(BaseCommand):
         for ch in channels:
             try:
                 result = import_orders(ch, adapter_for(ch))
+            except MissingCredentials as exc:
+                self.stdout.write(f"{ch.name}: not connected yet ({exc})")
+                continue
             except ChannelUnavailable as exc:
                 # One platform down never stops the others.
                 self.stderr.write(f"{ch.name} unavailable, will retry next run: {exc}")
