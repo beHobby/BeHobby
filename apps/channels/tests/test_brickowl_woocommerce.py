@@ -89,3 +89,52 @@ def test_brickowl_order_list_asks_for_all_orders_changed_since_last_run(bo_chann
     BrickOwlAdapter(bo_channel, session=session).fetch_orders(datetime(2026, 11, 29, tzinfo=timezone.utc))
     q = session.calls[0]["query"]
     assert (q["limit"], q["sort_by"], q["update_time"]) == ("5000", "updated", "1795910400")
+
+
+def test_brickowl_colours_map_through_bl_ids(bo_channel, stock):
+    from apps.catalog.models import ColorExternalId
+
+    session = FakeSession().add("GET", r"/catalog/color_list$", {
+        "38": {"id": "38", "name": "Black", "bl_ids": ["11"], "ldraw_ids": ["0"]},
+        "999": {"id": "999", "name": "Unknown here", "bl_ids": ["4242"]},
+    })
+    assert BrickOwlAdapter(bo_channel, session=session).sync_colors() == 1
+    assert ColorExternalId.objects.get(marketplace="brickowl").color_id == 11
+
+
+def test_brickowl_lookup_stores_boid_without_colour(bo_channel, stock):
+    session = FakeSession().add("GET", r"/catalog/id_lookup$", {"boids": ["771344"]})
+    assert BrickOwlAdapter(bo_channel, session=session).lookup_boid(stock["part"].item) == "771344"
+    assert session.calls[0]["query"] | {"key": ""} == {"key": "", "id": "3001", "type": "Part", "id_type": "bl_item_no"}
+    e = CatalogExternalId.objects.get(marketplace="brickowl")
+    assert (e.item_id, e.color_id) == (stock["part"].item_id, None)
+
+
+def test_brickowl_learns_boid_from_bricklink_id_in_row(bo_channel, stock):
+    from apps.catalog.models import ColorExternalId
+
+    ColorExternalId.objects.create(color=stock["part"].color, marketplace="brickowl", external_id="38")
+    session = FakeSession().add("GET", r"/inventory/list$", [
+        {"lot_id": "9001", "boid": "771344", "type": "Part", "color_id": "38", "con": "usedg", "qty": "100",
+         "price": "0.055", "ids": [{"id": "3001", "type": "design_id"}, {"id": "3001", "type": "bl_item_no"}]},
+    ])
+    [lot] = BrickOwlAdapter(bo_channel, session=session).fetch_inventory()
+    assert (lot.item_type, lot.number, lot.color_id) == ("P", "3001", 11)
+    assert CatalogExternalId.objects.filter(marketplace="brickowl", external_id="771344").exists()
+
+
+def test_brickowl_order_uses_confirmed_fields(bo_channel, stock):
+    session = (FakeSession()
+               .add("GET", r"/order/list$", [{"order_id": "44", "order_date": "1764400000", "status_id": "2"}])
+               .add("GET", r"/order/view$", {
+                   "order_id": "44", "iso_order_time": "2026-11-29T10:00:00+00:00", "status": "Payment Received",
+                   "status_id": "2", "base_currency": "EUR", "sub_total": "5.50", "ship_total": "4.00",
+                   "base_order_total": "9.50", "brickowl_fee": "0.24", "customer_username": "owlfan",
+                   "buyer_name": "Ann", "ship_first_name": "Ann", "ship_last_name": "Lee", "ship_country_code": "NL",
+                   "ship_post_code": "1011", "ship_city": "Amsterdam", "ship_street_1": "Dam 1",
+                   "ship_method_name": "PostNL"})
+               .add("GET", r"/order/items$", []))
+    [o] = BrickOwlAdapter(bo_channel, session=session).fetch_orders(None)
+    assert (o.buyer_username, o.shipping_method, o.channel_fee, o.grand_total, o.status) == (
+        "owlfan", "PostNL", Decimal("0.24"), Decimal("9.50"), "to_pick")
+    assert o.paid_at == o.ordered_at

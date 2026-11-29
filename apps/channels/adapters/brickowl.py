@@ -1,20 +1,22 @@
 """BrickOwl API v1 (key in every request).
 
-Docs: https://www.brickowl.com/api_docs
-BrickOwl has its own item ids (BOIDs, colour included for parts) and colour ids. We map
-them to BrickLink numbers through CatalogExternalId / ColorExternalId (filled from the
-Rebrickable dumps and BrickOwl's catalog lookup); a lot that does not map yet is still
-returned, with item_type None, so the comparison report can list it.
+Docs: https://www.brickowl.com/api_docs (requests only; the answers' field names below
+were confirmed with `manage.py probe_channel BrickOwl` on 29 November 2026).
 
-BrickOwl documents request parameters but not its answers, so response field names here
-are best guesses; `manage.py probe_channel BrickOwl` prints the real ones (names only) to
-confirm them before anything is ever pushed. Rate limit: 600 requests a minute.
+BrickOwl has its own item ids (BOIDs, without colour) and colour ids. We map them to
+BrickLink numbers:
+* colours: catalog/color_list gives each BrickOwl colour its BrickLink ids (bl_ids);
+* items: the "ids" list BrickOwl sends with items (when it holds a BrickLink number), or
+  catalog/id_lookup with id_type=bl_item_no for each of our items (map_brickowl_ids).
+Both are stored in CatalogExternalId / ColorExternalId. A lot that does not map yet is
+still returned, with item_type None, so the comparison report can list it.
+Rate limit: 600 requests a minute.
 """
 
 from datetime import datetime, timezone as dt_timezone
 from decimal import Decimal
 
-from apps.catalog.models import CatalogExternalId, ColorExternalId
+from apps.catalog.models import CatalogExternalId, CatalogItem, ColorExternalId, ItemType
 from apps.channels.credentials import channel_secret
 from apps.channels.http import ChannelError
 from apps.sales.models import SalesOrder
@@ -23,6 +25,15 @@ from .base import ChannelAdapter, RemoteAddress, RemoteLot, RemoteOrder, RemoteO
 
 BASE_URL = "https://api.brickowl.com/v1"
 ORDER_LIST_LIMIT = 5000
+
+# BrickOwl item types <-> ours
+BO_TYPES = {
+    ItemType.PART: "Part", ItemType.SET: "Set", ItemType.MINIFIG: "Minifigure", ItemType.GEAR: "Gear",
+    ItemType.INSTRUCTION: "Instructions", ItemType.ORIGINAL_BOX: "Packaging",
+}
+FROM_BO_TYPE = {v.lower(): k.value for k, v in BO_TYPES.items()}
+# Names BrickOwl may use for a BrickLink number in an item's "ids" list.
+BL_ID_TYPES = {"bl_item_no", "bricklink", "bl", "bl_id"}
 
 # BrickOwl condition codes -> (condition, completeness)
 CONDITION_MAP = {
@@ -42,6 +53,10 @@ STATUS_MAP = {
     "received": SalesOrder.Status.COMPLETED,
     "cancelled": SalesOrder.Status.CANCELLED,
 }
+
+
+# 2 Payment Received, 3 Processing, 4 Processed, 5 Shipped, 6 Received
+PAID_STATUS_IDS = {"2", "3", "4", "5", "6"}
 
 
 def bo_condition(condition: str, completeness: str) -> str:
@@ -104,15 +119,66 @@ class BrickOwlAdapter(ChannelAdapter):
                 e.external_id: e.color_id for e in ColorExternalId.objects.filter(marketplace="brickowl")
             }
 
-    def _map(self, boid: str, bo_color) -> tuple[str | None, str | None, int | None]:
+    def _learn(self, boid: str, row: dict):
+        """Map a BOID from the BrickLink number BrickOwl itself sends in the row's "ids" list."""
+        item_type = FROM_BO_TYPE.get(str(row.get("type", "")).lower())
+        bl_no = next((i.get("id") for i in row.get("ids") or []
+                      if str(i.get("type", "")).lower() in BL_ID_TYPES and i.get("id")), None)
+        if not (item_type and bl_no):
+            return None
+        item = CatalogItem.objects.filter(item_type=item_type, number=bl_no).first()
+        if item is None:
+            return None
+        CatalogExternalId.objects.get_or_create(
+            item=item, color=None, marketplace="brickowl", defaults={"external_id": boid, "source": "brickowl_ids"}
+        )
+        self._items[boid] = (item.item_type, item.number, None)
+        return self._items[boid]
+
+    def _map(self, boid, bo_color, row: dict | None = None) -> tuple[str | None, str | None, int | None]:
         self._load_maps()
-        found = self._items.get(str(boid))
+        boid = str(boid or "")
+        found = self._items.get(boid) or (self._learn(boid, row) if row and boid else None)
         if not found:
             return None, None, None
         item_type, number, color_id = found
         if color_id is None:
-            color_id = self._colors.get(str(bo_color)) if bo_color not in (None, "") else 0
+            color_id = self._colors.get(str(bo_color)) if bo_color not in (None, "", "0", 0) else 0
         return item_type, number, color_id
+
+    def sync_colors(self) -> int:
+        """Store each BrickOwl colour's BrickLink id. Returns how many colours were mapped."""
+        from apps.catalog.models import Color
+
+        known = set(Color.objects.values_list("id", flat=True))
+        rows = self._get("/catalog/color_list") or {}
+        rows = rows.values() if isinstance(rows, dict) else rows
+        mapped = 0
+        for c in rows:
+            bl_ids = [int(b) for b in c.get("bl_ids") or [] if str(b).isdigit()]
+            if not bl_ids or bl_ids[0] not in known:
+                continue
+            ColorExternalId.objects.update_or_create(
+                color_id=bl_ids[0], marketplace="brickowl", defaults={"external_id": str(c["id"])}
+            )
+            mapped += 1
+        self._items = None  # reload maps on next use
+        return mapped
+
+    def lookup_boid(self, item) -> str | None:
+        """Ask BrickOwl for the BOID of one of our catalogue items (one API call)."""
+        bo_type = BO_TYPES.get(ItemType(item.item_type))
+        if not bo_type:
+            return None
+        found = self._get("/catalog/id_lookup", id=item.number, type=bo_type, id_type="bl_item_no") or {}
+        boids = found.get("boids") if isinstance(found, dict) else None
+        if not boids or len(boids) != 1:
+            return None  # unknown or ambiguous: left for a manual look
+        CatalogExternalId.objects.update_or_create(
+            item=item, color=None, marketplace="brickowl",
+            defaults={"external_id": str(boids[0]), "source": "brickowl_lookup"},
+        )
+        return str(boids[0])
 
     def boid_for(self, lot) -> str | None:
         e = (CatalogExternalId.objects.filter(item=lot.item, marketplace="brickowl", color_id=lot.color_id).first()
@@ -125,7 +191,7 @@ class BrickOwlAdapter(ChannelAdapter):
         rows = self._get("/inventory/list") or []
         lots = []
         for r in rows:
-            item_type, number, color_id = self._map(r.get("boid"), r.get("color_id"))
+            item_type, number, color_id = self._map(r.get("boid"), r.get("color_id"), r)
             condition, completeness = CONDITION_MAP.get(r.get("con", ""), ("U", ""))
             lots.append(RemoteLot(
                 external_id=str(r["lot_id"]), item_type=item_type, number=number, color_id=color_id,
@@ -168,7 +234,7 @@ class BrickOwlAdapter(ChannelAdapter):
             )
         lines = []
         for i in items:
-            item_type, number, color_id = self._map(i.get("boid"), i.get("color_id"))
+            item_type, number, color_id = self._map(i.get("boid"), i.get("color_id"), i)
             condition, completeness = CONDITION_MAP.get(i.get("condition", ""), ("U", ""))
             lines.append(RemoteOrderLine(
                 external_lot_id=str(i.get("lot_id", "")), item_type=item_type, number=number,
@@ -176,21 +242,24 @@ class BrickOwlAdapter(ChannelAdapter):
                 quantity=int(i.get("ordered_quantity", i.get("quantity", 0)) or 0),
                 unit_price=dec(i.get("base_price", i.get("price"))), description=(i.get("name") or "")[:300],
             ))
+        paid = str(d.get("status_id", "")) in PAID_STATUS_IDS
         return RemoteOrder(
             ref=str(d["order_id"]),
             ordered_at=_when(d.get("iso_order_time") or d.get("order_time")),
-            paid_at=_when(d.get("iso_payment_time") or d.get("payment_time")),
+            # BrickOwl gives no payment time; buyers pay at checkout, so a paid order counts as paid when placed.
+            paid_at=_when(d.get("iso_order_time") or d.get("order_time")) if paid else None,
             status=STATUS_MAP.get(str(d.get("status", "")).lower(), SalesOrder.Status.AWAITING_PAYMENT),
             currency=d.get("base_currency") or d.get("currency") or "EUR",
             subtotal=dec(d.get("sub_total")),
             shipping=dec(d.get("ship_total")),
             discount=dec(d.get("coupon_discount")),
             vat_amount=dec(d.get("tax_amount")),
-            grand_total=dec(d.get("total") or d.get("base_order_total")),
+            channel_fee=dec(d.get("brickowl_fee")),
+            grand_total=dec(d.get("base_order_total") or d.get("total")),
             buyer_name=address.name if address else d.get("buyer_name", ""),
-            buyer_username=d.get("buyer_name", "") or "",
+            buyer_username=d.get("customer_username", "") or "",
             buyer_email=d.get("customer_email", "") or "",
-            shipping_method=d.get("shipping_method", "") or "",
+            shipping_method=d.get("ship_method_name", "") or "",
             payment_method=d.get("payment_method_type", "") or "",
             shipping_address=address,
             lines=lines,
