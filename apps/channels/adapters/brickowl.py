@@ -6,8 +6,9 @@ them to BrickLink numbers through CatalogExternalId / ColorExternalId (filled fr
 Rebrickable dumps and BrickOwl's catalog lookup); a lot that does not map yet is still
 returned, with item_type None, so the comparison report can list it.
 
-Field names follow BrickOwl's documentation; shadow mode is where we confirm them against
-real answers before anything is ever pushed.
+BrickOwl documents request parameters but not its answers, so response field names here
+are best guesses; `manage.py probe_channel BrickOwl` prints the real ones (names only) to
+confirm them before anything is ever pushed. Rate limit: 600 requests a minute.
 """
 
 from datetime import datetime, timezone as dt_timezone
@@ -21,6 +22,7 @@ from apps.sales.models import SalesOrder
 from .base import ChannelAdapter, RemoteAddress, RemoteLot, RemoteOrder, RemoteOrderLine, dec
 
 BASE_URL = "https://api.brickowl.com/v1"
+ORDER_LIST_LIMIT = 5000
 
 # BrickOwl condition codes -> (condition, completeness)
 CONDITION_MAP = {
@@ -136,12 +138,16 @@ class BrickOwlAdapter(ChannelAdapter):
     # -- orders ----------------------------------------------------------------------------
 
     def fetch_orders(self, since: datetime | None) -> list[RemoteOrder]:
-        summaries = self._get("/order/list", list_type="store") or []
+        # order/list returns 500 orders unless told otherwise (maximum 5,000); update_time
+        # makes BrickOwl itself return only orders changed since the last run.
+        params = {"list_type": "store", "limit": ORDER_LIST_LIMIT, "sort_by": "updated"}
+        if since:
+            params["update_time"] = int(since.timestamp())
+        summaries = self._get("/order/list", **params) or []
+        if len(summaries) >= ORDER_LIST_LIMIT:
+            raise ChannelError(f"BrickOwl returned {len(summaries)} orders, the maximum; older ones may be missing")
         orders = []
         for s in summaries:
-            changed = _when(s.get("updated")) or _when(s.get("order_time") or s.get("order_date"))
-            if since and changed and changed <= since:
-                continue
             order_id = s["order_id"]
             detail = self._get("/order/view", order_id=order_id)
             items = self._get("/order/items", order_id=order_id) or []
@@ -201,10 +207,15 @@ class BrickOwlAdapter(ChannelAdapter):
             boid = self.boid_for(lot)
             if not boid:
                 raise ChannelError(f"No BrickOwl id known for {lot.item} colour {lot.color_id}")
-            created = self._post(
-                "/inventory/create", boid=boid, quantity=quantity, price=price_str,
-                condition=bo_condition(lot.condition, lot.completeness),
-            )
+            fields = {"boid": boid, "quantity": quantity, "price": price_str,
+                      "condition": bo_condition(lot.condition, lot.completeness), "external_id": str(lot.pk)}
+            if lot.item.item_type == "P":  # BrickOwl requires its own colour id for parts
+                self._load_maps()
+                bo_color = next((k for k, v in self._colors.items() if v == lot.color_id), None)
+                if bo_color is None:
+                    raise ChannelError(f"No BrickOwl colour known for BrickLink colour {lot.color_id}")
+                fields["color_id"] = bo_color
+            created = self._post("/inventory/create", **fields)
             return str(created["lot_id"])
         if quantity <= 0:
             self._post("/inventory/delete", lot_id=external_id)

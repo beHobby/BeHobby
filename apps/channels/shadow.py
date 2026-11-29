@@ -20,6 +20,7 @@ from apps.inventory.models import Lot
 from .adapters import ChannelAdapter
 from .matching import LotMatcher
 from .models import Channel, Listing
+from .pricing import channel_price, channel_rule
 
 EXAMPLES = 200  # differences kept per kind in the job summary
 
@@ -91,7 +92,7 @@ def _money(value) -> str:
     return f"{Decimal(value):.4f}"
 
 
-def compare_inventory(channel: Channel, adapter: ChannelAdapter, *, price_tolerance=Decimal("0.005")) -> ShadowReport:
+def compare_inventory(channel: Channel, adapter: ChannelAdapter, *, price_tolerance=Decimal("0.0005")) -> ShadowReport:
     job = JobRun.objects.create(name=f"shadow_compare:{channel.name}")
     try:
         remote = adapter.fetch_inventory()
@@ -118,6 +119,7 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
     listings = {l.lot_id: l for l in Listing.objects.filter(channel=channel)}
     seen_lots = set()
     now = timezone.now()
+    rule = channel_rule(channel)
 
     for r in remote:
         report.remote_units += r.quantity
@@ -151,8 +153,10 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
         expected = max(lot.qty - channel.safety_stock, 0) if lot.is_listed else 0
         if expected != r.quantity:
             report.quantity_differences.append({**desc, "lot_id": lot_id, "our_quantity": expected})
-        if channel.currency == "EUR" and abs(lot.price - r.price) > price_tolerance:
-            report.price_differences.append({**desc, "lot_id": lot_id, "our_price": _money(lot.price)})
+        expected_price = channel_price(lot.price, channel, rule)
+        if channel.currency == "EUR" and abs(expected_price - r.price) > price_tolerance:
+            report.price_differences.append({**desc, "lot_id": lot_id, "our_price": _money(expected_price),
+                                             "base_price": _money(lot.price)})
 
     for lot_id, lot in lots.items():
         if lot.is_listed and lot.qty > 0 and lot.status == Lot.Status.ACTIVE:

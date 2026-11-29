@@ -84,6 +84,14 @@ manage migrate --noinput
 manage collectstatic --noinput -v0
 manage setup_channels
 
+step "Command shortcut: behobby <command>"
+cat > /usr/local/bin/behobby <<'CMD'
+#!/usr/bin/env bash
+# Run a BeHobby management command as the service user, e.g.: behobby shadow_compare BrickLink
+exec sudo -u behobby bash -c 'set -a; . /etc/behobby/behobby.env; set +a; cd /opt/behobby && exec .venv/bin/python manage.py "$@"' _ "$@"
+CMD
+chmod 755 /usr/local/bin/behobby
+
 step "Daily database backup (kept 14 days)"
 mkdir -p /var/backups/behobby && chown postgres:postgres /var/backups/behobby
 cat > /etc/cron.d/behobby-backup <<CRON
