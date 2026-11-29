@@ -20,6 +20,10 @@ from apps.sales.models import SalesOrder
 from .base import ChannelAdapter, RemoteAddress, RemoteLot, RemoteOrder, RemoteOrderLine, dec
 
 PER_PAGE = 100
+# Ask WordPress only for the fields we read: full products carry images, translations and
+# meta data and are many times larger and slower to build.
+PRODUCT_FIELDS = "id,sku"
+VARIATION_FIELDS = "id,sku,stock_quantity,regular_price,price"
 BATCH = 100  # products per round of parallel variation requests
 WORKERS = 8  # parallel requests to the shop; kept low so the site stays fast for buyers
 TYPE_LETTERS = {t.value for t in ItemType}
@@ -103,14 +107,16 @@ class WooCommerceAdapter(ChannelAdapter):
     # -- inventory -------------------------------------------------------------------------
 
     def fetch_inventory(self) -> list[RemoteLot]:
-        products = self._get_all("/products", "/products", type="variable", status="any")
+        if self.progress:
+            self.progress(0, None)
+        products = self._get_all("/products", "/products", type="variable", status="any", _fields=PRODUCT_FIELDS)
         lots = []
         # Variations are asked for several products at a time: one request each is slow on WordPress.
         for start in range(0, len(products), BATCH):
             batch = products[start:start + BATCH]
             answers = self.transport.request_many([
                 {"method": "GET", "url": f"{self.api}/products/{p['id']}/variations",
-                 "params": {"per_page": PER_PAGE, "page": 1}, "auth": self.auth,
+                 "params": {"per_page": PER_PAGE, "page": 1, "_fields": VARIATION_FIELDS}, "auth": self.auth,
                  "endpoint_label": "/products/{id}/variations"}
                 for p in batch
             ], workers=WORKERS)
@@ -118,7 +124,7 @@ class WooCommerceAdapter(ChannelAdapter):
                 variations = answer.json()
                 if len(variations) == PER_PAGE:  # rare: more than 100 variations, read the rest one by one
                     variations += self._get_all(f"/products/{product['id']}/variations", "/products/{id}/variations",
-                                                page_from=2)
+                                                page_from=2, _fields=VARIATION_FIELDS)
                 lots.extend(self._lot(product, v) for v in variations)
             if self.progress:
                 self.progress(min(start + BATCH, len(products)), len(products))
