@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.env
+.venv/
+venv/
+staticfiles/
+*.sqlite3
+.pytest_cache/
+# Bricqer exports and other business data never go in the repository
+*.csv
+!apps/**/tests/fixtures/*.csv
+*.xlsx
+*.bsx
