@@ -1,0 +1,7 @@
+Purchase #,Purchase description,Purchase contact,Batch #,Item Type,Item ID,Color,Color ID,Condition,Quantity,Remaining quantity,Price,Purchase price,Comments,Completeness,Location,(BatchItem #),(Definition #)
+1,Initial BrickLink import,INT_MIGRATE,1,Part,3001,Red,5,N,10,8,0.1000,,,,A0001,1,1
+1,Initial BrickLink import,INT_MIGRATE,1,Set,75367-1,(Not Applicable),0,N,2,2,129.9900,95.5000,,S,"B0118, KA009-02",2,2
+12,Amazon order,Amazon.de,1,Set,75367-1,(Not Applicable),0,N,1,1,129.9900,99.0000,,S,"B0118, KA009-02",3,2
+12,Amazon order,Amazon.de,1,Minifig,sw0001a,(Not Applicable),0,U,3,1,4.5000,1.2500,Small scratch,,C0015 + KA009-01,4,3
+13,Part-out 10365,Misterbricks,1,Part,3001,Red,5,N,20,20,0.1000,0.0300,,,A0001,5,1
+204,Sets that were put to 0 by error,Various,1,Set,10352-1,(Not Applicable),0,N,1,1,49.9900,60.0000,,S,PART-OUT 40516,6,4

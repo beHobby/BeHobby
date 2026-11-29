@@ -1,0 +1,147 @@
+"""Customers, orders and what each sold unit cost.
+
+Amounts on orders are stored in the order's own currency, plus fx_rate to EUR taken on
+the day the order was paid. Costs, margins and statistics are always EUR.
+"""
+
+from django.db import models
+
+from apps.channels.models import Channel
+from apps.core.models import TimeStamped, money_field
+from apps.inventory.models import Lot, StockBatch
+
+
+class Customer(TimeStamped):
+    email = models.EmailField(blank=True, db_index=True)
+    name = models.CharField(max_length=200)
+    company_name = models.CharField(max_length=200, blank=True)
+    vat_number = models.CharField(max_length=30, blank=True)
+    is_business = models.BooleanField(default=False)
+    language = models.CharField(max_length=5, blank=True)
+    channel_usernames = models.JSONField(default=dict, blank=True, help_text="{channel kind: username}")
+
+    def __str__(self):
+        return self.company_name or self.name
+
+
+class Address(models.Model):
+    """A snapshot address. Orders keep their own copies so later edits never change history."""
+
+    name = models.CharField(max_length=200)
+    company = models.CharField(max_length=200, blank=True)
+    line1 = models.CharField(max_length=200)
+    line2 = models.CharField(max_length=200, blank=True)
+    postal_code = models.CharField(max_length=20)
+    city = models.CharField(max_length=100)
+    region = models.CharField(max_length=100, blank=True)
+    country = models.ForeignKey("core.Country", on_delete=models.PROTECT)
+    phone = models.CharField(max_length=40, blank=True)
+    validated_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.name}, {self.postal_code} {self.city} {self.country_id}"
+
+
+class SalesOrder(TimeStamped):
+    class Status(models.TextChoices):
+        AWAITING_PAYMENT = "awaiting_payment"
+        TO_PICK = "to_pick"
+        PACKED = "packed"
+        SHIPPED = "shipped"
+        COMPLETED = "completed"
+        CANCELLED = "cancelled"
+
+    class VatTreatment(models.TextChoices):
+        STANDARD = "standard"  # Belgian VAT (also EU consumers while not OSS-registered)
+        OSS_DESTINATION = "oss_destination"
+        MARGIN_SCHEME = "margin_scheme"
+        EU_REVERSE_CHARGE = "eu_reverse_charge"
+        OUTSIDE_EU = "outside_eu"
+
+    number = models.PositiveIntegerField(unique=True, help_text="Our running number, continues Bricqer's")
+    channel = models.ForeignKey(Channel, on_delete=models.PROTECT, related_name="orders")
+    channel_order_ref = models.CharField(max_length=60, blank=True)
+    customer = models.ForeignKey(Customer, null=True, blank=True, on_delete=models.PROTECT, related_name="orders")
+    ordered_at = models.DateTimeField()
+    paid_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.AWAITING_PAYMENT)
+    archived_at = models.DateTimeField(null=True, blank=True)
+
+    shipping_address = models.ForeignKey(Address, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    billing_address = models.ForeignKey(Address, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    pickup_point_id = models.CharField(max_length=60, blank=True, help_text="e.g. Mondial Relay point")
+    pickup_point_address = models.ForeignKey(
+        Address, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    shipping_method = models.CharField(max_length=200, blank=True)
+    pickup_code = models.CharField(max_length=12, blank=True)
+
+    currency = models.CharField(max_length=3, default="EUR")
+    fx_rate = models.DecimalField(max_digits=18, decimal_places=8, default=1, help_text="EUR per 1 unit")
+    subtotal = money_field(default=0)
+    shipping = money_field(default=0)
+    insurance = money_field(default=0)
+    surcharge = money_field(default=0)
+    discount = money_field(default=0)
+    vat_amount = money_field(default=0)
+    grand_total = money_field(default=0)
+    channel_fee = money_field(default=0)
+    vat_treatment = models.CharField(max_length=20, choices=VatTreatment.choices, default=VatTreatment.STANDARD)
+    risk_flags = models.JSONField(default=list, blank=True)
+    bricqer_order_no = models.PositiveIntegerField(null=True, blank=True, unique=True)
+
+    class Meta:
+        ordering = ["-number"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["channel", "channel_order_ref"],
+                condition=~models.Q(channel_order_ref=""),
+                name="sales_order_unique_channel_ref",
+            )
+        ]
+
+    def __str__(self):
+        return f"#{self.number} {self.channel} {self.channel_order_ref}".strip()
+
+
+class OrderLine(models.Model):
+    order = models.ForeignKey(SalesOrder, on_delete=models.CASCADE, related_name="lines")
+    lot = models.ForeignKey(Lot, null=True, blank=True, on_delete=models.PROTECT, related_name="order_lines")
+    description = models.CharField(max_length=300, blank=True)
+    quantity = models.PositiveIntegerField()
+    unit_price = money_field(help_text="In order currency, incl. VAT as charged")
+    vat_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+
+    @property
+    def line_total(self):
+        return self.unit_price * self.quantity
+
+
+class OrderLineCost(models.Model):
+    """One row per stock batch an order line drew from (FIFO). Cancelling puts the same units back."""
+
+    order_line = models.ForeignKey(OrderLine, on_delete=models.CASCADE, related_name="costs")
+    batch = models.ForeignKey(StockBatch, on_delete=models.PROTECT, related_name="order_line_costs")
+    quantity = models.PositiveIntegerField()
+    unit_cost = money_field(null=True, blank=True)
+
+
+class Payment(TimeStamped):
+    order = models.ForeignKey(SalesOrder, on_delete=models.CASCADE, related_name="payments")
+    provider = models.CharField(max_length=20, help_text="mollie, paypal, iban, bricklink, brickowl, stripe")
+    method = models.CharField(max_length=30, blank=True)
+    provider_ref = models.CharField(max_length=100, blank=True)
+    currency = models.CharField(max_length=3, default="EUR")
+    amount = money_field()
+    fee = money_field(default=0)
+    paid_at = models.DateTimeField()
+
+
+class Shipment(TimeStamped):
+    order = models.ForeignKey(SalesOrder, on_delete=models.CASCADE, related_name="shipments")
+    carrier = models.CharField(max_length=50, blank=True)
+    service = models.CharField(max_length=100, blank=True)
+    tracking_number = models.CharField(max_length=100, blank=True)
+    label_cost = money_field(null=True, blank=True)
+    weight_g = models.PositiveIntegerField(null=True, blank=True)
+    shipped_at = models.DateTimeField(null=True, blank=True)
