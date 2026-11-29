@@ -14,12 +14,16 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("channel", nargs="?")
+        parser.add_argument("--full", action="store_true",
+                            help="Ignore where the last run stopped and read every order the platform returns")
 
-    def handle(self, *args, channel=None, **options):
+    def handle(self, *args, channel=None, full=False, **options):
         channels = [get_channel(channel)] if channel else Channel.objects.exclude(mode=Channel.Mode.PAUSED).filter(
             kind__in=[Channel.Kind.BRICKLINK, Channel.Kind.BRICKOWL, Channel.Kind.WOOCOMMERCE]
         )
         for ch in channels:
+            if full:
+                ch.order_cursor = ""
             try:
                 result = import_orders(ch, adapter_for(ch))
             except MissingCredentials as exc:

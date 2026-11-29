@@ -80,3 +80,12 @@ def test_probe_shape_hides_values():
 
     assert shape({"name": "Jan", "items": [{"price": "1.0", "qty": 2}]}) == {
         "items": [{"price": "str", "qty": "int"}, "(1 items)"], "name": "str"}
+
+
+def test_brickowl_order_list_asks_for_all_orders_changed_since_last_run(bo_channel):
+    from datetime import datetime, timezone
+
+    session = FakeSession().add("GET", r"/order/list$", [])
+    BrickOwlAdapter(bo_channel, session=session).fetch_orders(datetime(2026, 11, 29, tzinfo=timezone.utc))
+    q = session.calls[0]["query"]
+    assert (q["limit"], q["sort_by"], q["update_time"]) == ("5000", "updated", "1795910400")
