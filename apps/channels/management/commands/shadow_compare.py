@@ -16,7 +16,14 @@ class Command(BaseCommand):
         ch = get_channel(channel)
         adapter = adapter_for(ch)
         if hasattr(adapter, "progress"):
-            adapter.progress = lambda done, total: self.stdout.write(f"  read {done:,} of {total:,} products")
+            def progress(done, total):
+                if total is None:
+                    self.stdout.write("  reading the product list...")
+                else:
+                    self.stdout.write(f"  read {done:,} of {total:,} products")
+                self.stdout.flush()
+
+            adapter.progress = progress
         report = compare_inventory(ch, adapter)
         for line in report.as_lines():
             self.stdout.write(line)

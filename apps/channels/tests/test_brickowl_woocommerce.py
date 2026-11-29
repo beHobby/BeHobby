@@ -170,7 +170,7 @@ def test_woocommerce_reads_many_products_in_parallel_in_order(woo_channel):
     adapter.progress = lambda done, total: seen.append((done, total))
     lots = adapter.fetch_inventory()
     assert [l.number for l in lots] == [f"{n}-1" for n in range(1, 151)]
-    assert seen == [(100, 150), (150, 150)]
+    assert seen == [(0, None), (100, 150), (150, 150)]
     assert ApiCall.objects.filter(service="woocommerce").count() == 2 + 150
 
 
@@ -186,3 +186,12 @@ def test_woocommerce_parallel_read_fails_cleanly_when_shop_is_down(woo_channel):
         WooCommerceAdapter(woo_channel, session=session).fetch_inventory()
     woo_channel.refresh_from_db()
     assert woo_channel.status == "down"
+
+
+def test_woocommerce_asks_only_for_needed_fields(woo_channel):
+    session = (FakeSession()
+               .add("GET", r"/products$", [{"id": 10, "sku": "S75367-1"}])
+               .add("GET", r"/products/10/variations$", []))
+    WooCommerceAdapter(woo_channel, session=session).fetch_inventory()
+    assert session.calls[0]["query"]["_fields"] == "id,sku"
+    assert session.calls[1]["query"]["_fields"] == "id,sku,stock_quantity,regular_price,price"
