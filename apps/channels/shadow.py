@@ -117,6 +117,7 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
         )
     }
     listings = {l.lot_id: l for l in Listing.objects.filter(channel=channel)}
+    link_owner = {l.external_id: l.lot_id for l in listings.values() if l.external_id}
     seen_lots = set()
     now = timezone.now()
     rule = channel_rule(channel)
@@ -138,6 +139,12 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
         report.matched += 1
         report.matched_by[how] += 1
 
+        # A remote lot belongs to one of our lots only: drop an older, wrong link to it.
+        owner = link_owner.get(r.external_id)
+        if owner is not None and owner != lot_id:
+            listings[owner].external_id = ""
+            listings[owner].save(update_fields=["external_id", "updated_at"])
+        link_owner[r.external_id] = lot_id
         listing = listings.get(lot_id)
         if listing is None:
             listing = Listing.objects.create(lot=lot, channel=channel, external_id=r.external_id)

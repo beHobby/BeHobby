@@ -225,3 +225,19 @@ def test_woocommerce_order_line_colour_comes_from_meta_data(woo_channel, stock):
                                                               "display_key": "Color", "display_value": "Medium Nougat"}]}]}
     [o] = WooCommerceAdapter(woo_channel, session=FakeSession().add("GET", r"/orders$", [order])).fetch_orders(None)
     assert (o.lines[0].item_type, o.lines[0].number, o.lines[0].color_id, o.lines[0].condition) == ("P", "2821", 150, "N")
+
+
+def test_woocommerce_wrong_old_link_is_replaced_by_the_right_lot(woo_channel, stock):
+    from apps.channels.models import Listing
+    from apps.channels.shadow import compare_inventory
+
+    # Linked earlier to the wrong lot (the part), e.g. when colours were still read from the SKU number.
+    Listing.objects.create(lot=stock["part"], channel=woo_channel, external_id="10:11")
+    session = (FakeSession()
+               .add("GET", r"/products$", [{"id": 10, "sku": "S75367-1"}])
+               .add("GET", r"/products/10/variations$", [
+                   {"id": 11, "sku": "S75367-1U0", "stock_quantity": 3, "price": "549.99", "attributes": []}]))
+    report = compare_inventory(woo_channel, WooCommerceAdapter(woo_channel, session=session))
+    assert report.matched_by == {"key": 1}
+    assert Listing.objects.get(channel=woo_channel, lot=stock["set"]).external_id == "10:11"
+    assert Listing.objects.get(channel=woo_channel, lot=stock["part"]).external_id == ""
