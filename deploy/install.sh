@@ -110,14 +110,16 @@ sed "s/__DOMAIN__/$DOMAIN/g" "$APP_DIR/deploy/nginx.conf" > /etc/nginx/sites-ava
 ln -sf /etc/nginx/sites-available/behobby /etc/nginx/sites-enabled/behobby
 rm -f /etc/nginx/sites-enabled/default
 nginx -t -q && systemctl reload nginx
-if [ ! -d "/etc/letsencrypt/live/$DOMAIN" ]; then
+# The site file above is plain HTTP, so certbot runs every time: it reuses the existing
+# certificate (--keep-until-expiring) and puts the HTTPS part of the config back.
+if true; then
   SERVER_IP="$(curl -fsS -4 https://api.ipify.org || true)"
   DNS_IP="$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}')"
-  if [ "$DNS_IP" != "$SERVER_IP" ]; then
+  if [ ! -d "/etc/letsencrypt/live/$DOMAIN" ] && [ "$DNS_IP" != "$SERVER_IP" ]; then
     echo "Note: $DOMAIN points to '${DNS_IP:-nothing yet}', this server is '$SERVER_IP'."
     echo "      Fine if it is a Cloudflare proxy address; otherwise check the DNS record."
   fi
-  certbot --nginx -n --agree-tos -m "$EMAIL" -d "$DOMAIN" --redirect || {
+  certbot --nginx -n --agree-tos -m "$EMAIL" -d "$DOMAIN" --redirect --keep-until-expiring || {
     echo
     echo "The certificate could not be issued. Usually the DNS record is missing or not active yet."
     echo "In Cloudflare: an A record '${DOMAIN%%.*}' -> $SERVER_IP, proxy status 'DNS only' (grey cloud)."
