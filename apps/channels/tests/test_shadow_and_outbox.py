@@ -1,0 +1,94 @@
+from decimal import Decimal
+
+import pytest
+
+from apps.channels.adapters.bricklink import BrickLinkAdapter
+from apps.channels.models import Channel, Listing, SyncOutbox
+from apps.channels.outbox import process_outbox, queue_lot
+from apps.channels.shadow import compare_inventory
+from apps.core.models import JobRun
+from apps.inventory.models import Lot
+from apps.inventory.services import consume_fifo
+
+from .fakes import FakeSession, timeout
+from .test_bricklink import INVENTORY
+
+
+@pytest.fixture
+def compared(bl_channel, stock):
+    session = FakeSession().add("GET", r"/inventories$", INVENTORY)
+    return compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=session))
+
+
+def test_shadow_compare_links_lots_and_lists_differences(compared, bl_channel, stock):
+    r = compared
+    assert r.remote_lots == 3 and r.matched == 2 and r.newly_linked == 2
+    assert {l.lot_id: l.external_id for l in Listing.objects.filter(channel=bl_channel)} == {
+        stock["set"].id: "501", stock["part"].id: "502"}
+    # Part: we hold 100, BrickLink shows 90.
+    assert [(d["external_id"], d["our_quantity"], d["remote_quantity"]) for d in r.quantity_differences] == [
+        ("502", 100, 90)]
+    assert [d["external_id"] for d in r.only_on_platform] == ["503"]
+    assert r.only_in_our_stock == []
+    job = JobRun.objects.get(name="shadow_compare:BrickLink")
+    assert job.status == JobRun.Status.OK and job.summary["counts"]["quantity_differences"] == 1
+
+
+def test_second_compare_matches_by_remembered_id(compared, bl_channel, stock):
+    session = FakeSession().add("GET", r"/inventories$", INVENTORY)
+    again = compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=session))
+    assert dict(again.matched_by) == {"external_id": 2} and again.newly_linked == 0
+
+
+def test_shadow_mode_never_pushes(compared, bl_channel, stock):
+    consume_fifo(stock["part"], 30)  # 70 left, BrickLink was last seen at 90
+    rows = queue_lot(stock["part"], [bl_channel])
+    assert [(r.quantity, r.price) for r in rows] == [(70, Decimal("0.0500"))]
+    result = process_outbox(bl_channel, adapter=None)  # no adapter at all: proves nothing is sent
+    assert result.skipped_shadow == 1 and result.sent == 0
+    assert result.would_push[0]["quantity"] == 70
+    assert SyncOutbox.objects.get().status == SyncOutbox.Status.SKIPPED_SHADOW
+
+
+def test_lots_managed_by_bricqer_are_never_queued(compared, bl_channel, stock):
+    stock["part"].managed_by = Lot.ManagedBy.BRICQER
+    stock["part"].save()
+    assert queue_lot(stock["part"], [bl_channel]) == []
+
+
+def test_unchanged_lot_queues_nothing_and_newer_change_replaces_pending(compared, bl_channel, stock):
+    assert queue_lot(stock["set"], [bl_channel]) == []  # BrickLink already shows 3 at 499.99
+    consume_fifo(stock["part"], 10)
+    queue_lot(stock["part"], [bl_channel])
+    consume_fifo(stock["part"], 10)
+    queue_lot(stock["part"], [bl_channel])
+    assert list(SyncOutbox.objects.values_list("quantity", "status")) == [(80, "pending")]
+
+
+def test_live_push_when_platform_down_keeps_row_for_later(compared, bl_channel, stock):
+    bl_channel.mode = Channel.Mode.LIVE
+    bl_channel.save()
+    consume_fifo(stock["part"], 100)
+    queue_lot(stock["part"], [bl_channel])
+    down = FakeSession().add("DELETE", r"/inventories/502$", raises=timeout())
+    result = process_outbox(bl_channel, BrickLinkAdapter(bl_channel, session=down))
+    row = SyncOutbox.objects.get()
+    assert result.postponed == 1 and row.status == SyncOutbox.Status.PENDING and row.next_attempt_at
+    assert row.priority == 10  # stock to zero goes first
+
+    row.next_attempt_at = None
+    row.save()
+    up = FakeSession().add("DELETE", r"/inventories/502$", {"meta": {"code": 204}, "data": None})
+    result = process_outbox(bl_channel, BrickLinkAdapter(bl_channel, session=up))
+    assert result.sent == 1
+    listing = Listing.objects.get(lot=stock["part"], channel=bl_channel)
+    assert listing.external_id == "" and listing.pushed_quantity == 0
+
+
+def test_paused_channel_sends_nothing(compared, bl_channel, stock):
+    bl_channel.mode = Channel.Mode.PAUSED
+    bl_channel.save()
+    consume_fifo(stock["part"], 5)
+    queue_lot(stock["part"], [bl_channel])
+    assert process_outbox(bl_channel, adapter=None).stopped_reason == "paused"
+    assert SyncOutbox.objects.get().status == SyncOutbox.Status.PENDING

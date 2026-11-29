@@ -16,6 +16,12 @@ The design is in the step 1 schema document; this repository builds it step by s
   (`apps/inventory/services.py`).
 - Invoice allocation by price or weight (`apps/purchasing/allocation.py`).
 - Import of Bricqer's unconsolidated inventory export (`apps/bricqer`).
+- Connections to BrickLink, BrickOwl and WooCommerce (`apps/channels/adapters`), with every call
+  logged, a daily call budget, and platform-down handling.
+- Shadow mode: compare each platform's listings with our stock and link lots, push nothing
+  (`apps/channels/shadow.py`); push-only outbox (`apps/channels/outbox.py`).
+- Order import from every channel, idempotent, in the order's own currency with the ECB rate
+  (`apps/sales/order_import.py`, `apps/core/fx.py`).
 
 ## Run it locally
 
@@ -43,3 +49,19 @@ CSV, XLSX and BSX files outside test fixtures.
 
 Imported lots start with `managed_by = bricqer`, so nothing is pushed to any channel until a
 lot is switched to the new system after shadow mode.
+
+## Channels
+
+Credentials live in environment variables (see `.env.example`), never in the database.
+
+```bash
+python manage.py setup_channels            # BrickLink, BrickOwl, behobby.com, all in shadow mode
+python manage.py fetch_fx_rates --last-90-days
+python manage.py shadow_compare BrickLink  # read listings, compare with our stock, link lots
+python manage.py import_orders             # all channels; one platform down never stops the others
+python manage.py process_outbox            # shadow mode: logs what would be pushed, sends nothing
+```
+
+A channel only pushes after its mode is switched to `live`, and only lots with
+`managed_by = own`. Stock is only taken for orders on live channels; in shadow mode Bricqer
+keeps handling stock and orders are recorded for comparison.

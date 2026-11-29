@@ -1,0 +1,217 @@
+"""Bring orders from every channel into SalesOrder, idempotently.
+
+* An order is found again by (channel, platform order number); re-importing only
+  updates its status and payment date, lines are never rewritten.
+* Amounts stay in the order's currency, with the ECB rate to EUR on the payment day
+  (order day while unpaid). A missing rate is flagged and filled in on a later run.
+* Stock is only taken (FIFO, with cost per batch) when the channel is live and the lot is
+  managed by the new system. In shadow mode orders are recorded but Bricqer keeps
+  handling the stock. A cancelled order puts the units back into the same batches.
+* When a platform is down, the import stops for that channel and keeps its cursor, so the
+  next run picks up where it left off.
+"""
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+from django.db import transaction
+from django.db.models import Max
+from django.utils import timezone
+
+from apps.channels.adapters import ChannelAdapter, RemoteOrder
+from apps.channels.adapters.base import RemoteAddress
+from apps.channels.matching import LotMatcher
+from apps.channels.models import Channel
+from apps.core.fx import rate_on
+from apps.core.models import Country, JobRun
+from apps.inventory.models import Lot
+from apps.inventory.services import Consumption, InsufficientStock, consume_fifo, return_to_batches
+
+from .models import Address, Customer, OrderLine, OrderLineCost, SalesOrder
+
+CURSOR_OVERLAP = timedelta(minutes=10)
+TAKES_STOCK = {SalesOrder.Status.AWAITING_PAYMENT, SalesOrder.Status.TO_PICK, SalesOrder.Status.PACKED,
+               SalesOrder.Status.SHIPPED, SalesOrder.Status.COMPLETED}
+
+
+@dataclass
+class OrderImportResult:
+    channel: str
+    fetched: int = 0
+    created: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    stock_taken_lines: int = 0
+    stock_returned_orders: int = 0
+    flagged: list = field(default_factory=list)
+
+    def as_lines(self) -> list[str]:
+        lines = [
+            f"Channel:           {self.channel}",
+            f"Orders fetched:    {self.fetched:,}",
+            f"New:               {self.created:,}",
+            f"Updated:           {self.updated:,}",
+            f"Unchanged:         {self.unchanged:,}",
+            f"Lines taken from stock: {self.stock_taken_lines:,}",
+            f"Orders put back in stock: {self.stock_returned_orders:,}",
+        ]
+        for ref, flags in self.flagged:
+            lines.append(f"  check order {ref}: {', '.join(flags)}")
+        return lines
+
+
+def _address(a: RemoteAddress | None) -> Address | None:
+    if a is None or not a.country_code:
+        return None
+    country, _ = Country.objects.get_or_create(code=a.country_code.upper()[:2], defaults={"name": a.country_code})
+    return Address.objects.create(
+        name=a.name[:200] or "-", company=a.company[:200], line1=a.line1[:200], line2=a.line2[:200],
+        postal_code=a.postal_code[:20], city=a.city[:100], region=a.region[:100], country=country,
+        phone=a.phone[:40],
+    )
+
+
+def _customer(channel: Channel, r: RemoteOrder) -> Customer | None:
+    customer = None
+    if r.buyer_username:
+        customer = Customer.objects.filter(**{f"channel_usernames__{channel.kind}": r.buyer_username}).first()
+    if customer is None and r.buyer_email:
+        customer = Customer.objects.filter(email__iexact=r.buyer_email).first()
+    if customer is None:
+        if not (r.buyer_name or r.buyer_email or r.buyer_username):
+            return None
+        customer = Customer.objects.create(
+            email=r.buyer_email, name=(r.buyer_name or r.buyer_username or r.buyer_email)[:200]
+        )
+    if r.buyer_username and customer.channel_usernames.get(channel.kind) != r.buyer_username:
+        customer.channel_usernames[channel.kind] = r.buyer_username
+        customer.save(update_fields=["channel_usernames", "updated_at"])
+    return customer
+
+
+def _next_number() -> int:
+    return (SalesOrder.objects.aggregate(m=Max("number"))["m"] or 0) + 1
+
+
+def _fx(order: SalesOrder, flags: list):
+    on = (order.paid_at or order.ordered_at).date()
+    rate = rate_on(order.currency, on)
+    if rate is None:
+        if "fx_rate_missing" not in flags:
+            flags.append("fx_rate_missing")
+    else:
+        order.fx_rate = rate
+        if "fx_rate_missing" in flags:
+            flags.remove("fx_rate_missing")
+
+
+def _takes_stock(channel: Channel, lot: Lot | None) -> bool:
+    return channel.mode == Channel.Mode.LIVE and lot is not None and lot.managed_by == Lot.ManagedBy.OWN
+
+
+def _consume(order: SalesOrder, line: OrderLine, flags: list) -> bool:
+    try:
+        taken = consume_fifo(line.lot, line.quantity, reference=f"order:{order.number}")
+    except InsufficientStock:
+        if "short_stock" not in flags:
+            flags.append("short_stock")
+        return False
+    OrderLineCost.objects.bulk_create(
+        [OrderLineCost(order_line=line, batch=c.batch, quantity=c.quantity, unit_cost=c.unit_cost) for c in taken]
+    )
+    return True
+
+
+def _put_back(order: SalesOrder) -> bool:
+    returned = False
+    for line in order.lines.select_related("lot").prefetch_related("costs__batch"):
+        costs = list(line.costs.all())
+        if not costs:
+            continue
+        return_to_batches(
+            line.lot, [Consumption(batch=c.batch, quantity=c.quantity, unit_cost=c.unit_cost) for c in costs],
+            reference=f"order:{order.number}:cancel",
+        )
+        line.costs.all().delete()
+        returned = True
+    return returned
+
+
+@transaction.atomic
+def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: OrderImportResult):
+    order = SalesOrder.objects.select_for_update().filter(channel=channel, channel_order_ref=r.ref).first()
+    if order is not None:
+        flags = list(order.risk_flags)
+        changed = order.status != r.status or order.paid_at != r.paid_at
+        was_cancelled = order.status == SalesOrder.Status.CANCELLED
+        order.status, order.paid_at = r.status, r.paid_at
+        if "fx_rate_missing" in flags or changed:
+            _fx(order, flags)
+        if r.status == SalesOrder.Status.CANCELLED and not was_cancelled and _put_back(order):
+            result.stock_returned_orders += 1
+        if changed or flags != order.risk_flags:
+            order.risk_flags = flags
+            order.save()
+            result.updated += 1
+        else:
+            result.unchanged += 1
+        return
+
+    flags: list = []
+    shipping = _address(r.shipping_address)
+    billing = _address(r.billing_address) if r.billing_address else None
+    order = SalesOrder(
+        number=_next_number(), channel=channel, channel_order_ref=r.ref, customer=_customer(channel, r),
+        ordered_at=r.ordered_at or timezone.now(), paid_at=r.paid_at, status=r.status,
+        shipping_address=shipping, billing_address=billing, shipping_method=r.shipping_method[:200],
+        currency=r.currency or channel.currency, subtotal=r.subtotal, shipping=r.shipping, insurance=r.insurance,
+        surcharge=r.surcharge, discount=r.discount, vat_amount=r.vat_amount, grand_total=r.grand_total,
+        channel_fee=r.channel_fee,
+    )
+    _fx(order, flags)
+    order.save()
+
+    lots = {}
+    for rl in r.lines:
+        lot_id, _how = matcher.match(rl.external_lot_id, rl.item_type, rl.number, rl.color_id, rl.condition,
+                                     rl.completeness)
+        if lot_id is None and "unmatched_lines" not in flags:
+            flags.append("unmatched_lines")
+        if lot_id is not None and lot_id not in lots:
+            lots[lot_id] = Lot.objects.get(pk=lot_id)
+        line = OrderLine.objects.create(
+            order=order, lot=lots.get(lot_id), quantity=rl.quantity, unit_price=rl.unit_price,
+            description=rl.description or f"{rl.item_type or ''}{rl.number or rl.sku}",
+        )
+        if r.status in TAKES_STOCK and _takes_stock(channel, line.lot) and _consume(order, line, flags):
+            result.stock_taken_lines += 1
+
+    if flags:
+        order.risk_flags = flags
+        order.save(update_fields=["risk_flags", "updated_at"])
+        result.flagged.append((r.ref, flags))
+    result.created += 1
+
+
+def import_orders(channel: Channel, adapter: ChannelAdapter) -> OrderImportResult:
+    """Fetch new and changed orders since the channel's cursor and record them."""
+    result = OrderImportResult(channel=channel.name)
+    since = datetime.fromisoformat(channel.order_cursor) if channel.order_cursor else None
+    started = timezone.now()
+    job = JobRun.objects.create(name=f"order_import:{channel.name}")
+    try:
+        remote = adapter.fetch_orders(since)  # raises ChannelUnavailable when down: cursor stays put
+        result.fetched = len(remote)
+        matcher = LotMatcher(channel)
+        for r in sorted(remote, key=lambda o: o.ordered_at or started):
+            _upsert(channel, r, matcher, result)
+    except Exception as exc:
+        job.status, job.error, job.finished_at = JobRun.Status.FAILED, str(exc)[:5000], timezone.now()
+        job.save()
+        raise
+    channel.order_cursor = (started - CURSOR_OVERLAP).isoformat()
+    channel.save(update_fields=["order_cursor", "updated_at"])
+    job.status, job.finished_at = JobRun.Status.OK, timezone.now()
+    job.summary = {k: v for k, v in result.__dict__.items() if k != "flagged"} | {"flagged": result.flagged[:200]}
+    job.save()
+    return result
