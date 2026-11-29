@@ -3,7 +3,9 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/beHobby/BeHobby/main/deploy/install.sh | bash -s -- app.behobby.com you@example.com
 #
-# Arguments: the domain (its DNS A record must already point to this server) and an email
+# Arguments: the domain (its DNS A record must already point to this server; on Cloudflare
+# keep it "DNS only" at least for the first install, and use SSL mode "Full (strict)" if the
+# proxy is switched on later, never "Flexible") and an email
 # address for the free Let's Encrypt certificate (expiry notices only).
 # Running it again updates the code, applies database changes and restarts. It never
 # overwrites /etc/behobby/behobby.env, where the secrets and API keys live.
@@ -101,7 +103,19 @@ ln -sf /etc/nginx/sites-available/behobby /etc/nginx/sites-enabled/behobby
 rm -f /etc/nginx/sites-enabled/default
 nginx -t -q && systemctl reload nginx
 if [ ! -d "/etc/letsencrypt/live/$DOMAIN" ]; then
-  certbot --nginx -n --agree-tos -m "$EMAIL" -d "$DOMAIN" --redirect
+  SERVER_IP="$(curl -fsS -4 https://api.ipify.org || true)"
+  DNS_IP="$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}')"
+  if [ "$DNS_IP" != "$SERVER_IP" ]; then
+    echo "Note: $DOMAIN points to '${DNS_IP:-nothing yet}', this server is '$SERVER_IP'."
+    echo "      Fine if it is a Cloudflare proxy address; otherwise check the DNS record."
+  fi
+  certbot --nginx -n --agree-tos -m "$EMAIL" -d "$DOMAIN" --redirect || {
+    echo
+    echo "The certificate could not be issued. Usually the DNS record is missing or not active yet."
+    echo "In Cloudflare: an A record '${DOMAIN%%.*}' -> $SERVER_IP, proxy status 'DNS only' (grey cloud)."
+    echo "Wait a few minutes, then run the same install command again."
+    exit 1
+  }
 fi
 
 step "Check"
