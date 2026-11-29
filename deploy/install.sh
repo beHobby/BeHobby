@@ -34,12 +34,16 @@ ufw --force enable >/dev/null
 
 step "Service user and code"
 id behobby &>/dev/null || useradd --system --create-home --home-dir /home/behobby --shell /usr/sbin/nologin behobby
+# git runs as the owner of the folder: run as root, it refuses ("dubious ownership").
 if [ -d "$APP_DIR/.git" ]; then
-  git -C "$APP_DIR" fetch -q origin main && git -C "$APP_DIR" reset -q --hard origin/main
+  chown -R behobby:behobby "$APP_DIR"
+  sudo -u behobby git -C "$APP_DIR" fetch -q origin main
+  sudo -u behobby git -C "$APP_DIR" reset -q --hard FETCH_HEAD
 else
   git clone -q "$REPO" "$APP_DIR"
+  chown -R behobby:behobby "$APP_DIR"
 fi
-chown -R behobby:behobby "$APP_DIR"
+echo "Code version: $(sudo -u behobby git -C "$APP_DIR" log -1 --format='%h %s')"
 sudo -u behobby python3 -m venv "$APP_DIR/.venv"
 sudo -u behobby "$APP_DIR/.venv/bin/pip" install -q --upgrade pip
 sudo -u behobby "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
