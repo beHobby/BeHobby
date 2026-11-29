@@ -22,7 +22,7 @@ from .matching import LotMatcher
 from .models import Channel, Listing
 from .pricing import channel_price, channel_rule
 
-EXAMPLES = 200  # differences kept per kind in the job summary
+EXAMPLES = 20000  # differences kept per kind in the job summary (all, in practice)
 
 
 @dataclass
