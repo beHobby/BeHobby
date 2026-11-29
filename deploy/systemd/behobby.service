@@ -1,0 +1,14 @@
+[Unit]
+Description=BeHobby web app
+After=network.target postgresql.service
+
+[Service]
+User=behobby
+Group=behobby
+WorkingDirectory=/opt/behobby
+EnvironmentFile=/etc/behobby/behobby.env
+ExecStart=/opt/behobby/.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 3 --timeout 120
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

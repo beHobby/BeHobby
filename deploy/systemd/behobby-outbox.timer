@@ -1,0 +1,10 @@
+[Unit]
+Description=BeHobby: send queued stock and price changes (logged only in shadow mode)
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target
