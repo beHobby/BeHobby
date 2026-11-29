@@ -1,0 +1,169 @@
+"""Stock: lots, the purchase batches inside them, and an append-only ledger.
+
+A lot is one sellable listing (item + colour + condition + completeness + price).
+A lot holds one or more stock batches, each tied to the purchase line it came from and
+carrying that line's unit cost. Sales consume batches oldest first (FIFO).
+
+Every change in quantity is a StockMovement row. The ledger is never edited, so stock
+on any past date can be rebuilt exactly.
+"""
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q, Sum
+
+from apps.catalog.models import CatalogItem, Color
+from apps.core.models import TimeStamped, money_field
+from apps.purchasing.models import Completeness, Condition, PurchaseLine
+
+
+class Location(models.Model):
+    """A bin or shelf. sort_order drives the picking route."""
+
+    code = models.CharField(max_length=40, unique=True)
+    description = models.CharField(max_length=200, blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["sort_order", "code"]
+
+    def __str__(self):
+        return self.code
+
+
+class Lot(TimeStamped):
+    class Status(models.TextChoices):
+        ACTIVE = "active"
+        DRAFT = "draft"
+        ARCHIVED = "archived"
+
+    class ManagedBy(models.TextChoices):
+        """Which system pushes this lot to the channels. Used during shadow mode and cut-over."""
+
+        OWN = "own"
+        BRICQER = "bricqer"
+
+    item = models.ForeignKey(CatalogItem, on_delete=models.PROTECT, related_name="lots")
+    color = models.ForeignKey(Color, on_delete=models.PROTECT)
+    condition = models.CharField(max_length=1, choices=Condition.choices)
+    completeness = models.CharField(max_length=1, choices=Completeness.choices, blank=True, default="")
+    price = money_field(help_text="Base selling price in EUR incl. VAT; channel rules add their markup")
+    price_locked = models.BooleanField(default=False, help_text="Repricing skips locked lots")
+    sale_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    bulk = models.PositiveIntegerField(default=1, help_text="BrickLink minimum buy quantity")
+    reorder_point = models.PositiveIntegerField(null=True, blank=True)
+    is_listed = models.BooleanField(default=True, help_text="False = stockroom, held back from every channel")
+    comments = models.CharField(max_length=500, blank=True, help_text="Public description shown to buyers")
+    remarks = models.CharField(max_length=500, blank=True, help_text="Private note")
+    image_override = models.URLField(blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
+    managed_by = models.CharField(max_length=10, choices=ManagedBy.choices, default=ManagedBy.BRICQER)
+    locations = models.ManyToManyField(Location, through="LotLocation", blank=True)
+    bricqer_definition_no = models.PositiveIntegerField(null=True, blank=True, unique=True)
+
+    class Meta:
+        ordering = ["item__item_type", "item__number", "color_id"]
+        indexes = [models.Index(fields=["item", "color", "condition"])]
+
+    def __str__(self):
+        return f"{self.item} {self.color} {self.condition}"
+
+    @property
+    def quantity(self) -> int:
+        return self.batches.aggregate(q=Sum("quantity_remaining"))["q"] or 0
+
+    @property
+    def variation_sku(self) -> str:
+        """WooCommerce variation SKU: product SKU + condition + BrickLink colour id (S75367-1N0)."""
+        return f"{self.item.sku}{self.condition}{self.color_id}"
+
+
+class LotLocation(models.Model):
+    lot = models.ForeignKey(Lot, on_delete=models.CASCADE)
+    location = models.ForeignKey(Location, on_delete=models.PROTECT)
+    is_primary = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["lot", "location"], name="lot_location_unique")]
+
+
+class StockBatch(TimeStamped):
+    """Units of one lot that came from one purchase line, with their unit cost."""
+
+    lot = models.ForeignKey(Lot, on_delete=models.PROTECT, related_name="batches")
+    purchase_line = models.OneToOneField(
+        PurchaseLine, null=True, blank=True, on_delete=models.PROTECT, related_name="stock_batch"
+    )
+    received_at = models.DateTimeField(help_text="FIFO order: oldest received is sold first")
+    quantity_received = models.PositiveIntegerField()
+    quantity_remaining = models.PositiveIntegerField()
+    unit_cost = money_field(null=True, blank=True, help_text="EUR excl. VAT; null = cost unknown")
+
+    class Meta:
+        ordering = ["received_at", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity_remaining__lte=models.F("quantity_received")),
+                name="stock_batch_remaining_lte_received",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.lot} batch {self.pk}: {self.quantity_remaining}/{self.quantity_received}"
+
+
+class StockMovement(models.Model):
+    """Append-only ledger of every stock change."""
+
+    class Kind(models.TextChoices):
+        RECEIPT = "receipt"  # purchase posted
+        IMPORT = "import"  # opening stock from Bricqer
+        SALE = "sale"
+        CANCEL = "cancel"  # sale reversed
+        MOVE = "move"  # location change, quantity unchanged
+        STOCKTAKE = "stocktake"
+        CORRECTION = "correction"
+        SHORT_PICK = "short_pick"
+
+    at = models.DateTimeField(auto_now_add=True)
+    lot = models.ForeignKey(Lot, on_delete=models.PROTECT, related_name="movements")
+    batch = models.ForeignKey(StockBatch, null=True, blank=True, on_delete=models.PROTECT, related_name="movements")
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    quantity = models.IntegerField(help_text="Signed change; 0 for moves")
+    from_location = models.ForeignKey(
+        Location, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    to_location = models.ForeignKey(
+        Location, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    unit_cost = money_field(null=True, blank=True)
+    reference = models.CharField(max_length=100, blank=True, help_text="e.g. order:123, purchase:45")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["at", "id"]
+        indexes = [models.Index(fields=["lot", "at"])]
+
+
+class CostAdjustment(models.Model):
+    """Changes a batch's unit cost after posting (re-allocation, invoice correction), with a reason."""
+
+    at = models.DateTimeField(auto_now_add=True)
+    batch = models.ForeignKey(StockBatch, on_delete=models.PROTECT, related_name="cost_adjustments")
+    old_unit_cost = money_field(null=True, blank=True)
+    new_unit_cost = money_field()
+    reason = models.CharField(max_length=300)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+
+
+class LotPriceHistory(models.Model):
+    at = models.DateTimeField(auto_now_add=True)
+    lot = models.ForeignKey(Lot, on_delete=models.CASCADE, related_name="price_history")
+    old_price = money_field(null=True, blank=True)
+    new_price = money_field()
+    source = models.CharField(max_length=50, help_text="manual, repricing:<job id>, import")
+
+    class Meta:
+        ordering = ["-at"]

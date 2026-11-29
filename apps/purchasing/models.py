@@ -1,0 +1,108 @@
+"""Purchases: what was bought, from whom, and what each unit cost.
+
+A purchase is posted only when its lines reconcile to the invoice total. Posting creates
+one StockBatch per line, which FIFO then consumes when items sell.
+"""
+
+from django.db import models
+
+from apps.catalog.models import CatalogItem, Color
+from apps.core.models import TimeStamped, money_field
+
+
+class Condition(models.TextChoices):
+    NEW = "N", "New"
+    USED = "U", "Used"
+
+
+class Completeness(models.TextChoices):
+    """BrickLink completeness for sets: complete, incomplete, sealed."""
+
+    NONE = "", "-"
+    COMPLETE = "C", "Complete"
+    INCOMPLETE = "B", "Incomplete"
+    SEALED = "S", "Sealed"
+
+
+class Supplier(TimeStamped):
+    name = models.CharField(max_length=200, unique=True)
+    country = models.ForeignKey("core.Country", null=True, blank=True, on_delete=models.SET_NULL)
+    vat_number = models.CharField(max_length=30, blank=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class SupplierAlias(models.Model):
+    """Other spellings of a supplier name, so imports map onto one supplier."""
+
+    supplier = models.ForeignKey(Supplier, on_delete=models.CASCADE, related_name="aliases")
+    alias = models.CharField(max_length=200, unique=True)
+
+    def __str__(self):
+        return f"{self.alias} -> {self.supplier}"
+
+
+class Purchase(TimeStamped):
+    class Status(models.TextChoices):
+        PLANNED = "planned"
+        ORDERED = "ordered"
+        DRAFT = "draft"  # received, being entered; nothing is pushed to channels
+        POSTED = "posted"  # locked: costs only change through CostAdjustment
+        VOID = "void"
+        IMPORTED = "imported"  # came from Bricqer; costs as Bricqer had them
+
+    class AllocationMethod(models.TextChoices):
+        MANUAL = "manual"  # unit cost typed per line
+        PRICE = "price"  # invoice spread in proportion to selling price
+        WEIGHT = "weight"  # invoice spread in proportion to weight
+
+    number = models.PositiveIntegerField(unique=True)
+    description = models.CharField(max_length=300, blank=True)
+    supplier = models.ForeignKey(Supplier, null=True, blank=True, on_delete=models.PROTECT)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    purchase_date = models.DateField(null=True, blank=True)
+    currency = models.CharField(max_length=3, default="EUR")
+    invoice_total = money_field(null=True, blank=True, help_text="Total excl. VAT in purchase currency")
+    allocation_method = models.CharField(
+        max_length=10, choices=AllocationMethod.choices, default=AllocationMethod.MANUAL
+    )
+    posted_at = models.DateTimeField(null=True, blank=True)
+    archived_at = models.DateTimeField(null=True, blank=True)
+    publish_channels = models.ManyToManyField("sales_channels.Channel", blank=True)
+    bricqer_purchase_no = models.PositiveIntegerField(null=True, blank=True, unique=True)
+    is_correction = models.BooleanField(
+        default=False,
+        help_text="Bricqer purchase used to put existing stock back (e.g. #204, #216); review at import.",
+    )
+
+    class Meta:
+        ordering = ["-number"]
+
+    def __str__(self):
+        return f"Purchase #{self.number} {self.description}".strip()
+
+
+class PurchaseLine(TimeStamped):
+    purchase = models.ForeignKey(Purchase, on_delete=models.CASCADE, related_name="lines")
+    receipt_no = models.PositiveIntegerField(default=1, help_text="Bricqer 'batch' within a purchase")
+    item = models.ForeignKey(CatalogItem, on_delete=models.PROTECT)
+    color = models.ForeignKey(Color, on_delete=models.PROTECT)
+    condition = models.CharField(max_length=1, choices=Condition.choices)
+    completeness = models.CharField(max_length=1, choices=Completeness.choices, blank=True, default="")
+    quantity = models.PositiveIntegerField(help_text="Units received")
+    expected_quantity = models.PositiveIntegerField(null=True, blank=True, help_text="Part-outs: from the set inventory")
+    unit_cost = money_field(null=True, blank=True, help_text="EUR excl. VAT; empty until allocated")
+    included = models.BooleanField(default=True)
+    note = models.CharField(max_length=300, blank=True)
+    bricqer_batch_item_no = models.PositiveIntegerField(null=True, blank=True, unique=True)
+
+    class Meta:
+        ordering = ["purchase", "receipt_no", "id"]
+
+    def __str__(self):
+        return f"{self.purchase} - {self.quantity} x {self.item} {self.color}"

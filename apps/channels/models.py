@@ -1,0 +1,158 @@
+"""Sales channels (BrickLink, BrickOwl, WooCommerce...) and push-only sync.
+
+Each lot has one Listing per channel that remembers what was last pushed. A change is
+queued in SyncOutbox only when quantity or price differs from that memory. Pushes always
+send absolute values, never +/- changes, so a late or repeated push cannot drift.
+"""
+
+from django.db import models
+
+from apps.core.models import TimeStamped, money_field
+from apps.inventory.models import Lot
+
+
+class Channel(TimeStamped):
+    class Kind(models.TextChoices):
+        BRICKLINK = "bricklink"
+        BRICKOWL = "brickowl"
+        WOOCOMMERCE = "woocommerce"
+        EBAY = "ebay"
+        BOLCOM = "bolcom"
+        BRICKSCOUT = "brickscout"
+        SHOPIFY = "shopify"
+        MANUAL = "manual"  # counter / phone sales
+        STOREFRONT = "storefront"
+
+    class Mode(models.TextChoices):
+        SHADOW = "shadow"  # compute and log, push nothing
+        LIVE = "live"
+        PAUSED = "paused"
+
+    class Status(models.TextChoices):
+        OK = "ok"
+        DEGRADED = "degraded"
+        DOWN = "down"
+
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    name = models.CharField(max_length=100, unique=True)
+    base_url = models.URLField(blank=True)
+    currency = models.CharField(max_length=3, default="EUR")
+    credentials_ref = models.CharField(
+        max_length=100, blank=True, help_text="Name of the secret in the server's secret store, never the secret"
+    )
+    mode = models.CharField(max_length=10, choices=Mode.choices, default=Mode.SHADOW)
+    daily_call_budget = models.PositiveIntegerField(null=True, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OK)
+    last_ok_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.TextField(blank=True)
+    order_cursor = models.CharField(max_length=100, blank=True, help_text="Where the order import stopped")
+    safety_stock = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return self.name
+
+
+class PricingRule(TimeStamped):
+    """Ordered pricing rules per channel. The first rule whose filters match sets the price."""
+
+    class Basis(models.TextChoices):
+        LOT_PRICE = "lot_price"
+        COST_MARGIN = "cost_margin"  # BeHobby plugin formula
+        SOLD_AVG_6M = "sold_avg_6m"
+        SOLD_QTY_AVG_6M = "sold_qty_avg_6m"
+        SOLD_MEDIAN_6M = "sold_median_6m"
+        LISTINGS_AVG = "listings_avg"
+        LISTINGS_MEDIAN = "listings_median"
+        CHEAPEST_REGION = "cheapest_region"
+
+    channel = models.ForeignKey(Channel, null=True, blank=True, on_delete=models.CASCADE, related_name="pricing_rules")
+    position = models.PositiveIntegerField(default=0)
+    name = models.CharField(max_length=100)
+    is_active = models.BooleanField(default=True)
+    filters = models.JSONField(default=list, blank=True, help_text="[{field, op, value, region}]")
+    basis = models.CharField(max_length=20, choices=Basis.choices, default=Basis.LOT_PRICE)
+    region = models.CharField(max_length=5, default="EU")
+    params = models.JSONField(default=dict, blank=True, help_text="margin, vat, fee, tiers...")
+    adjustment_pct = models.DecimalField(max_digits=6, decimal_places=2, default=0)
+    adjustment_abs = money_field(default=0)
+    rounding = models.CharField(max_length=20, default="cent", help_text="cent, x.x9, .99")
+    fallback_basis = models.CharField(max_length=20, choices=Basis.choices, blank=True)
+    floor = models.CharField(max_length=20, default="none", help_text="none, cost, cost_pct")
+    floor_pct = models.DecimalField(max_digits=6, decimal_places=2, default=0)
+    min_price = money_field(null=True, blank=True)
+    max_price = money_field(null=True, blank=True)
+
+    class Meta:
+        ordering = ["channel_id", "position"]
+
+
+class Listing(TimeStamped):
+    lot = models.ForeignKey(Lot, on_delete=models.CASCADE, related_name="listings")
+    channel = models.ForeignKey(Channel, on_delete=models.CASCADE, related_name="listings")
+    external_id = models.CharField(max_length=60, blank=True, help_text="Inventory id / variation id on the channel")
+    pushed_quantity = models.IntegerField(null=True, blank=True)
+    pushed_price = money_field(null=True, blank=True)
+    pushed_at = models.DateTimeField(null=True, blank=True)
+    sale_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["lot", "channel"], name="listing_unique_lot_channel")]
+
+
+class SyncOutbox(models.Model):
+    """One pending row per listing; newer changes overwrite older ones before sending."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        SENT = "sent"
+        FAILED = "failed"
+        SKIPPED_SHADOW = "skipped_shadow"
+
+    listing = models.ForeignKey(Listing, on_delete=models.CASCADE, related_name="outbox")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    action = models.CharField(max_length=10, default="upsert", help_text="upsert or delete")
+    quantity = models.IntegerField()
+    price = money_field()
+    priority = models.SmallIntegerField(default=0, help_text="Higher first; stock-to-zero gets top priority")
+    status = models.CharField(max_length=15, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["listing"], condition=models.Q(status="pending"), name="sync_outbox_one_pending_per_listing"
+            )
+        ]
+        indexes = [models.Index(fields=["status", "priority", "created_at"])]
+
+
+class ApiCall(models.Model):
+    """Every outgoing API call, to stay inside daily budgets (BrickLink: 5,000)."""
+
+    channel = models.ForeignKey(Channel, null=True, blank=True, on_delete=models.SET_NULL)
+    service = models.CharField(max_length=30)
+    at = models.DateTimeField(auto_now_add=True)
+    method = models.CharField(max_length=10)
+    endpoint = models.CharField(max_length=300)
+    status_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    duration_ms = models.PositiveIntegerField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["service", "at"])]
+
+
+class WebhookEvent(models.Model):
+    """Incoming notifications; the unique key makes processing idempotent."""
+
+    channel = models.ForeignKey(Channel, on_delete=models.CASCADE)
+    event_key = models.CharField(max_length=200)
+    received_at = models.DateTimeField(auto_now_add=True)
+    payload = models.JSONField()
+    processed_at = models.DateTimeField(null=True, blank=True)
+    error = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["channel", "event_key"], name="webhook_event_unique")]
