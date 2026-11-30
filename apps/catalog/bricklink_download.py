@@ -36,6 +36,7 @@ class CatalogImportReport:
     colors: int = 0
     items_created: Counter = field(default_factory=Counter)
     items_updated: Counter = field(default_factory=Counter)
+    items_seen: int = 0
     codes: int = 0
     codes_skipped: int = 0
     stocked_not_in_catalog: list = field(default_factory=list)
@@ -46,6 +47,8 @@ class CatalogImportReport:
         for t in sorted(set(self.items_created) | set(self.items_updated)):
             label = ItemType(t).label
             out.append(f"{label}: {self.items_created[t]:,} new, {self.items_updated[t]:,} updated")
+        if self.items_seen and not (self.items_created or self.items_updated):
+            out.append(f"Items: {self.items_seen:,} read, all already up to date")
         out.append(f"LEGO element codes: {self.codes:,} stored, {self.codes_skipped:,} skipped (unknown item or colour)")
         if self.stocked_not_in_catalog:
             out.append(f"In our stock but not in the BrickLink catalogue: {len(self.stocked_not_in_catalog)}")
@@ -119,6 +122,8 @@ def _kind(name: str, root) -> tuple[str, list]:
         return "categories", items
     if first.find("ITEMID") is not None:
         return "items", items
+    if first.find("ITEMTYPENAME") is not None:
+        return "item types (not needed)", []
     raise CatalogFileError(f"{name}: unknown kind of BrickLink file")
 
 
@@ -147,6 +152,7 @@ def import_catalog(named_files: list[tuple[str, bytes]]) -> CatalogImportReport:
             })
             report.colors += 1
 
+    report.items_seen = len(parsed["items"])
     if parsed["items"]:
         _import_items(parsed["items"], report)
     if parsed["codes"]:

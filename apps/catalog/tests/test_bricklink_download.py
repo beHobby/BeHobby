@@ -45,6 +45,7 @@ def test_import_all_kinds_from_a_zip_and_report_stock_missing_from_catalogue(sto
 
     again = import_catalog([("Parts.xml", PARTS)])  # running it again changes nothing
     assert not again.items_created and not again.items_updated
+    assert "Items: 2 read, all already up to date" in again.lines()
 
 
 def test_admin_upload(client, db):
