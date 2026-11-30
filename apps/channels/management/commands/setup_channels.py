@@ -6,6 +6,7 @@ from apps.channels.models import Channel, PricingRule
 
 # Bricqer adds 10% on every channel; we start from the same so prices stay identical.
 DEFAULT_MARKUP = Decimal("10")
+DEFAULT_ROUNDING = "cent_down"  # Bricqer cuts the markup at the cent on BrickLink, BrickOwl and behobby.com
 
 DEFAULTS = [
     {"name": "BrickLink", "kind": Channel.Kind.BRICKLINK, "credentials_ref": "BRICKLINK", "daily_call_budget": 4000},
@@ -24,5 +25,5 @@ class Command(BaseCommand):
             self.stdout.write(f"{'created' if created else 'exists '}  {channel.name} ({channel.kind}, {channel.mode})")
             if not channel.pricing_rules.exists():
                 PricingRule.objects.create(channel=channel, name="Markup on lot price", basis=PricingRule.Basis.LOT_PRICE,
-                                           adjustment_pct=DEFAULT_MARKUP)
-                self.stdout.write(f"         {channel.name}: lot price + {DEFAULT_MARKUP}%")
+                                           adjustment_pct=DEFAULT_MARKUP, rounding=DEFAULT_ROUNDING)
+                self.stdout.write(f"         {channel.name}: lot price + {DEFAULT_MARKUP}%, {DEFAULT_ROUNDING}")
