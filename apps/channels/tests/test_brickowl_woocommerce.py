@@ -265,3 +265,23 @@ def test_brickowl_plain_new_set_matches_our_sealed_set(bo_channel, stock):
     lot.pk, lot.completeness = None, "C"
     lot.save()
     assert LotMatcher(bo_channel).match("", "S", "75367-1", 0, "N", "")[1] == "ambiguous"
+
+
+def test_brickowl_keeps_every_boid_of_a_bricklink_number(bo_channel, stock):
+    session = FakeSession().add("GET", r"/catalog/id_lookup$", {"boids": ["111", "222"]})
+    adapter = BrickOwlAdapter(bo_channel, session=session)
+    assert adapter.lookup_boid(stock["set"].item) == "111"
+    assert set(CatalogExternalId.objects.filter(item=stock["set"].item).values_list("external_id", flat=True)) == {
+        "111", "222"}
+    assert adapter._map("222", None)[:2] == ("S", "75367-1")
+
+
+def test_brickowl_unknown_inventory_boid_is_looked_up(bo_channel, stock):
+    session = FakeSession().add("GET", r"/catalog/lookup$", lambda call: (
+        {"boid": "555", "type": "Set", "ids": [{"id": "75367-1", "type": "bl_item_no"}]}
+        if call["query"]["boid"] == "555" else {"error": "Not found"}))
+    adapter = BrickOwlAdapter(bo_channel, session=session)
+    item, _ = adapter.learn_from_boid("555")
+    assert item == stock["set"].item
+    assert adapter._map("555", None)[:2] == ("S", "75367-1")
+    assert adapter.learn_from_boid("999")[0] is None

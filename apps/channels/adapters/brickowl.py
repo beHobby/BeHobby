@@ -131,7 +131,7 @@ class BrickOwlAdapter(ChannelAdapter):
         if item is None:
             return None
         CatalogExternalId.objects.get_or_create(
-            item=item, color=None, marketplace="brickowl", defaults={"external_id": boid, "source": "brickowl_ids"}
+            item=item, color=None, marketplace="brickowl", external_id=boid, defaults={"source": "brickowl_ids"}
         )
         self._items[boid] = (item.item_type, item.number, None)
         return self._items[boid]
@@ -179,13 +179,53 @@ class BrickOwlAdapter(ChannelAdapter):
             return None
         found = self._get("/catalog/id_lookup", id=item.number, type=bo_type, id_type="bl_item_no") or {}
         boids = found.get("boids") if isinstance(found, dict) else None
-        if not boids or len(boids) != 1:
-            return None  # unknown or ambiguous: left for a manual look
-        CatalogExternalId.objects.update_or_create(
-            item=item, color=None, marketplace="brickowl",
-            defaults={"external_id": str(boids[0]), "source": "brickowl_lookup"},
-        )
+        if not boids:
+            return None
+        # Several BOIDs for one BrickLink number happen (variants): all of them are kept, so a
+        # BrickOwl lot on any of them is recognised.
+        for boid in boids:
+            CatalogExternalId.objects.get_or_create(
+                item=item, color=None, marketplace="brickowl", external_id=str(boid),
+                defaults={"source": "brickowl_lookup"},
+            )
         return str(boids[0])
+
+    def learn_from_boid(self, boid: str):
+        """Ask BrickOwl which BrickLink item a BOID from our BrickOwl inventory is (one API call).
+
+        Returns (our item or None, what BrickOwl answered) so unresolved ones can be shown.
+        """
+        boid = str(boid)
+        base = boid.rpartition("-")[0] if "-" in boid and boid.rpartition("-")[2].isdigit() else boid
+        answer = None
+        for candidate in dict.fromkeys([boid, base]):
+            try:
+                answer = self._get("/catalog/lookup", boid=candidate)
+            except ChannelError:
+                continue
+            if isinstance(answer, dict) and answer:
+                boid = candidate
+                break
+        if not isinstance(answer, dict):
+            return None, answer
+        item_type = FROM_BO_TYPE.get(str(answer.get("type", "")).lower())
+        numbers = [str(i.get("id")) for i in answer.get("ids") or []
+                   if str(i.get("type", "")).lower() in BL_ID_TYPES and i.get("id")]
+        item = None
+        for number in numbers:
+            q = CatalogItem.objects.filter(number=number)
+            if item_type:
+                q = q.filter(item_type=item_type)
+            item = q.first() if q.count() == 1 else None
+            if item:
+                break
+        if item is None:
+            return None, {"type": answer.get("type"), "ids": answer.get("ids")}
+        CatalogExternalId.objects.get_or_create(
+            item=item, color=None, marketplace="brickowl", external_id=boid, defaults={"source": "brickowl_lookup"},
+        )
+        self._items = None  # reload the map on next use
+        return item, answer
 
     def boid_for(self, lot) -> str | None:
         e = (CatalogExternalId.objects.filter(item=lot.item, marketplace="brickowl", color_id=lot.color_id).first()
