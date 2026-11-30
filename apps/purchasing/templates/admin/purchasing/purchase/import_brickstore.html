@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+  <a href="{% url 'admin:purchasing_purchase_changelist' %}">Purchases</a> &rsaquo; {{ title }}
+</div>
+{% endblock %}
+{% block content %}
+<p>Upload a BrickStore file. You get a <strong>draft</strong> purchase to check; nothing is in stock until you post it.</p>
+<p>Bins come from BrickStore's <em>Remarks</em> column, costs from its <em>Cost</em> column. Without costs, enter the
+invoice total and it is spread over the lines by selling price when you post.</p>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+  <table>{{ form.as_table }}</table>
+  <div class="submit-row"><input type="submit" class="default" value="Create draft purchase"></div>
+</form>
+{% endblock %}
