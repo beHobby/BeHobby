@@ -11,6 +11,11 @@ The export has no dates. Until real purchase dates are read from the Bricqer API
 order follows Bricqer's batch item number, which grows as stock was added.
 
 The import is idempotent: rows already imported (same BatchItem #) are skipped.
+
+With refresh=True a newer export also brings the existing stock up to date, for lots Bricqer
+still manages: lot prices and comments, remaining quantities per batch (sold units), bins,
+and batches missing from the file are set to 0 (the export only lists batches with stock).
+Each quantity change is recorded as a "correction" movement with reference bricqer:refresh.
 """
 
 import csv
@@ -45,6 +50,11 @@ class ImportFormatError(Exception):
     pass
 
 
+# A refresh refuses a file that would empty more than this share of the batches in stock:
+# it is probably a partial export.
+MAX_EMPTIED_SHARE = Decimal("0.2")
+
+
 @dataclass
 class ImportReport:
     rows: int = 0
@@ -61,6 +71,13 @@ class ImportReport:
     value_at_price_by_type: dict = field(default_factory=dict)
     set_batches_cost_above_price: int = 0
     correction_purchases: list = field(default_factory=list)
+    refreshed: bool = False
+    prices_changed: int = 0
+    comments_changed: int = 0
+    batches_changed: int = 0
+    batches_emptied: int = 0
+    units_change: int = 0
+    lots_bins_changed: int = 0
 
     def as_lines(self) -> list[str]:
         lines = [
@@ -78,6 +95,16 @@ class ImportReport:
             "Units in stock by type:    "
             + ", ".join(f"{t} {n:,}" for t, n in sorted(self.units_remaining_by_type.items())),
         ]
+        if self.refreshed:
+            lines += [
+                "Refresh of existing stock:",
+                f"  Lot prices changed::      {self.prices_changed:,}",
+                f"  Lot comments changed::    {self.comments_changed:,}",
+                f"  Batch quantities changed: {self.batches_changed:,}",
+                f"  Batches sold out::        {self.batches_emptied:,} (not in the file any more)",
+                f"  Units change::            {self.units_change:+,}",
+                f"  Lots with other bins::    {self.lots_bins_changed:,}",
+            ]
         if self.correction_purchases:
             lines.append(
                 "Purchases flagged as corrections (review): "
@@ -107,9 +134,10 @@ def read_rows(path: Path) -> list[dict]:
 
 
 @transaction.atomic
-def import_export(path: Path, *, correction_purchases: set[int] | None = None) -> ImportReport:
+def import_export(path: Path, *, correction_purchases: set[int] | None = None, refresh: bool = False,
+                  force: bool = False) -> ImportReport:
     rows = read_rows(Path(path))
-    report = ImportReport(rows=len(rows))
+    report = ImportReport(rows=len(rows), refreshed=refresh)
     correction_purchases = set(correction_purchases or ())
 
     colors = {c.pk: c for c in Color.objects.all()}
@@ -133,6 +161,9 @@ def import_export(path: Path, *, correction_purchases: set[int] | None = None) -
             alias = SupplierAlias.objects.select_related("supplier").filter(alias=name).first()
             suppliers[name] = alias.supplier if alias else Supplier.objects.get_or_create(name=name)[0]
         return suppliers[name]
+
+    if refresh:
+        _refresh(rows, lots, locations, report, force)
 
     for row in rows:
         batch_item_no = int(row["(BatchItem #)"])
@@ -246,3 +277,69 @@ def import_export(path: Path, *, correction_purchases: set[int] | None = None) -
                 report.set_batches_cost_above_price += 1
 
     return report
+
+
+def _refresh(rows, lots, locations, report: ImportReport, force: bool):
+    """Bring existing Bricqer-managed lots and batches up to date with a newer export."""
+    by_batch = {int(r["(BatchItem #)"]): r for r in rows}
+    by_definition: dict[int, dict] = {}
+    bins: dict[int, list[str]] = {}
+    for r in rows:
+        d = int(r["(Definition #)"])
+        by_definition[d] = r
+        for code in _split_locations(r["Location"]):
+            if code not in bins.setdefault(d, []):
+                bins[d].append(code)
+
+    managed = StockBatch.objects.filter(lot__managed_by=Lot.ManagedBy.BRICQER).exclude(
+        purchase_line__bricqer_batch_item_no=None).select_related("purchase_line")
+    in_stock = [b for b in managed if b.quantity_remaining > 0]
+    missing = [b for b in in_stock if b.purchase_line.bricqer_batch_item_no not in by_batch]
+    if in_stock and not force and Decimal(len(missing)) / len(in_stock) > MAX_EMPTIED_SHARE:
+        raise ImportFormatError(
+            f"This file would set {len(missing):,} of {len(in_stock):,} batches in stock to 0. "
+            "Is it the full unconsolidated export? Use --force if it really is.")
+
+    for batch in managed:
+        row = by_batch.get(batch.purchase_line.bricqer_batch_item_no)
+        new = int(row["Remaining quantity"]) if row else 0
+        if new != batch.quantity_remaining:
+            delta = new - batch.quantity_remaining
+            StockMovement.objects.create(lot_id=batch.lot_id, batch=batch, kind=StockMovement.Kind.CORRECTION,
+                                         quantity=delta, unit_cost=batch.unit_cost, reference="bricqer:refresh")
+            batch.quantity_remaining = new
+            batch.save(update_fields=["quantity_remaining"])
+            report.units_change += delta
+            if new == 0 and row is None:
+                report.batches_emptied += 1
+            else:
+                report.batches_changed += 1
+
+    for definition_no, row in by_definition.items():
+        lot = lots.get(definition_no)
+        if lot is None or lot.managed_by != Lot.ManagedBy.BRICQER:
+            continue
+        changed = []
+        price = _decimal(row["Price"]) or Decimal("0")
+        if price != lot.price:
+            lot.price = price
+            changed.append("price")
+            report.prices_changed += 1
+        comments = row["Comments"].strip()[:500]
+        if comments != lot.comments:
+            lot.comments = comments
+            changed.append("comments")
+            report.comments_changed += 1
+        if changed:
+            lot.save(update_fields=changed + ["updated_at"])
+
+        wanted = bins.get(definition_no, [])
+        current = list(LotLocation.objects.filter(lot=lot).values_list("location__code", flat=True))
+        if wanted and sorted(wanted) != sorted(current):
+            LotLocation.objects.filter(lot=lot).delete()
+            for i, code in enumerate(wanted):
+                location = locations.get(code)
+                if location is None:
+                    location = locations[code] = Location.objects.create(code=code)
+                LotLocation.objects.create(lot=lot, location=location, is_primary=i == 0)
+            report.lots_bins_changed += 1
