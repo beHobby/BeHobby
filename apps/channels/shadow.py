@@ -122,29 +122,7 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
     now = timezone.now()
     rule = channel_rule(channel)
 
-    for r in remote:
-        report.remote_units += r.quantity
-        desc = {"external_id": r.external_id, "item": f"{r.item_type or '?'}{r.number or r.remote_item_id}",
-                "color_id": r.color_id, "condition": r.condition, "completeness": r.completeness,
-                "remote_quantity": r.quantity,
-                "remote_price": _money(r.price)}
-        if r.item_type is None:
-            report.unmapped_items.append({**desc, "sku": r.sku})
-            continue
-        lot_id, how = matcher.match(r.external_id, r.item_type, r.number, r.color_id, r.condition, r.completeness)
-        if how == "ambiguous":
-            # The same item in two of our lots (bought twice): Bricqer listed each lot separately,
-            # so the platform lot with the same quantity is that lot, if only one has it.
-            same_qty = [
-                c for c in matcher.candidates(r.item_type, r.number, r.color_id, r.condition, r.completeness)
-                if c not in seen_lots and c in lots
-                and (max(lots[c].qty - channel.safety_stock, 0) if lots[c].is_listed else 0) == r.quantity
-            ]
-            if len(same_qty) == 1:
-                lot_id, how = same_qty[0], "quantity"
-        if lot_id is None or lot_id in seen_lots:
-            (report.ambiguous if how == "ambiguous" else report.only_on_platform).append(desc)
-            continue
+    def link(r, desc, lot_id, how):
         seen_lots.add(lot_id)
         lot = lots[lot_id]
         report.matched += 1
@@ -175,6 +153,57 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
         if channel.currency == "EUR" and abs(expected_price - r.price) > price_tolerance:
             report.price_differences.append({**desc, "lot_id": lot_id, "our_price": _money(expected_price),
                                              "base_price": _money(lot.price)})
+
+    leftovers = []
+    for r in remote:
+        report.remote_units += r.quantity
+        desc = {"external_id": r.external_id, "item": f"{r.item_type or '?'}{r.number or r.remote_item_id}",
+                "color_id": r.color_id, "condition": r.condition, "completeness": r.completeness,
+                "remote_quantity": r.quantity,
+                "remote_price": _money(r.price)}
+        if r.item_type is None:
+            report.unmapped_items.append({**desc, "sku": r.sku})
+            continue
+        lot_id, how = matcher.match(r.external_id, r.item_type, r.number, r.color_id, r.condition, r.completeness)
+        if how == "ambiguous":
+            # The same item in two of our lots (bought twice): Bricqer listed each lot separately,
+            # so the platform lot with the same quantity is that lot, if only one has it.
+            same_qty = [
+                c for c in matcher.candidates(r.item_type, r.number, r.color_id, r.condition, r.completeness)
+                if c not in seen_lots and c in lots
+                and (max(lots[c].qty - channel.safety_stock, 0) if lots[c].is_listed else 0) == r.quantity
+            ]
+            if len(same_qty) == 1:
+                lot_id, how = same_qty[0], "quantity"
+        if lot_id is None or lot_id in seen_lots:
+            if how == "ambiguous":
+                report.ambiguous.append(desc)
+            else:
+                leftovers.append((r, desc))
+            continue
+        link(r, desc, lot_id, how)
+
+    # Platform lots nothing matched by item: pair each with our one unmatched lot of the same type,
+    # colour, condition, quantity and channel price. Catches items the platform files under another
+    # number (BrickOwl lists 3660 as 76959, 2821 as 35700...). Only a single fit counts.
+    if leftovers:
+        free = {}
+        for lot_id, lot in lots.items():
+            if lot_id in seen_lots or not (lot.is_listed and lot.qty > 0 and lot.status == Lot.Status.ACTIVE):
+                continue
+            key = (lot.item.item_type, lot.color_id, lot.condition, max(lot.qty - channel.safety_stock, 0),
+                   channel_price(lot.price, channel, rule))
+            free.setdefault(key, []).append(lot_id)
+        wanted = {}
+        for r, desc in leftovers:
+            wanted.setdefault((r.item_type, r.color_id, r.condition, r.quantity, r.price), []).append((r, desc))
+        for key, group in wanted.items():
+            fits = free.get(key, [])
+            if key[3] > 0 and len(group) == 1 and len(fits) == 1:
+                r, desc = group[0]
+                link(r, desc, fits[0], "pairing")
+            else:
+                report.only_on_platform.extend(desc for _, desc in group)
 
     for lot_id, lot in lots.items():
         if lot.is_listed and lot.qty > 0 and lot.status == Lot.Status.ACTIVE:

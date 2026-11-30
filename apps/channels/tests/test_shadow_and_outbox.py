@@ -153,3 +153,18 @@ def test_same_item_in_two_lots_is_told_apart_by_quantity(bl_channel, stock):
     assert report.matched_by["quantity"] == 2 and not report.ambiguous
     assert Listing.objects.get(channel=bl_channel, lot=twin).external_id == "601"
     assert Listing.objects.get(channel=bl_channel, lot=part).external_id == "602"
+
+
+def test_leftover_platform_lot_is_paired_with_our_unmatched_lot(bl_channel, stock):
+    # The platform files our part 3001 under another number; colour, condition, quantity and price agree.
+    inventory = {"meta": {"code": 200}, "data": [
+        {"inventory_id": 701, "item": {"no": "3001old", "type": "PART"}, "color_id": 11, "quantity": 100,
+         "new_or_used": "U", "unit_price": "0.0500"},
+        {"inventory_id": 702, "item": {"no": "9999", "type": "PART"}, "color_id": 11, "quantity": 5,
+         "new_or_used": "U", "unit_price": "0.0500"},
+    ]}
+    report = compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=FakeSession().add(
+        "GET", r"/inventories$", inventory)))
+    assert report.matched_by == {"pairing": 1}
+    assert Listing.objects.get(channel=bl_channel, lot=stock["part"]).external_id == "701"
+    assert [d["external_id"] for d in report.only_on_platform] == ["702"]
