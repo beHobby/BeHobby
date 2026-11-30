@@ -12,6 +12,8 @@ from datetime import timedelta
 import requests
 from django.utils import timezone
 
+from apps.core.version import USER_AGENT
+
 from .models import ApiCall, Channel
 
 TIMEOUT_SECONDS = 30
@@ -76,7 +78,7 @@ class Transport:
         try:
             result = self.session.request(
                 call["method"], call["url"], params=call.get("params"), json=call.get("json"),
-                data=call.get("data"), headers=call.get("headers"), auth=call.get("auth"), timeout=TIMEOUT_SECONDS,
+                data=call.get("data"), headers={"User-Agent": USER_AGENT, **(call.get("headers") or {})}, auth=call.get("auth"), timeout=TIMEOUT_SECONDS,
             )
         except requests.RequestException as exc:
             result = exc

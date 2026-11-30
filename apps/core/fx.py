@@ -11,6 +11,7 @@ from decimal import Decimal
 import requests
 
 from .models import FxRate
+from .version import USER_AGENT
 
 DAILY_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
 LAST_90_DAYS_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
@@ -40,7 +41,8 @@ def store_rates(rows) -> int:
 
 def fetch_ecb(last_90_days: bool = False, session=None) -> int:
     session = session or requests
-    response = session.get(LAST_90_DAYS_URL if last_90_days else DAILY_URL, timeout=30)
+    response = session.get(LAST_90_DAYS_URL if last_90_days else DAILY_URL, headers={"User-Agent": USER_AGENT},
+                           timeout=30)
     response.raise_for_status()
     return store_rates(parse_ecb(response.text))
 
