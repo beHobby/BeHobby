@@ -6,7 +6,7 @@ from apps.channels.models import Channel, PricingRule
 
 # Bricqer adds 10% on every channel; we start from the same so prices stay identical.
 DEFAULT_MARKUP = Decimal("10")
-DEFAULT_ROUNDING = "cent_down"  # Bricqer cuts the markup at the cent on BrickLink, BrickOwl and behobby.com
+DEFAULT_ROUNDING = "cent_even"  # Bricqer rounds the markup half-to-even on BrickLink, BrickOwl and behobby.com
 
 DEFAULTS = [
     {"name": "BrickLink", "kind": Channel.Kind.BRICKLINK, "credentials_ref": "BRICKLINK", "daily_call_budget": 4000},

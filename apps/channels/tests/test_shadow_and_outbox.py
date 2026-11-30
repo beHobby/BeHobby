@@ -114,14 +114,17 @@ def test_channel_markup_is_applied_in_comparison_and_outbox(bl_channel, stock):
     assert row.price == Decimal("0.055")
 
 
-def test_cent_down_rounding_cuts_like_bricqer(bl_channel):
+def test_cent_even_rounding_matches_bricqer(bl_channel):
     from apps.channels.models import PricingRule
     from apps.channels.pricing import channel_price
 
     rule = PricingRule.objects.create(channel=bl_channel, name="Bricqer markup", basis="lot_price",
-                                      adjustment_pct=Decimal("10"), rounding="cent_down")
-    assert channel_price(Decimal("0.15"), bl_channel, rule) == Decimal("0.16")  # 0.165
-    assert channel_price(Decimal("0.37"), bl_channel, rule) == Decimal("0.40")  # 0.407
+                                      adjustment_pct=Decimal("10"), rounding="cent_even")
+    assert channel_price(Decimal("0.15"), bl_channel, rule) == Decimal("0.16")  # 0.165: tie, to even
+    assert channel_price(Decimal("0.25"), bl_channel, rule) == Decimal("0.28")  # 0.275: tie, to even
+    assert channel_price(Decimal("0.05"), bl_channel, rule) == Decimal("0.06")  # 0.055: tie, to even
+    assert channel_price(Decimal("0.37"), bl_channel, rule) == Decimal("0.41")  # 0.407: nearest
+    assert channel_price(Decimal("0.0545"), bl_channel, rule) == Decimal("0.06")  # 0.05995: nearest
     rule.rounding = "cent"
     assert channel_price(Decimal("0.15"), bl_channel, rule) == Decimal("0.17")
 
