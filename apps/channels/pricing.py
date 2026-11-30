@@ -5,17 +5,19 @@ adds 10% on BrickLink and behobby.com) plus rounding. Market-based rules (BL Met
 style) come later and will plug in here.
 """
 
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 
 from .models import Channel, PricingRule
 
-# name -> (step, how). Bricqer cuts the markup off at the cent (0.165 -> 0.16): "cent_down".
+# name -> (step, how). Bricqer rounds the markup to the cent "half to even" (banker's rounding):
+# 0.165 -> 0.16 and 0.175 -> 0.18, every other value to the nearest cent: "cent_even".
 ROUNDING = {
     "none": (Decimal("0.0001"), ROUND_HALF_UP),
     "3dp": (Decimal("0.001"), ROUND_HALF_UP),
     "3dp_down": (Decimal("0.001"), ROUND_DOWN),
     "cent": (Decimal("0.01"), ROUND_HALF_UP),
     "cent_down": (Decimal("0.01"), ROUND_DOWN),
+    "cent_even": (Decimal("0.01"), ROUND_HALF_EVEN),
 }
 
 
