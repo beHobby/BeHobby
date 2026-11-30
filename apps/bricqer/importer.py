@@ -98,12 +98,12 @@ class ImportReport:
         if self.refreshed:
             lines += [
                 "Refresh of existing stock:",
-                f"  Lot prices changed::      {self.prices_changed:,}",
-                f"  Lot comments changed::    {self.comments_changed:,}",
+                f"  Lot prices changed:      {self.prices_changed:,}",
+                f"  Lot comments changed:    {self.comments_changed:,}",
                 f"  Batch quantities changed: {self.batches_changed:,}",
-                f"  Batches sold out::        {self.batches_emptied:,} (not in the file any more)",
-                f"  Units change::            {self.units_change:+,}",
-                f"  Lots with other bins::    {self.lots_bins_changed:,}",
+                f"  Batches sold out:        {self.batches_emptied:,} (not in the file any more)",
+                f"  Units change:            {self.units_change:+,}",
+                f"  Lots with other bins:    {self.lots_bins_changed:,}",
             ]
         if self.correction_purchases:
             lines.append(
