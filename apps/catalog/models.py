@@ -116,8 +116,10 @@ class CatalogExternalId(models.Model):
 
     class Meta:
         constraints = [
+            # One item can have several ids on a marketplace (BrickOwl has more than one BOID for
+            # some BrickLink numbers), but each id is stored once per item and colour.
             models.UniqueConstraint(
-                fields=["item", "color", "marketplace"],
+                fields=["item", "color", "marketplace", "external_id"],
                 name="catalog_external_id_unique",
                 nulls_distinct=False,
             )
