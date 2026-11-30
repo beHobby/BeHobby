@@ -241,3 +241,12 @@ def test_woocommerce_wrong_old_link_is_replaced_by_the_right_lot(woo_channel, st
     assert report.matched_by == {"key": 1}
     assert Listing.objects.get(channel=woo_channel, lot=stock["set"]).external_id == "10:11"
     assert Listing.objects.get(channel=woo_channel, lot=stock["part"]).external_id == ""
+
+
+def test_every_call_says_it_comes_from_besync(bo_channel, woo_channel, stock):
+    session = FakeSession().add("GET", r"/inventory/list$", [])
+    BrickOwlAdapter(bo_channel, session=session).fetch_inventory()
+    session2 = FakeSession().add("GET", r"/products$", [])
+    WooCommerceAdapter(woo_channel, session=session2).fetch_inventory()
+    for call in session.calls + session2.calls:
+        assert call["headers"]["User-Agent"].startswith("BeSync/")
