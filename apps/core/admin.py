@@ -14,7 +14,7 @@ DIFFERENCE_KINDS = {
     "unmapped_items": "Item not mapped yet",
     "ambiguous": "Several lots fit",
 }
-DIFFERENCE_COLUMNS = ["channel", "difference", "item", "color_id", "condition", "lot_id", "external_id",
+DIFFERENCE_COLUMNS = ["channel", "difference", "item", "color_id", "condition", "completeness", "lot_id", "external_id",
                       "our_quantity", "remote_quantity", "base_price", "our_price", "remote_price", "sku"]
 
 

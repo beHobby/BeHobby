@@ -250,3 +250,18 @@ def test_every_call_says_it_comes_from_besync(bo_channel, woo_channel, stock):
     WooCommerceAdapter(woo_channel, session=session2).fetch_inventory()
     for call in session.calls + session2.calls:
         assert call["headers"]["User-Agent"].startswith("BeSync/")
+
+
+def test_brickowl_plain_new_set_matches_our_sealed_set(bo_channel, stock):
+    from apps.channels.matching import LotMatcher
+
+    lot = stock["set"]
+    lot.condition, lot.completeness = "N", "S"
+    lot.save()
+    m = LotMatcher(bo_channel)
+    # BrickOwl "new" carries no sealed/complete; our only new 75367-1 lot is sealed.
+    assert m.match("", "S", "75367-1", 0, "N", "") == (lot.id, "key")
+    # Two of our lots that only differ in completeness: don't guess.
+    lot.pk, lot.completeness = None, "C"
+    lot.save()
+    assert LotMatcher(bo_channel).match("", "S", "75367-1", 0, "N", "")[1] == "ambiguous"

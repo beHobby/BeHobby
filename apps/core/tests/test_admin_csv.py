@@ -17,5 +17,5 @@ def test_differences_download(client, db):
     })
     body = response.content.decode("utf-8-sig").splitlines()
     assert body[0].startswith("channel;difference;item")
-    assert body[1].startswith("BrickLink;Quantity differs;P3001;11;U;5;502;100;90")
+    assert body[1].startswith("BrickLink;Quantity differs;P3001;11;U;;5;502;100;90")
     assert len(body) == 2

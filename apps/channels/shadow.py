@@ -125,7 +125,8 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
     for r in remote:
         report.remote_units += r.quantity
         desc = {"external_id": r.external_id, "item": f"{r.item_type or '?'}{r.number or r.remote_item_id}",
-                "color_id": r.color_id, "condition": r.condition, "remote_quantity": r.quantity,
+                "color_id": r.color_id, "condition": r.condition, "completeness": r.completeness,
+                "remote_quantity": r.quantity,
                 "remote_price": _money(r.price)}
         if r.item_type is None:
             report.unmapped_items.append({**desc, "sku": r.sku})
@@ -171,6 +172,7 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
             if lot_id not in seen_lots:
                 report.only_in_our_stock.append({
                     "lot_id": lot_id, "item": f"{lot.item.item_type}{lot.item.number}", "color_id": lot.color_id,
-                    "condition": lot.condition, "our_quantity": lot.qty, "our_price": _money(lot.price),
+                    "condition": lot.condition, "completeness": lot.completeness, "our_quantity": lot.qty,
+                    "our_price": _money(lot.price),
                 })
     return report
