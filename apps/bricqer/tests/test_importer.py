@@ -76,3 +76,55 @@ def test_a_file_that_is_not_a_bricqer_export_is_refused(tmp_path):
     bad.write_text("a,b,c\n1,2,3\n")
     with pytest.raises(ImportFormatError):
         import_export(bad)
+
+
+def _newer_export(tmp_path, drop_batch=(), changes=None):
+    """The sample export with some rows changed: {batch item no: {column: value}}."""
+    import csv
+    rows = list(csv.DictReader(open(FIXTURE, encoding="utf-8-sig")))
+    out = tmp_path / "newer.csv"
+    with open(out, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        writer.writeheader()
+        for r in rows:
+            n = int(r["(BatchItem #)"])
+            if n in drop_batch:
+                continue
+            r.update((changes or {}).get(n, {}))
+            writer.writerow(r)
+    return out
+
+
+def test_refresh_updates_prices_quantities_bins_and_empties_sold_batches(tmp_path):
+    import_export(FIXTURE)
+    newer = _newer_export(tmp_path, drop_batch={1}, changes={  # rows of one lot share its price and bins
+        2: {"Remaining quantity": "1", "Price": "139.9900", "Location": "C0001"},
+        3: {"Price": "139.9900", "Location": "C0001"}})
+    report = import_export(newer, refresh=True, force=True)
+
+    sold = StockBatch.objects.get(purchase_line__bricqer_batch_item_no=1)
+    assert sold.quantity_remaining == 0
+    lot = Lot.objects.get(bricqer_definition_no=2)
+    assert lot.price == Decimal("139.99")
+    assert lot.quantity == 2  # batch 2 went from 2 to 1, batch 3 still 1
+    assert list(lot.locations.values_list("code", flat=True)) == ["C0001"]
+    assert (report.batches_emptied, report.batches_changed, report.units_change, report.prices_changed) == (1, 1, -9, 1)
+    moves = StockMovement.objects.filter(reference="bricqer:refresh")
+    assert sorted(moves.values_list("quantity", flat=True)) == [-8, -1]
+
+    again = import_export(newer, refresh=True, force=True)  # same file again: nothing more to do
+    assert (again.batches_emptied, again.batches_changed, again.prices_changed, again.lots_bins_changed) == (0, 0, 0, 0)
+
+
+def test_refresh_leaves_lots_managed_by_besync_alone(tmp_path):
+    import_export(FIXTURE)
+    Lot.objects.filter(bricqer_definition_no=2).update(managed_by=Lot.ManagedBy.OWN)
+    import_export(_newer_export(tmp_path, changes={2: {"Remaining quantity": "0", "Price": "1.0000"}}), refresh=True)
+    lot = Lot.objects.get(bricqer_definition_no=2)
+    assert (lot.price, lot.quantity) == (Decimal("129.99"), 3)
+
+
+def test_refresh_refuses_a_partial_file(tmp_path):
+    import_export(FIXTURE)
+    with pytest.raises(ImportFormatError, match="Use --force"):
+        import_export(_newer_export(tmp_path, drop_batch={1, 4}), refresh=True)  # 2 of 6 batches
