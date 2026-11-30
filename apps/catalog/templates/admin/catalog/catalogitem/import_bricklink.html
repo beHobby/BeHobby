@@ -1,0 +1,18 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+  <a href="{% url 'admin:catalog_catalogitem_changelist' %}">Catalog items</a> &rsaquo; {{ title }}
+</div>
+{% endblock %}
+{% block content %}
+<p>Download the files from <a href="https://www.bricklink.com/catalogDownload.asp" target="_blank" rel="noopener">BrickLink's catalogue download</a>
+in <strong>XML</strong> format (items per type with year, weight and dimensions; colours; categories; codes), then upload
+them here, one by one or zipped. Running it again later updates the catalogue.</p>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+  <table>{{ form.as_table }}</table>
+  <div class="submit-row"><input type="submit" class="default" value="Import"></div>
+</form>
+{% if report %}<h2>Result</h2><pre>{% for line in report.lines %}{{ line }}
+{% endfor %}</pre>{% endif %}
+{% endblock %}

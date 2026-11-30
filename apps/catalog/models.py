@@ -76,6 +76,7 @@ class CatalogItem(TimeStamped):
     category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.SET_NULL)
     year_released = models.PositiveSmallIntegerField(null=True, blank=True)
     weight_g = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    dimensions = models.CharField(max_length=50, blank=True, help_text="BrickLink size in studs or cm, e.g. 2 x 4 x 1")
     ean = models.CharField(max_length=20, blank=True)
     is_obsolete = models.BooleanField(default=False)
     renamed_to = models.ForeignKey(

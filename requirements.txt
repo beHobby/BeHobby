@@ -4,3 +4,4 @@ requests>=2.32
 gunicorn>=23
 pytest>=8
 pytest-django>=4.9
+defusedxml>=0.7
