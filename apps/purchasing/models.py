@@ -99,6 +99,9 @@ class PurchaseLine(TimeStamped):
     unit_cost = money_field(null=True, blank=True, help_text="EUR excl. VAT; empty until allocated")
     included = models.BooleanField(default=True)
     note = models.CharField(max_length=300, blank=True)
+    sell_price = money_field(null=True, blank=True, help_text="Selling price for a new lot (EUR incl. VAT)")
+    location_code = models.CharField(max_length=100, blank=True, help_text="Bin(s), e.g. A12 or A12, B3")
+    comments = models.CharField(max_length=500, blank=True, help_text="Public description for a new lot")
     bricqer_batch_item_no = models.PositiveIntegerField(null=True, blank=True, unique=True)
 
     class Meta:
