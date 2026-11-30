@@ -9,8 +9,8 @@ from apps.inventory.models import Lot
 
 class Command(BaseCommand):
     help = ("Map BrickOwl colours to BrickLink colours, look up the BrickOwl id (BOID) of every item we stock "
-            "that has none yet, then ask BrickOwl about every BOID in our BrickOwl inventory that we still "
-            "can't place. One BrickOwl call per item; safe to stop and run again.")
+            "that has none yet, then pair BrickOwl lots we still can't place with our unlinked lots (same "
+            "condition, colour, quantity and price). One BrickOwl call per item; safe to stop and run again.")
 
     def add_arguments(self, parser):
         parser.add_argument("--limit", type=int, default=0, help="Look up at most this many items (0 = all)")
@@ -35,16 +35,11 @@ class Command(BaseCommand):
                 self.stdout.write(f"  {n} looked up ({found} found)")
         self.stdout.write(f"Items mapped: {found}, not found on BrickOwl: {missing}")
 
-        # 2. BOIDs in our BrickOwl inventory that still don't map -> ask BrickOwl what they are
-        unknown = sorted({str(r.remote_item_id) for r in adapter.fetch_inventory()
-                          if r.item_type is None and r.remote_item_id})
-        learned, unresolved = 0, []
-        for boid in unknown:
-            item, answer = adapter.learn_from_boid(boid)
-            if item:
-                learned += 1
-            else:
-                unresolved.append((boid, answer))
-        self.stdout.write(f"BrickOwl lots not mapped: {len(unknown)} BOIDs, now mapped: {learned}")
-        for boid, answer in unresolved:
-            self.stdout.write(f"  still unknown: BOID {boid} -> {str(answer)[:300]}")
+        # 2. BrickOwl lots whose BOID we still don't know: pair them with our unlinked lots
+        #    (BrickOwl's own BOID lookup is closed to normal API keys).
+        unknown = [r for r in adapter.fetch_inventory() if r.item_type is None]
+        paired, unpaired = adapter.pair_unknown(unknown)
+        self.stdout.write(f"BrickOwl lots not mapped: {len(unknown)}, paired with our stock: {paired}")
+        for r in unpaired:
+            self.stdout.write(f"  no single fit: BOID {r.remote_item_id} {r.condition} qty {r.quantity} "
+                              f"price {r.price}")

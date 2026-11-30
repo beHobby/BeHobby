@@ -190,42 +190,58 @@ class BrickOwlAdapter(ChannelAdapter):
             )
         return str(boids[0])
 
-    def learn_from_boid(self, boid: str):
-        """Ask BrickOwl which BrickLink item a BOID from our BrickOwl inventory is (one API call).
+    def pair_unknown(self, remote_lots) -> tuple[int, list]:
+        """Place BrickOwl lots whose BOID we don't know by pairing them with our unlinked lots.
 
-        Returns (our item or None, what BrickOwl answered) so unresolved ones can be shown.
+        BrickOwl's catalogue lookup (BOID -> BrickLink number) is closed to normal API keys
+        (403 Access Denied). Bricqer listed these lots from our stock, so the BrickOwl lot has
+        our lot's condition, colour, quantity and channel price. When exactly one unlinked lot
+        of ours fits all four, its item gets that BOID. Returns (paired, [unpaired remote lots]).
         """
-        boid = str(boid)
-        base = boid.rpartition("-")[0] if "-" in boid and boid.rpartition("-")[2].isdigit() else boid
-        answer = None
-        for candidate in dict.fromkeys([boid, base]):
-            try:
-                answer = self._get("/catalog/lookup", boid=candidate)
-            except ChannelError:
+        from django.db.models import Sum
+        from django.db.models.functions import Coalesce
+
+        from apps.channels.models import Listing
+        from apps.channels.pricing import channel_price, channel_rule
+        from apps.inventory.models import Lot
+
+        self._load_maps()
+        rule = channel_rule(self.channel)
+        linked = set(Listing.objects.filter(channel=self.channel).exclude(external_id="")
+                     .values_list("lot_id", flat=True))
+        ours = [
+            lot for lot in Lot.objects.filter(status=Lot.Status.ACTIVE, is_listed=True).exclude(pk__in=linked)
+            .select_related("item").annotate(qty=Coalesce(Sum("batches__quantity_remaining"), 0))
+            if lot.qty > 0
+        ]
+        expected = {lot.pk: (max(lot.qty - self.channel.safety_stock, 0), channel_price(lot.price, self.channel, rule))
+                    for lot in ours}
+        used, paired, unpaired = set(), 0, []
+        for r in remote_lots:
+            boid = str(r.remote_item_id or "")
+            base, _, suffix = boid.rpartition("-")
+            if not (base and suffix.isdigit()):
+                base, suffix = boid, str((r.raw or {}).get("color_id") or "")
+            color = self._colors.get(suffix) if suffix not in ("", "0") else 0
+            fits = [
+                lot for lot in ours
+                if lot.pk not in used and color is not None and lot.color_id == color
+                and lot.condition == r.condition and expected[lot.pk][0] == r.quantity
+                and abs(expected[lot.pk][1] - r.price) <= Decimal("0.01")
+                and not (r.completeness and lot.completeness and r.completeness != lot.completeness)
+            ]
+            if len(fits) != 1:
+                unpaired.append(r)
                 continue
-            if isinstance(answer, dict) and answer:
-                boid = candidate
-                break
-        if not isinstance(answer, dict):
-            return None, answer
-        item_type = FROM_BO_TYPE.get(str(answer.get("type", "")).lower())
-        numbers = [str(i.get("id")) for i in answer.get("ids") or []
-                   if str(i.get("type", "")).lower() in BL_ID_TYPES and i.get("id")]
-        item = None
-        for number in numbers:
-            q = CatalogItem.objects.filter(number=number)
-            if item_type:
-                q = q.filter(item_type=item_type)
-            item = q.first() if q.count() == 1 else None
-            if item:
-                break
-        if item is None:
-            return None, {"type": answer.get("type"), "ids": answer.get("ids")}
-        CatalogExternalId.objects.get_or_create(
-            item=item, color=None, marketplace="brickowl", external_id=boid, defaults={"source": "brickowl_lookup"},
-        )
+            lot = fits[0]
+            used.add(lot.pk)
+            CatalogExternalId.objects.get_or_create(
+                item=lot.item, color=None, marketplace="brickowl", external_id=base,
+                defaults={"source": "brickowl_pairing"},
+            )
+            paired += 1
         self._items = None  # reload the map on next use
-        return item, answer
+        return paired, unpaired
 
     def boid_for(self, lot) -> str | None:
         e = (CatalogExternalId.objects.filter(item=lot.item, marketplace="brickowl", color_id=lot.color_id).first()

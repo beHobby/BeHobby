@@ -276,12 +276,21 @@ def test_brickowl_keeps_every_boid_of_a_bricklink_number(bo_channel, stock):
     assert adapter._map("222", None)[:2] == ("S", "75367-1")
 
 
-def test_brickowl_unknown_inventory_boid_is_looked_up(bo_channel, stock):
-    session = FakeSession().add("GET", r"/catalog/lookup$", lambda call: (
-        {"boid": "555", "type": "Set", "ids": [{"id": "75367-1", "type": "bl_item_no"}]}
-        if call["query"]["boid"] == "555" else {"error": "Not found"}))
+def test_brickowl_unknown_boid_is_paired_with_our_lot(bo_channel, stock):
+    from apps.catalog.models import ColorExternalId
+
+    ColorExternalId.objects.create(color=stock["part"].color, marketplace="brickowl", external_id="38")
+    session = FakeSession().add("GET", r"/inventory/list$", [
+        # our set: 3 units at 499.99 (no markup rule in this test)
+        {"lot_id": "1", "boid": "555", "con": "usedc", "qty": "3", "price": "499.99"},
+        # our part 3001 black: 100 units at 0.05, coloured BOID
+        {"lot_id": "2", "boid": "771344-38", "con": "usedg", "qty": "100", "price": "0.050"},
+        # nothing of ours fits this one
+        {"lot_id": "3", "boid": "999", "con": "new", "qty": "7", "price": "1.00"},
+    ])
     adapter = BrickOwlAdapter(bo_channel, session=session)
-    item, _ = adapter.learn_from_boid("555")
-    assert item == stock["set"].item
+    unknown = [r for r in adapter.fetch_inventory() if r.item_type is None]
+    paired, unpaired = adapter.pair_unknown(unknown)
+    assert paired == 2 and [r.remote_item_id for r in unpaired] == ["999"]
     assert adapter._map("555", None)[:2] == ("S", "75367-1")
-    assert adapter.learn_from_boid("999")[0] is None
+    assert adapter._map("771344-38", None) == ("P", "3001", 11)
