@@ -1,0 +1,22 @@
+{% extends "sales/print_base.html" %}
+{% block title %}Pick list{% endblock %}
+{% block content %}
+<h1>Pick list</h1>
+<div class="meta">{{ now|date:"d/m/Y H:i" }} · {{ orders|length }} order{{ orders|length|pluralize }}: {% for o in orders %}#{{ o.number }}{% if not forloop.last %}, {% endif %}{% endfor %} · {{ lines|length }} lot{{ lines|length|pluralize }}, {{ total_qty }} item{{ total_qty|pluralize }}</div>
+<table>
+  <thead><tr><th class="tick"></th><th>Bin</th><th class="img"></th><th>Item</th><th>Colour / condition</th><th style="text-align:right">Qty</th><th>Orders</th></tr></thead>
+  <tbody>
+  {% for l in lines %}
+  <tr>
+    <td class="tick"><span></span></td>
+    <td class="bin">{{ l.bins }}</td>
+    <td class="img">{% if l.image %}<img src="{{ l.image }}" alt="" loading="eager">{% endif %}</td>
+    <td><b>{{ l.item }}</b><br><span class="small">{{ l.name }}</span></td>
+    <td>{{ l.color }}<br><span class="small">{{ l.condition }}</span></td>
+    <td class="qty{% if l.quantity > 1 %} many{% endif %}">{{ l.quantity }}</td>
+    <td class="small">{% for number, qty in l.orders %}#{{ number }}{% if l.orders|length > 1 %} ×{{ qty }}{% endif %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
