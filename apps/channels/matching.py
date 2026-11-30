@@ -35,6 +35,11 @@ class LotMatcher:
     def _key(self, item_type, number, color_id, condition, completeness):
         return lot_key(item_type, number, color_id, condition, completeness, with_completeness=self.with_completeness)
 
+    def candidates(self, item_type, number, color_id, condition, completeness) -> list[int]:
+        """Our lots that fit, exactly or else without completeness."""
+        key = self._key(item_type, number, color_id, condition, completeness)
+        return self.by_key.get(key) or self.by_loose_key.get(key[:4], [])
+
     def match(self, external_id, item_type, number, color_id, condition, completeness) -> tuple[int | None, str]:
         """Returns (lot id, how): how is 'external_id', 'key', 'ambiguous' or 'none'."""
         key = self._key(item_type, number, color_id, condition, completeness)

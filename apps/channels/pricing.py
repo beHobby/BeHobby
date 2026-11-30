@@ -5,14 +5,17 @@ adds 10% on BrickLink and behobby.com) plus rounding. Market-based rules (BL Met
 style) come later and will plug in here.
 """
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from .models import Channel, PricingRule
 
+# name -> (step, how). Bricqer cuts the markup off at the cent (0.165 -> 0.16): "cent_down".
 ROUNDING = {
-    "none": Decimal("0.0001"),
-    "3dp": Decimal("0.001"),
-    "cent": Decimal("0.01"),
+    "none": (Decimal("0.0001"), ROUND_HALF_UP),
+    "3dp": (Decimal("0.001"), ROUND_HALF_UP),
+    "3dp_down": (Decimal("0.001"), ROUND_DOWN),
+    "cent": (Decimal("0.01"), ROUND_HALF_UP),
+    "cent_down": (Decimal("0.01"), ROUND_DOWN),
 }
 
 
@@ -25,7 +28,8 @@ def channel_price(base: Decimal, channel: Channel, rule: PricingRule | None = No
     if rule is None:
         return Decimal(base)
     price = Decimal(base) * (1 + rule.adjustment_pct / 100) + rule.adjustment_abs
-    price = price.quantize(ROUNDING.get(rule.rounding, ROUNDING["none"]), rounding=ROUND_HALF_UP)
+    step, how = ROUNDING.get(rule.rounding, ROUNDING["none"])
+    price = price.quantize(step, rounding=how)
     if rule.min_price is not None:
         price = max(price, rule.min_price)
     if rule.max_price is not None:
