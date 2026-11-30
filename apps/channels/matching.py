@@ -22,12 +22,14 @@ class LotMatcher:
             for l in Listing.objects.filter(channel=channel).exclude(external_id="").only("external_id", "lot_id")
         }
         self.by_key = defaultdict(list)
+        self.by_loose_key = defaultdict(list)  # same, without completeness
         self.key_of = {}
         for lot in Lot.objects.exclude(status=Lot.Status.ARCHIVED).select_related("item").only(
             "id", "item__item_type", "item__number", "color_id", "condition", "completeness"
         ):
             key = self._key(lot.item.item_type, lot.item.number, lot.color_id, lot.condition, lot.completeness)
             self.by_key[key].append(lot.id)
+            self.by_loose_key[key[:4]].append(lot.id)
             self.key_of[lot.id] = key
 
     def _key(self, item_type, number, color_id, condition, completeness):
@@ -45,6 +47,11 @@ class LotMatcher:
         if item_type is None:
             return None, "none"
         candidates = self.by_key.get(key, [])
+        if not candidates:
+            # Platforms don't always say sealed/complete the way Bricqer stored it (BrickOwl lists new
+            # sets as plain "new"; ours are "new, sealed"). If only one of our lots fits once
+            # completeness is left out, that is the one.
+            candidates = self.by_loose_key.get(key[:4], [])
         if len(candidates) == 1:
             return candidates[0], "key"
         return None, "ambiguous" if candidates else "none"
