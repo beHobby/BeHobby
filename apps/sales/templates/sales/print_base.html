@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{% block title %}{% endblock %}</title>
+<style>
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { font: 10pt/1.35 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; color: #111; margin: 0; padding: 12px; background: #fff; }
+  h1 { font-size: 15pt; margin: 0 0 4px; }
+  .meta { color: #555; margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border-bottom: 1px solid #ccc; padding: 4px 5px; text-align: left; vertical-align: middle; }
+  th { font-size: 8.5pt; text-transform: uppercase; color: #555; border-bottom: 2px solid #111; }
+  thead { display: table-header-group; }
+  tr { page-break-inside: avoid; }
+  .tick { width: 22px; } .tick span { display: inline-block; width: 14px; height: 14px; border: 1.5px solid #111; }
+  .img { width: 54px; } .img img { max-width: 48px; max-height: 40px; display: block; }
+  .bin { font-weight: 700; white-space: nowrap; }
+  .qty { font-weight: 700; font-size: 12pt; text-align: right; white-space: nowrap; }
+  .qty.many { background: #111; color: #fff; }
+  .small { font-size: 8.5pt; color: #555; }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .toolbar { margin-bottom: 12px; }
+  .toolbar button { font: inherit; padding: 6px 14px; cursor: pointer; }
+  @media print { .toolbar { display: none; } body { padding: 0; } }
+</style>
+</head>
+<body>
+<div class="toolbar"><button onclick="window.print()">Print</button> <a href="javascript:history.back()">Back</a></div>
+{% block content %}{% endblock %}
+</body>
+</html>

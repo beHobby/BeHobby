@@ -1,0 +1,40 @@
+{% extends "sales/print_base.html" %}
+{% block title %}Packing list{% endblock %}
+{% block content %}
+{% for order, lines, qty in pages %}
+<div class="page">
+  <table style="margin-bottom:12px"><tr>
+    <td style="border:0;padding:0;vertical-align:top">
+      <h1>Order #{{ order.number }}</h1>
+      <div class="meta">{{ order.channel }}{% if order.channel_order_ref %} · {{ order.channel_order_ref }}{% endif %}<br>
+        Ordered {{ order.ordered_at|date:"d/m/Y" }}{% if order.shipping_method %} · {{ order.shipping_method }}{% endif %}<br>
+        {{ lines|length }} lot{{ lines|length|pluralize }}, {{ qty }} item{{ qty|pluralize }}</div>
+    </td>
+    <td style="border:0;padding:0;vertical-align:top;width:45%">
+      {% with a=order.shipping_address %}{% if a %}
+      <b>Ship to</b><br>{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}{% if a.region %}, {{ a.region }}{% endif %}<br>{{ a.country.name }}
+      {% endif %}{% endwith %}
+      {% with p=order.pickup_point_address %}{% if p %}
+      <br><br><b>Pickup point</b>{% if order.pickup_point_id %} {{ order.pickup_point_id }}{% endif %}<br>{{ p.name }}<br>{{ p.line1 }}<br>{{ p.postal_code }} {{ p.city }}
+      {% endif %}{% endwith %}
+    </td>
+  </tr></table>
+  <table>
+    <thead><tr><th class="tick"></th><th>Bin</th><th class="img"></th><th>Item</th><th>Colour / condition</th><th style="text-align:right">Qty</th></tr></thead>
+    <tbody>
+    {% for l in lines %}
+    <tr>
+      <td class="tick"><span></span></td>
+      <td class="bin">{{ l.bins }}</td>
+      <td class="img">{% if l.image %}<img src="{{ l.image }}" alt="" loading="eager">{% endif %}</td>
+      <td><b>{{ l.item }}</b><br><span class="small">{{ l.name }}</span></td>
+      <td>{{ l.color }}<br><span class="small">{{ l.condition }}</span></td>
+      <td class="qty{% if l.quantity > 1 %} many{% endif %}">{{ l.quantity }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="small" style="margin-top:14px">Thank you for your order! Questions? Reply to your order message or mail us via behobby.com.</p>
+</div>
+{% endfor %}
+{% endblock %}
