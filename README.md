@@ -1,6 +1,6 @@
 # BeSync
 
-BeSync (working name) is BeHobby's own inventory and marketplace system for BeHobby, replacing Bricqer. It keeps one stock of
+BeSync (working name) is BeHobby's own inventory and marketplace system, replacing Bricqer. It keeps one stock of
 LEGO sets, minifigs and parts, pushes it to BrickLink, BrickOwl and WooCommerce (behobby.com),
 imports their orders, and tracks the real cost of every unit (FIFO by purchase batch).
 Every call to a platform identifies itself with the User-Agent `BeSync/<version>`
