@@ -112,3 +112,41 @@ def test_channel_markup_is_applied_in_comparison_and_outbox(bl_channel, stock):
     consume_fifo(stock["part"], 1)
     [row] = queue_lot(stock["part"], [bl_channel])
     assert row.price == Decimal("0.055")
+
+
+def test_cent_down_rounding_cuts_like_bricqer(bl_channel):
+    from apps.channels.models import PricingRule
+    from apps.channels.pricing import channel_price
+
+    rule = PricingRule.objects.create(channel=bl_channel, name="Bricqer markup", basis="lot_price",
+                                      adjustment_pct=Decimal("10"), rounding="cent_down")
+    assert channel_price(Decimal("0.15"), bl_channel, rule) == Decimal("0.16")  # 0.165
+    assert channel_price(Decimal("0.37"), bl_channel, rule) == Decimal("0.40")  # 0.407
+    rule.rounding = "cent"
+    assert channel_price(Decimal("0.15"), bl_channel, rule) == Decimal("0.17")
+
+
+def test_same_item_in_two_lots_is_told_apart_by_quantity(bl_channel, stock):
+    from apps.inventory.models import StockBatch
+
+    part = stock["part"]
+    twin = Lot.objects.create(item=part.item, color=part.color, condition="U", price=part.price,
+                              managed_by=Lot.ManagedBy.OWN)
+    from apps.purchasing.models import PurchaseLine
+
+    b = StockBatch.objects.filter(lot=part).first()
+    line = PurchaseLine.objects.create(purchase=b.purchase_line.purchase, item=part.item, color=part.color,
+                                       condition="U", quantity=7, unit_cost=b.unit_cost)
+    StockBatch.objects.create(lot=twin, purchase_line=line, quantity_received=7, quantity_remaining=7,
+                              unit_cost=b.unit_cost, received_at=b.received_at)
+    inventory = {"meta": {"code": 200}, "data": [
+        {"inventory_id": 601, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 7,
+         "new_or_used": "U", "unit_price": "0.0500"},
+        {"inventory_id": 602, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 100,
+         "new_or_used": "U", "unit_price": "0.0500"},
+    ]}
+    report = compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=FakeSession().add(
+        "GET", r"/inventories$", inventory)))
+    assert report.matched_by["quantity"] == 2 and not report.ambiguous
+    assert Listing.objects.get(channel=bl_channel, lot=twin).external_id == "601"
+    assert Listing.objects.get(channel=bl_channel, lot=part).external_id == "602"

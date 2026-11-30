@@ -132,6 +132,16 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
             report.unmapped_items.append({**desc, "sku": r.sku})
             continue
         lot_id, how = matcher.match(r.external_id, r.item_type, r.number, r.color_id, r.condition, r.completeness)
+        if how == "ambiguous":
+            # The same item in two of our lots (bought twice): Bricqer listed each lot separately,
+            # so the platform lot with the same quantity is that lot, if only one has it.
+            same_qty = [
+                c for c in matcher.candidates(r.item_type, r.number, r.color_id, r.condition, r.completeness)
+                if c not in seen_lots and c in lots
+                and (max(lots[c].qty - channel.safety_stock, 0) if lots[c].is_listed else 0) == r.quantity
+            ]
+            if len(same_qty) == 1:
+                lot_id, how = same_qty[0], "quantity"
         if lot_id is None or lot_id in seen_lots:
             (report.ambiguous if how == "ambiguous" else report.only_on_platform).append(desc)
             continue
