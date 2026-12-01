@@ -145,6 +145,17 @@ class PickerSettings(models.Model):
     user = models.OneToOneField("auth.User", on_delete=models.CASCADE, related_name="picker_settings")
     labels = models.CharField(max_length=10, choices=Labels.choices, default=Labels.LETTERS)
     confirm_with = models.CharField(max_length=10, choices=Confirm.choices, default=Confirm.ENTER)
+    condition = models.CharField(max_length=1, blank=True, default="",
+                                 help_text="Only pick lots in this condition (N or U); empty = all")
+    bins = models.CharField(max_length=200, blank=True, default="",
+                            help_text="Only pick from bins starting with these codes, comma separated (e.g. A, B)")
+
+    def bin_prefixes(self) -> list[str]:
+        return [p.strip().upper() for p in self.bins.split(",") if p.strip()]
+
+    @property
+    def filtered(self) -> bool:
+        return bool(self.condition or self.bin_prefixes())
 
     def __str__(self):
         return f"Picker settings of {self.user}"
@@ -158,6 +169,8 @@ class PickSession(models.Model):
     finished_at = models.DateTimeField(null=True, blank=True)
     orders = models.ManyToManyField(SalesOrder, related_name="pick_sessions")
     skipped_lots = models.JSONField(default=list, blank=True, help_text="Lots passed without picking everything")
+    timings = models.JSONField(default=list, blank=True, help_text="Seconds spent per confirmed lot")
+    last_step_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return f"Pick {self.pk} ({self.started_at:%d/%m %H:%M})"

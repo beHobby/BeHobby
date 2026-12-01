@@ -35,6 +35,7 @@
 {% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1>Pick {{ position }} / {{ steps|length }}</h1>
   <a class="small" href="{% url 'sales:pick_print' session.pk %}" target="_blank">Print</a>{% endblock %}
 {% block content %}
+{% if hidden %}<p class="card small">Your filter{% if prefs.condition %} ({% if prefs.condition == "N" %}new only{% else %}used only{% endif %}){% endif %}{% if prefs.bins %} (bins {{ prefs.bins }}){% endif %} leaves {{ hidden }} lot{{ hidden|pluralize }} for a later pick. <a href="{% url 'sales:settings' %}?next={{ request.path|urlencode }}">Change</a></p>{% endif %}
 <div class="legend">{% for o, letter, colour, card in cards %}
   <a class="o" href="{% url 'sales:order' o.pk %}"><span class="letter" style="background:{{ colour }}">{{ letter }}</span>
     <span><b>{{ o.buyer_name }}</b><br><span class="small muted">{{ o.channel }} {{ o.channel_order_ref }} · {{ card.picked }}/{{ card.units }}</span></span></a>
@@ -144,7 +145,7 @@
   {% for o, letter, colour, card in cards %}
   <p class="done-row"><span class="letter" style="background:{{ colour }}">{{ letter }}</span>
     <span style="flex:1"><b>#{{ o.number }}</b> {{ o.buyer_name }}</span>
-    {% if card.to_pick %}<span class="badge warn">Incomplete: {{ card.to_pick }} missing</span>{% else %}<span class="badge ok">Complete</span>{% endif %}</p>
+    {% if card.to_pick %}<span class="badge warn">{{ card.to_pick }} still to pick</span>{% else %}<span class="badge ok">Complete</span>{% endif %}</p>
   {% endfor %}
   <form method="post">{% csrf_token %}<button class="btn primary wide" name="action" value="finish">Finish</button></form>
 </div>
@@ -152,8 +153,8 @@
 
 <div class="card"><b>Route</b>
 <ul class="next">{% for s in steps %}
-  <li class="{% if s is step %}cur{% elif s.done %}done{% elif s.short or s.lot.pk in session.skipped_lots %}short{% endif %}">
+  <li class="{% if s is step %}cur{% elif s.done %}done{% elif s.hidden %}muted{% elif s.short or s.lot.pk in session.skipped_lots %}short{% endif %}">
     <span>{{ s.bins|default:"—" }} · {{ s.item }}{% if s.color %} · {{ s.color }}{% endif %}</span>
-    <span>{{ s.picked }} of {{ s.needed }}{% if s.done %} ✓{% elif s.short or s.lot.pk in session.skipped_lots %} incomplete{% endif %}</span></li>
+    <span>{{ s.picked }} of {{ s.needed }}{% if s.done %} ✓{% elif s.hidden %} filtered out{% elif s.short or s.lot.pk in session.skipped_lots %} incomplete{% endif %}</span></li>
 {% endfor %}</ul></div>
 {% endblock %}

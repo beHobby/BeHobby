@@ -179,3 +179,58 @@ def test_pick_screen_options_and_bin_audit(staff, orders, stock):
     resp = staff.post(audit, {f"c{stock['part'].pk}": "88"})
     assert resp.url == url and stock["part"].quantity == 88
     assert staff.post(audit, {f"c{stock['part'].pk}": ""}).status_code == 302 and stock["part"].quantity == 88
+
+
+def test_condition_and_bin_filters_leave_lots_for_a_later_pick(orders, stock):
+    from apps.sales.models import PickerSettings
+
+    first = orders[0]
+    session = picker.start([first.pk])
+    prefs = PickerSettings(bins="a")  # only bins starting with A: the set in Z99 is left out
+    all_steps = picker.steps(session, prefs=prefs)
+    assert [(s.item, s.hidden) for s in all_steps] == [("3001", False), ("75367-1", True)]
+    step = picker.current(session, all_steps)
+    picker.confirm(session, step, {step.rows[0].line.pk: 30})
+    assert picker.current(session, picker.steps(session, prefs=prefs)) is None
+    card = picker._card(SalesOrder.objects.get(pk=first.pk))
+    assert card.to_pick == 1 and not card.short  # still to pick, not marked short
+    assert [s.hidden for s in picker.steps(session, prefs=PickerSettings(condition="N"))] == [True, True]
+
+
+def test_pick_time_learned_from_confirmed_steps(orders):
+    from datetime import timedelta
+
+    session = picker.start([o.pk for o in orders])
+    assert picker.seconds_per_lot() == picker.DEFAULT_SECONDS_PER_LOT
+    PickSession.objects.filter(pk=session.pk).update(started_at=session.started_at - timedelta(seconds=40))
+    session.refresh_from_db()
+    step = picker.current(session)
+    picker.confirm(session, step, {r.line.pk: r.line.quantity for r in step.rows})
+    session.refresh_from_db()
+    assert len(session.timings) == 1 and 39 <= session.timings[0] <= 45
+    assert 39 <= picker.seconds_per_lot() <= 45
+    first = [c for c in picker.order_groups()["to_pick"] if c.order == orders[0]][0]
+    assert 39 <= first.seconds <= 45  # one lot left
+
+
+def test_missing_stock_alert(orders, stock, staff):
+    OrderLine.objects.filter(order=orders[0], lot=stock["part"]).update(quantity=98)  # 98 + 5 > 100
+    missing = picker.missing_stock()
+    assert list(missing) == [stock["part"].pk] and missing[stock["part"].pk][1:] == (103, 100)
+    assert all(c.missing for c in picker.order_groups()["to_pick"])
+    page = staff.get("/orders/").content.decode()
+    assert "Not enough stock on the shelf for 1 lot" in page and "Stock short" in page
+    assert "Orders this month" in page  # stats for admins
+
+
+def test_settings_save_filters_and_order_page_shows_history(staff, orders):
+    from apps.sales.models import Customer, PickerSettings
+
+    staff.post("/orders/settings/", {"labels": "letters", "confirm_with": "enter", "condition": "U", "bins": "A, B"})
+    prefs = PickerSettings.objects.get()
+    assert (prefs.condition, prefs.bin_prefixes()) == ("U", ["A", "B"])
+    c = Customer.objects.create(name="Jan")
+    SalesOrder.objects.filter(pk__in=[o.pk for o in orders]).update(customer=c)
+    SalesOrder.objects.filter(pk=orders[1].pk).update(ordered_at=datetime(2026, 11, 22, tzinfo=timezone.utc))
+    assert b"1 earlier order" in staff.get(f"/orders/order/{orders[1].pk}/").content
+    assert b"First order" in staff.get(f"/orders/order/{orders[0].pk}/").content

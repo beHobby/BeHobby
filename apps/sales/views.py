@@ -8,7 +8,7 @@ from . import picker, picking
 from apps.inventory.models import Location
 from apps.inventory.services import InsufficientStock
 
-from .models import PickerSettings, PickSession, SalesOrder, Shipment
+from .models import OrderLine, PickerSettings, PickSession, SalesOrder, Shipment
 
 
 def _int(value):
@@ -26,16 +26,33 @@ def orders(request):
             messages.warning(request, "Choose at least one paid order with something left to pick.")
             return redirect("sales:orders")
         return redirect("sales:pick", pk=session.pk)
-    groups = picker.order_groups()
+    groups = picker.order_groups(request.user)
     open_picks = PickSession.objects.filter(finished_at=None).order_by("-started_at")[:5]
-    return render(request, "sales/orders.html", {"groups": groups, "open_picks": open_picks})
+    channels = sorted({str(c.order.channel) for cards in groups.values() for c in cards})
+    return render(request, "sales/orders.html", {
+        "groups": groups, "open_picks": open_picks, "channels": channels,
+        "missing": sorted(picker.missing_stock().values(), key=lambda m: (m[0].item.number, m[0].pk)),
+        "stats": _month_stats() if request.user.is_superuser else None})
+
+
+def _month_stats():
+    from django.db.models import DecimalField, ExpressionWrapper, F, Sum
+
+    now = timezone.localtime()
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    orders = SalesOrder.objects.filter(ordered_at__gte=start).exclude(status=SalesOrder.Status.CANCELLED)
+    lines = OrderLine.objects.filter(order__in=orders)
+    revenue = lines.aggregate(v=Sum(ExpressionWrapper(F("unit_price") * F("quantity") * F("order__fx_rate"),
+                                                      output_field=DecimalField())))["v"] or 0
+    return {"orders": orders.count(), "items": lines.filter(lot__isnull=False).aggregate(n=Sum("quantity"))["n"] or 0,
+            "revenue": revenue, "per_day": revenue / now.day}
 
 
 @staff_member_required
 def pick(request, pk):
     session = get_object_or_404(PickSession, pk=pk)
     prefs = picker.settings_for(request.user)
-    all_steps = picker.steps(session, prefs.labels)
+    all_steps = picker.steps(session, prefs.labels, prefs)
     step = picker.current(session, all_steps)
     if request.method == "POST":
         action = request.POST.get("action")
@@ -70,6 +87,7 @@ def pick(request, pk):
                  "bin_locations": list(step.lot.locations.all())}
     return render(request, "sales/pick.html", {
         "session": session, "step": step, "steps": all_steps, "cards": cards, "prefs": prefs,
+        "hidden": sum(1 for s in all_steps if s.hidden and not s.done),
         "position": next((i for i, s in enumerate(all_steps, 1) if s is step), len(all_steps)), **extra,
     })
 
@@ -106,6 +124,8 @@ def picker_settings(request):
             prefs.labels = request.POST["labels"]
         if request.POST.get("confirm_with") in PickerSettings.Confirm.values:
             prefs.confirm_with = request.POST["confirm_with"]
+        prefs.condition = request.POST.get("condition", "") if request.POST.get("condition") in ("", "N", "U") else ""
+        prefs.bins = request.POST.get("bins", "").strip()[:200]
         prefs.save()
         messages.success(request, "Picker settings saved.")
         return redirect(request.POST.get("next") or "sales:orders")
@@ -132,6 +152,8 @@ def order(request, pk):
     rows = [(l, picking._describe(l, bins)) for l in lines]
     return render(request, "sales/order.html", {
         "order": order, "rows": rows, "card": picker._card(order), "shipments": order.shipments.all(),
+        "earlier_orders": SalesOrder.objects.filter(customer=order.customer, ordered_at__lt=order.ordered_at).count()
+        if order.customer_id else 0,
         "S": SalesOrder.Status,
     })
 

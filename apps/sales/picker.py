@@ -9,13 +9,15 @@ from dataclasses import dataclass, field
 from string import ascii_uppercase
 
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import F, Prefetch, Sum
+from django.utils import timezone
 
 from apps.inventory.models import Lot
 
 from .models import OrderLine, PickerSettings, PickSession, SalesOrder
 from .picking import _describe, bins_for
 
+OPEN = [SalesOrder.Status.AWAITING_PAYMENT, SalesOrder.Status.TO_PICK, SalesOrder.Status.PACKED]
 COLORS = ["#c8344a", "#2f6fd1", "#2e9c5a", "#d98a00", "#8a4fd1", "#0f9aa8", "#d1477e", "#6b7a1f"]
 
 
@@ -50,6 +52,12 @@ class OrderCard:
         return self.units - self.picked
 
     short: bool = False
+    seconds: int = 0  # estimated pick time
+    missing: bool = False  # stock on the shelf can't cover all paid orders for one of its lots
+
+    @property
+    def minutes(self):
+        return max(round(self.seconds / 60), 1) if self.seconds else 0
 
     @property
     def incomplete(self):
@@ -65,9 +73,11 @@ def _card(order) -> OrderCard:
                      short=any(l.short_picked for l in lines))
 
 
-def order_groups() -> dict[str, list[OrderCard]]:
+def order_groups(user=None) -> dict[str, list[OrderCard]]:
     """Open orders by stage: waiting for payment, to pick (paid), picked (to pack), packed (to ship)."""
     groups = {"waiting": [], "to_pick": [], "to_pack": [], "packed": []}
+    per_lot = seconds_per_lot(user)
+    short_lots = set(missing_stock())
     S = SalesOrder.Status
     for order in _orders(SalesOrder.objects.filter(
             status__in=[S.AWAITING_PAYMENT, S.TO_PICK, S.PACKED], archived_at=None).order_by("ordered_at")):
@@ -77,6 +87,9 @@ def order_groups() -> dict[str, list[OrderCard]]:
         elif order.status == S.PACKED:
             groups["packed"].append(card)
         elif card.to_pick > 0:
+            open_lines = [l for l in order.lines.all() if l.to_pick]
+            card.seconds = round(per_lot * len(open_lines))
+            card.missing = any(l.lot_id in short_lots for l in open_lines)
             groups["to_pick"].append(card)
         else:
             groups["to_pack"].append(card)
@@ -122,6 +135,7 @@ class Step:
     color: str
     condition: str
     rows: list = field(default_factory=list)
+    hidden: bool = False  # outside the user's condition / bin filter: left for another pick
 
     @property
     def needed(self):
@@ -140,8 +154,12 @@ class Step:
         return not self.done and any(r.line.short_picked for r in self.rows)
 
 
-def steps(session, labels=PickerSettings.Labels.LETTERS) -> list[Step]:
-    """One step per lot, in bin order, holding the lines of every order in the pick."""
+def steps(session, labels=PickerSettings.Labels.LETTERS, prefs: PickerSettings | None = None) -> list[Step]:
+    """One step per lot, in bin order, holding the lines of every order in the pick.
+
+    With a condition or bin filter in the user's settings, other lots are marked hidden: they aren't
+    asked in this pick and stay to pick (not incomplete) for a later one.
+    """
     ordered = session_orders(session, labels)
     lines = [(l, o, letter, colour) for o, letter, colour in ordered for l in o.lines.all() if l.lot_id]
     bins = bins_for({l.lot_id for l, *_ in lines})
@@ -150,15 +168,64 @@ def steps(session, labels=PickerSettings.Labels.LETTERS) -> list[Step]:
         if line.lot_id not in by_lot:
             by_lot[line.lot_id] = Step(lot=line.lot, **_describe(line, bins))
         by_lot[line.lot_id].rows.append(Row(line, order, letter, colour))
+    if prefs is not None and prefs.filtered:
+        prefixes = prefs.bin_prefixes()
+        for step in by_lot.values():
+            codes = [c.strip().upper() for c in step.bins.split(",")]
+            step.hidden = bool((prefs.condition and step.lot.condition != prefs.condition)
+                               or (prefixes and not any(c.startswith(p) for c in codes for p in prefixes)))
     return sorted(by_lot.values(), key=lambda s: (s.sort_key, s.item))
 
 
 def current(session, all_steps=None) -> Step | None:
     """The first step with something left to pick that wasn't skipped."""
     for step in all_steps if all_steps is not None else steps(session):
-        if not step.done and step.lot.pk not in session.skipped_lots:
+        if not step.done and not step.hidden and step.lot.pk not in session.skipped_lots:
             return step
     return None
+
+
+MAX_STEP_SECONDS = 600  # longer gaps are breaks, not picking
+DEFAULT_SECONDS_PER_LOT = 30
+
+
+def _tick(session, record: bool):
+    now = timezone.now()
+    if record:
+        seconds = (now - (session.last_step_at or session.started_at)).total_seconds()
+        if 0 < seconds <= MAX_STEP_SECONDS:
+            session.timings.append(round(seconds))
+    session.last_step_at = now
+    session.save(update_fields=["timings", "last_step_at"])
+
+
+def seconds_per_lot(user=None) -> float:
+    """Average time per lot from this user's last picks (or everyone's), learning as you pick."""
+    qs = PickSession.objects.exclude(timings=[]).order_by("-started_at")
+    if user is not None and getattr(user, "is_authenticated", False) and qs.filter(user=user).exists():
+        qs = qs.filter(user=user)
+    times = [t for timings in qs.values_list("timings", flat=True)[:30] for t in timings]
+    return sum(times) / len(times) if times else DEFAULT_SECONDS_PER_LOT
+
+
+def missing_stock() -> dict[int, tuple]:
+    """lot id -> (lot, units still to pick for paid orders, units that should be on the shelf) when short."""
+    from apps.inventory.models import Lot
+
+    need = dict(OrderLine.objects.filter(order__status=SalesOrder.Status.TO_PICK, order__archived_at=None,
+                                         lot__isnull=False, picked_quantity__lt=F("quantity"))
+                .values("lot_id").annotate(n=Sum(F("quantity") - F("picked_quantity"))).values_list("lot_id", "n"))
+    if not need:
+        return {}
+    trays = dict(OrderLine.objects.filter(lot_id__in=need, order__status__in=OPEN, costs__isnull=True)
+                 .values("lot_id").annotate(n=Sum("picked_quantity")).values_list("lot_id", "n"))
+    out = {}
+    for lot in Lot.objects.filter(pk__in=need).select_related("item", "color").annotate(
+            stock=Sum("batches__quantity_remaining")):
+        shelf = (lot.stock or 0) - (trays.get(lot.pk) or 0)
+        if need[lot.pk] > shelf:
+            out[lot.pk] = (lot, need[lot.pk], max(shelf, 0))
+    return out
 
 
 @transaction.atomic
@@ -179,6 +246,7 @@ def confirm(session, step: Step, quantities: dict[int, int]):
     if not step.done and step.lot.pk not in session.skipped_lots:
         session.skipped_lots.append(step.lot.pk)  # short: move on, the order stays incomplete
         session.save(update_fields=["skipped_lots"])
+    _tick(session, record=True)
 
 
 def skip(session, step: Step):
@@ -189,6 +257,7 @@ def skip(session, step: Step):
     if step.lot.pk not in session.skipped_lots:
         session.skipped_lots.append(step.lot.pk)
         session.save(update_fields=["skipped_lots"])
+    _tick(session, record=False)
 
 
 def finish(session):
@@ -204,8 +273,6 @@ def unpick(order: SalesOrder):
 
 
 # --- Options while picking a lot -------------------------------------------------------------------------
-
-OPEN = [SalesOrder.Status.AWAITING_PAYMENT, SalesOrder.Status.TO_PICK, SalesOrder.Status.PACKED]
 
 
 def in_trays(lot) -> int:

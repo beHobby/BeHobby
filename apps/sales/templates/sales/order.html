@@ -17,7 +17,9 @@
     <div class="small muted">Ordered {{ order.ordered_at|date:"d/m/Y H:i" }}{% if order.paid_at %} · paid {{ order.paid_at|date:"d/m/Y" }}{% endif %}</div>
     <div>{{ card.picked }} of {{ card.units }} items picked · {{ card.value|floatformat:2 }} {{ order.currency }}</div></div>
   <div class="card"><div class="muted small">Customer</div>
-    <b>{{ order.customer.name|default:"" }}</b><br><span class="small">{{ order.customer.email }}</span></div>
+    <b>{{ order.customer.name|default:"" }}</b><br><span class="small">{{ order.customer.email }}</span>
+    {% if order.shipping_address.phone %}<br><span class="small">{{ order.shipping_address.phone }}</span>{% endif %}
+    {% if order.customer_id %}<br><span class="small muted">{% if earlier_orders %}{{ earlier_orders }} earlier order{{ earlier_orders|pluralize }}{% else %}First order{% endif %}</span>{% endif %}</div>
   <div class="card"><div class="muted small">Ship to · {{ order.shipping_method|default:"no method" }}</div>
     {% with a=order.shipping_address %}{% if a %}{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}<br>{{ a.country.name|default:a.country_id }}{% endif %}{% endwith %}
     {% if order.pickup_point_address %}<br><span class="small muted">Pickup point {{ order.pickup_point_id }}: {{ order.pickup_point_address }}</span>{% endif %}</div>
