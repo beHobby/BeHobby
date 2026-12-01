@@ -97,8 +97,8 @@ def compare_inventory(channel: Channel, adapter: ChannelAdapter, *, price_tolera
     try:
         remote = adapter.fetch_inventory()
         report = _compare(channel, remote, price_tolerance)
-    except Exception as exc:
-        job.status, job.error, job.finished_at = JobRun.Status.FAILED, str(exc)[:5000], timezone.now()
+    except BaseException as exc:  # also Ctrl+C or a closed SSH session, so no run stays "running" forever
+        job.status, job.error, job.finished_at = JobRun.Status.FAILED, (str(exc) or type(exc).__name__)[:5000], timezone.now()
         job.save()
         raise
     job.status, job.summary, job.finished_at = JobRun.Status.OK, report.summary(), timezone.now()

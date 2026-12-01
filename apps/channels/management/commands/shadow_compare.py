@@ -1,3 +1,4 @@
+import signal
 from django.core.management.base import BaseCommand
 
 from apps.channels.adapters import adapter_for
@@ -13,6 +14,13 @@ class Command(BaseCommand):
         parser.add_argument("channel")
 
     def handle(self, *args, channel, **options):
+        # A closed SSH session or a service restart ends us with a signal: turn it into an exception
+        # so the job run is marked failed instead of staying "running".
+        def stop(signum, frame):
+            raise SystemExit(f"stopped by signal {signum}")
+
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, stop)
         ch = get_channel(channel)
         adapter = adapter_for(ch)
         if hasattr(adapter, "progress"):
