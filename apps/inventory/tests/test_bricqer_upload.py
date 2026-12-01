@@ -40,3 +40,12 @@ def test_a_wrong_file_shows_an_error(admin_client):
 
 def test_lot_list_has_the_button(admin_client):
     assert URL.encode() in admin_client.get("/admin/inventory/lot/").content
+
+
+def test_an_unexpected_error_is_shown_on_the_page(admin_client, monkeypatch):
+    def boom(*a, **kw):
+        raise RuntimeError("database said no")
+    monkeypatch.setattr(inventory_admin, "import_export", boom)
+    with open(FIXTURE, "rb") as fh:
+        page = admin_client.post(URL, {"file": fh})
+    assert page.status_code == 200 and b"nothing was changed: RuntimeError: database said no" in page.content

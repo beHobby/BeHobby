@@ -128,3 +128,10 @@ def test_refresh_refuses_a_partial_file(tmp_path):
     import_export(FIXTURE)
     with pytest.raises(ImportFormatError, match="Use --force"):
         import_export(_newer_export(tmp_path, drop_batch={1, 4}), refresh=True)  # 2 of 6 batches
+
+
+def test_refresh_follows_a_batch_that_grew_in_bricqer(tmp_path):
+    import_export(FIXTURE)
+    import_export(_newer_export(tmp_path, changes={4: {"Quantity": "5", "Remaining quantity": "5"}}), refresh=True)
+    batch = StockBatch.objects.get(purchase_line__bricqer_batch_item_no=4)
+    assert (batch.quantity_received, batch.quantity_remaining, batch.purchase_line.quantity) == (5, 5, 5)
