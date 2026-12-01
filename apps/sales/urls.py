@@ -1,0 +1,13 @@
+from django.urls import path
+
+from . import views
+
+app_name = "sales"
+urlpatterns = [
+    path("", views.orders, name="orders"),
+    path("pick/<int:pk>/", views.pick, name="pick"),
+    path("pick/<int:pk>/print/", views.pick_print, name="pick_print"),
+    path("order/<int:pk>/", views.order, name="order"),
+    path("order/<int:pk>/action/", views.order_action, name="order_action"),
+    path("order/<int:pk>/packing-list/", views.packing_list, name="packing_list"),
+]

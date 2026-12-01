@@ -1,0 +1,63 @@
+{% extends "sales/base.html" %}
+{% block head %}<style>
+  .order { display:flex; align-items:center; gap:12px; }
+  .order input[type=checkbox] { width:24px; height:24px; flex:none; }
+  .order .who { flex:1; min-width:0; } .order .who b { display:block; }
+  .order .nums { display:flex; gap:14px; text-align:center; font-size:13px; }
+  .order .nums span { display:block; font-weight:700; font-size:15px; }
+  label.order { cursor:pointer; } label.order:has(input:checked) { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
+  .bar { position:sticky; bottom:0; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 16px;
+         display:flex; align-items:center; gap:12px; margin-top:12px; }
+  .bar .sum { flex:1; }
+  @media (max-width:600px) { .order .nums { gap:8px; } .hide-sm { display:none; } }
+</style>{% endblock %}
+{% block content %}
+{% if open_picks %}<div class="card"><b>Picks in progress:</b>
+  {% for s in open_picks %}<a class="btn soft" style="margin:4px" href="{% url 'sales:pick' s.pk %}">{{ s }}</a>{% endfor %}</div>{% endif %}
+
+<form method="post">{% csrf_token %}
+<h2>To be picked <span class="count">{{ groups.to_pick|length }}</span></h2>
+{% for c in groups.to_pick %}
+  <label class="card order">
+    <input type="checkbox" name="order" value="{{ c.order.pk }}" data-lots="{{ c.lots }}" data-units="{{ c.to_pick }}">
+    <div class="who"><b>{{ c.order.channel }} {{ c.order.channel_order_ref|default:"" }}</b>
+      <span class="muted">#{{ c.order.number }} · {{ c.order.buyer_name }}</span><br>
+      <span class="small muted">{% if c.order.shipping_method %}{{ c.order.shipping_method }} · {% endif %}{% if c.order.shipping_address %}{{ c.order.shipping_address.country_id }} · {% endif %}{{ c.order.ordered_at|date:"d/m H:i" }}</span>
+      {% if c.incomplete %}<span class="badge warn">Incomplete: {{ c.picked }} of {{ c.units }} picked</span>{% endif %}</div>
+    <div class="nums"><div><span>{{ c.lots }}</span>lots</div><div><span>{{ c.to_pick }}</span>to pick</div>
+      <div class="hide-sm"><span>{{ c.value|floatformat:2 }}</span>{{ c.order.currency }}</div></div>
+    <a href="{% url 'sales:order' c.order.pk %}" onclick="event.stopPropagation()">›</a>
+  </label>
+{% empty %}<p class="muted">No paid orders waiting to be picked.</p>{% endfor %}
+{% if groups.to_pick %}<div class="bar"><div class="sum" id="sum">Select orders to pick together.</div>
+  <button class="btn primary" id="go" disabled>Pick</button></div>{% endif %}
+</form>
+
+<h2>Picked, to pack <span class="count">{{ groups.to_pack|length }}</span></h2>
+{% for c in groups.to_pack %}<a class="card order" href="{% url 'sales:order' c.order.pk %}"><div class="who"><b>{{ c.order.channel }} {{ c.order.channel_order_ref }}</b>
+  <span class="muted">#{{ c.order.number }} · {{ c.order.buyer_name }}</span></div><span class="badge ok">Picked</span></a>
+{% empty %}<p class="muted small">None.</p>{% endfor %}
+
+<h2>Packed, to ship <span class="count">{{ groups.packed|length }}</span></h2>
+{% for c in groups.packed %}<a class="card order" href="{% url 'sales:order' c.order.pk %}"><div class="who"><b>{{ c.order.channel }} {{ c.order.channel_order_ref }}</b>
+  <span class="muted">#{{ c.order.number }} · {{ c.order.buyer_name }}{% if c.order.shipping_method %} · {{ c.order.shipping_method }}{% endif %}</span></div><span class="badge">Packed</span></a>
+{% empty %}<p class="muted small">None.</p>{% endfor %}
+
+<h2>Waiting for payment <span class="count">{{ groups.waiting|length }}</span></h2>
+{% for c in groups.waiting %}<a class="card order" href="{% url 'sales:order' c.order.pk %}"><div class="who"><b>{{ c.order.channel }} {{ c.order.channel_order_ref }}</b>
+  <span class="muted">#{{ c.order.number }} · {% if c.order.buyer_name %}{{ c.order.buyer_name }} · {% endif %}{{ c.order.ordered_at|date:"d/m" }}</span></div>
+  <span class="muted small">{{ c.value|floatformat:2 }} {{ c.order.currency }}</span></a>
+{% empty %}<p class="muted small">None.</p>{% endfor %}
+
+<script>
+  const boxes = [...document.querySelectorAll('input[name=order]')], sum = document.getElementById('sum'), go = document.getElementById('go');
+  function update() {
+    const on = boxes.filter(b => b.checked);
+    const lots = on.reduce((a, b) => a + +b.dataset.lots, 0), units = on.reduce((a, b) => a + +b.dataset.units, 0);
+    if (!sum) return;
+    sum.textContent = on.length ? `${on.length} order${on.length > 1 ? 's' : ''}: ${lots} lots, ${units} items` : 'Select orders to pick together.';
+    go.disabled = !on.length; go.textContent = on.length ? `Pick ${on.length} order${on.length > 1 ? 's' : ''}` : 'Pick';
+  }
+  boxes.forEach(b => b.addEventListener('change', update)); update();
+</script>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends "sales/base.html" %}
+{% block title %}Pick{% endblock %}
+{% block head %}<style>
+  .legend { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .legend .o { display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px 10px 6px 6px; }
+  .step { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width:760px) { .step { grid-template-columns:1fr; } }
+  .bin { font-size:44px; font-weight:800; letter-spacing:1px; }
+  .part { display:flex; gap:14px; align-items:center; }
+  .part img { width:110px; height:110px; object-fit:contain; background:#fff; border-radius:10px; border:1px solid var(--line); flex:none; }
+  .part .nm { font-size:18px; font-weight:600; }
+  .row { display:flex; align-items:center; gap:12px; padding:12px; border-radius:10px; border:2px solid var(--line); margin-bottom:10px; }
+  .row .who { flex:1; min-width:0; } .row .who b { display:block; }
+  .row input { width:84px; font-size:24px; text-align:center; font-weight:700; }
+  .row .of { font-size:14px; color:var(--muted); white-space:nowrap; }
+  .actions { display:flex; gap:10px; margin-top:8px; } .actions .primary { flex:1; font-size:18px; min-height:56px; }
+  .next li { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--line); }
+  .next { list-style:none; padding:0; margin:0; } .next .cur { font-weight:700; color:var(--accent); }
+  .next .skipped { color:var(--warn); }
+  .done-row { display:flex; align-items:center; gap:12px; }
+</style>{% endblock %}
+{% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1>Pick {{ position }} / {{ steps|length }}</h1>
+  <a class="small" href="{% url 'sales:pick_print' session.pk %}" target="_blank">Print</a>{% endblock %}
+{% block content %}
+<div class="legend">{% for o, letter, colour, card in cards %}
+  <a class="o" href="{% url 'sales:order' o.pk %}"><span class="letter" style="background:{{ colour }}">{{ letter }}</span>
+    <span><b>{{ o.buyer_name }}</b><br><span class="small muted">{{ o.channel }} {{ o.channel_order_ref }} · {{ card.picked }}/{{ card.units }}</span></span></a>
+{% endfor %}</div>
+
+{% if step %}
+<div class="step">
+  <div class="card">
+    <div class="muted small">Bin</div>
+    <div class="bin">{{ step.bins|default:"no bin" }}</div>
+    <div class="part">{% if step.image %}<img src="{{ step.image }}" alt="">{% endif %}
+      <div><div class="nm">{{ step.name }}</div>
+        <div>{% if step.color %}<span class="badge">{{ step.color }}</span>{% endif %} <span class="badge">{{ step.condition }}</span></div>
+        <div class="muted">{{ step.item }} · {{ step.needed }} needed · {{ step.picked }} picked</div></div></div>
+  </div>
+  <form class="card" method="post">{% csrf_token %}
+    <input type="hidden" name="lot" value="{{ step.lot.pk }}">
+    {% for r in step.rows %}{% if r.line.to_pick %}
+    <div class="row" style="border-color:{{ r.color }}">
+      <span class="letter big" style="background:{{ r.color }}">{{ r.letter }}</span>
+      <div class="who"><b>{{ r.order.buyer_name }}</b>
+        <span class="small muted">{{ r.order.channel }} {{ r.order.channel_order_ref }}{% if r.order.shipping_method %} · {{ r.order.shipping_method }}{% endif %}</span></div>
+      <input type="number" inputmode="numeric" min="0" max="{{ r.line.to_pick }}" name="q{{ r.line.pk }}" value="{{ r.line.to_pick }}">
+      <span class="of">of {{ r.line.to_pick }}</span>
+    </div>{% endif %}{% endfor %}
+    <div class="actions">
+      <button class="btn" name="action" value="skip">Skip</button>
+      <button class="btn primary" name="action" value="confirm">Confirm and go to next item</button>
+    </div>
+    <p class="small muted">Lower a number if you find fewer; the order stays incomplete and comes back next time.</p>
+  </form>
+</div>
+{% else %}
+<div class="card"><h2 style="margin-top:0">Pick round done</h2>
+  {% for o, letter, colour, card in cards %}
+  <p class="done-row"><span class="letter" style="background:{{ colour }}">{{ letter }}</span>
+    <span style="flex:1"><b>#{{ o.number }}</b> {{ o.buyer_name }}</span>
+    {% if card.to_pick %}<span class="badge warn">Incomplete: {{ card.to_pick }} missing</span>{% else %}<span class="badge ok">Complete</span>{% endif %}</p>
+  {% endfor %}
+  <form method="post">{% csrf_token %}<button class="btn primary wide" name="action" value="finish">Finish</button></form>
+</div>
+{% endif %}
+
+<div class="card"><b>Route</b>
+<ul class="next">{% for s in steps %}
+  <li class="{% if s is step %}cur{% elif not s.done and s.lot.pk in session.skipped_lots %}skipped{% endif %}">
+    <span>{{ s.bins|default:"—" }} · {{ s.item }}{% if s.color %} · {{ s.color }}{% endif %}</span>
+    <span>{{ s.picked }} of {{ s.needed }}{% if s.done %} ✓{% endif %}</span></li>
+{% endfor %}</ul></div>
+{% endblock %}

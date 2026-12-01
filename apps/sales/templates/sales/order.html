@@ -1,0 +1,59 @@
+{% extends "sales/base.html" %}
+{% block title %}Order #{{ order.number }}{% endblock %}
+{% block head %}<style>
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; }
+  table { width:100%; border-collapse:collapse; } td, th { padding:8px 6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
+  td img { width:48px; height:48px; object-fit:contain; background:#fff; border-radius:6px; }
+  .num { text-align:right; white-space:nowrap; }
+  .acts { display:flex; flex-wrap:wrap; gap:8px; }
+  .ship { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px; margin-top:8px; }
+  @media (max-width:600px) { .hide-sm { display:none; } }
+</style>{% endblock %}
+{% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1>#{{ order.number }} · {{ order.channel }} {{ order.channel_order_ref }}</h1>{% endblock %}
+{% block content %}
+<div class="grid">
+  <div class="card"><div class="muted small">Status</div>
+    <b>{{ order.get_status_display }}</b>{% if card.incomplete %} <span class="badge warn">Incomplete</span>{% endif %}
+    <div class="small muted">Ordered {{ order.ordered_at|date:"d/m/Y H:i" }}{% if order.paid_at %} · paid {{ order.paid_at|date:"d/m/Y" }}{% endif %}</div>
+    <div>{{ card.picked }} of {{ card.units }} items picked · {{ card.value|floatformat:2 }} {{ order.currency }}</div></div>
+  <div class="card"><div class="muted small">Customer</div>
+    <b>{{ order.customer.name|default:"" }}</b><br><span class="small">{{ order.customer.email }}</span></div>
+  <div class="card"><div class="muted small">Ship to · {{ order.shipping_method|default:"no method" }}</div>
+    {% with a=order.shipping_address %}{% if a %}{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}<br>{{ a.country.name|default:a.country_id }}{% endif %}{% endwith %}
+    {% if order.pickup_point_address %}<br><span class="small muted">Pickup point {{ order.pickup_point_id }}: {{ order.pickup_point_address }}</span>{% endif %}</div>
+</div>
+
+<div class="card"><div class="acts">
+  {% if order.status == S.AWAITING_PAYMENT %}
+    <form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}<button class="btn" name="action" value="paid">Mark as paid</button></form>
+  {% endif %}
+  {% if order.status == S.TO_PICK and card.to_pick %}
+    <form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}<button class="btn primary" name="action" value="pick">Open in picker</button></form>
+  {% endif %}
+  {% if order.status == S.TO_PICK %}
+    <form method="post" action="{% url 'sales:order_action' order.pk %}" {% if card.to_pick %}onsubmit="return confirm('Not everything is picked. Pack anyway?')"{% endif %}>{% csrf_token %}<button class="btn {% if not card.to_pick %}primary{% endif %}" name="action" value="pack">Mark as packed</button></form>
+    {% if card.picked %}<form method="post" action="{% url 'sales:order_action' order.pk %}" onsubmit="return confirm('Set this order back to nothing picked?')">{% csrf_token %}<button class="btn" name="action" value="unpick">Reset picking</button></form>{% endif %}
+  {% endif %}
+  <a class="btn soft" href="{% url 'sales:packing_list' order.pk %}" target="_blank">Packing list</a>
+</div>
+{% if order.status == S.PACKED %}
+<form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}
+  <div class="ship"><input type="text" name="carrier" placeholder="Carrier (bpost, PostNL…)">
+    <input type="text" name="tracking" placeholder="Track & trace">
+    <input type="number" name="weight_g" placeholder="Weight (g)" inputmode="numeric" min="0">
+    <button class="btn primary" name="action" value="ship">Mark as shipped</button></div></form>
+{% endif %}
+{% for s in shipments %}<p class="small muted">Shipped {{ s.shipped_at|date:"d/m/Y" }} · {{ s.carrier }} {{ s.tracking_number }}{% if s.weight_g %} · {{ s.weight_g }} g{% endif %}</p>{% endfor %}
+</div>
+
+<div class="card"><table>
+  <tr><th></th><th>Item</th><th class="hide-sm">Bin</th><th class="num">Picked</th><th class="num hide-sm">Price</th></tr>
+  {% for l, d in rows %}<tr>
+    <td>{% if d.image %}<img src="{{ d.image }}" alt="">{% endif %}</td>
+    <td><b>{{ d.name|default:l.description }}</b><br><span class="small muted">{{ d.item }}{% if d.color %} · {{ d.color }}{% endif %} · {{ d.condition }}</span>
+    <td class="hide-sm">{{ d.bins }}</td>
+    <td class="num">{% if l.lot_id %}{{ l.picked_quantity }} / {{ l.quantity }}{% if l.picked_quantity >= l.quantity %} ✓{% endif %}{% else %}{{ l.quantity }}{% endif %}</td>
+    <td class="num hide-sm">{{ l.line_total|floatformat:2 }}</td></tr>
+  {% endfor %}
+</table></div>
+{% endblock %}
