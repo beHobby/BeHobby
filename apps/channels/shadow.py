@@ -33,6 +33,7 @@ class ShadowReport:
     matched_by: Counter = field(default_factory=Counter)
     newly_linked: int = 0
     remote_units: int = 0
+    empty_on_platform: int = 0
     our_units_listed: int = 0
     quantity_differences: list = field(default_factory=list)
     price_differences: list = field(default_factory=list)
@@ -49,6 +50,7 @@ class ShadowReport:
             "matched_by": dict(self.matched_by),
             "newly_linked": self.newly_linked,
             "remote_units": self.remote_units,
+            "empty_on_platform": self.empty_on_platform,
             "our_units_listed": self.our_units_listed,
             "counts": {
                 "quantity_differences": len(self.quantity_differences),
@@ -70,6 +72,7 @@ class ShadowReport:
         lines = [
             f"Channel:                   {self.channel}",
             f"Lots on the platform:      {self.remote_lots:,} ({self.remote_units:,} units)",
+            f"Empty lots on platform:    {self.empty_on_platform:,} (quantity 0, nothing matched them; ignored)",
             f"Our listed units:          {self.our_units_listed:,}",
             f"Matched to our lots:       {self.matched:,} "
             + ", ".join(f"{k} {v:,}" for k, v in sorted(self.matched_by.items())),
@@ -174,7 +177,9 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
                                              "base_price": _money(lot.price)})
 
     leftovers = []
-    for r in remote:
+    # Platforms keep sold-out lots at quantity 0 next to a newer lot of the same item (BrickLink 4274 Blue:
+    # 467856827 empty, 527180281 with 7). Match the lots with stock first, so they win our lot.
+    for r in sorted(remote, key=lambda r: r.quantity <= 0):
         report.remote_units += r.quantity
         desc = {"external_id": r.external_id, "item": f"{r.item_type or '?'}{r.number or r.remote_item_id}",
                 "color_id": r.color_id, "condition": r.condition, "completeness": r.completeness,
@@ -221,6 +226,8 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
             if key[3] > 0 and len(group) == 1 and len(fits) == 1:
                 r, desc = group[0]
                 link(r, desc, fits[0], "pairing")
+            elif key[3] <= 0:
+                report.empty_on_platform += len(group)
             else:
                 report.only_on_platform.extend(desc for _, desc in group)
 

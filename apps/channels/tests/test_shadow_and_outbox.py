@@ -187,3 +187,19 @@ def test_units_reserved_for_open_orders_are_not_counted(bl_channel, stock):
     report = compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=session))
     # Bricqer holds 100 of which 10 reserved for the two open orders: BrickLink's 90 is right.
     assert report.quantity_differences == []
+
+
+def test_an_empty_platform_lot_does_not_take_our_lot_from_the_live_one(bl_channel, stock):
+    part = stock["part"]
+    Listing.objects.create(lot=part, channel=bl_channel, external_id="700")  # linked earlier to the old lot
+    inventory = {"meta": {"code": 200}, "data": [
+        {"inventory_id": 700, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 0,
+         "new_or_used": "U", "unit_price": "0.0500"},
+        {"inventory_id": 701, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 100,
+         "new_or_used": "U", "unit_price": "0.0500"},
+    ]}
+    report = compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=FakeSession().add(
+        "GET", r"/inventories$", inventory)))
+    assert Listing.objects.get(channel=bl_channel, lot=part).external_id == "701"
+    assert report.quantity_differences == [] and report.only_on_platform == []
+    assert report.empty_on_platform == 1
