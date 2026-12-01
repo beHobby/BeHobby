@@ -218,6 +218,15 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
             ]
             if len(same_qty) == 1:
                 lot_id, how = same_qty[0], "quantity"
+        if how == "external_id" and lot_id in lots and expected_qty(lots[lot_id]) != r.quantity:
+            # Twin lots (same item, colour and condition, bought twice): a link made earlier may point
+            # at the twin. The one whose quantity is exactly the platform's is the right one.
+            same_qty = [
+                c for c in matcher.candidates(r.item_type, r.number, r.color_id, r.condition, r.completeness)
+                if c != lot_id and c not in seen_lots and c in lots and expected_qty(lots[c]) == r.quantity
+            ]
+            if len(same_qty) == 1:
+                lot_id, how = same_qty[0], "quantity"
         if lot_id is None or lot_id in seen_lots:
             if how == "ambiguous":
                 report.ambiguous.append(desc)
