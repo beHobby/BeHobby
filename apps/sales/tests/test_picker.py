@@ -108,3 +108,74 @@ def test_order_screen_actions(staff, orders, bl_channel, stock):
 
 def test_screens_need_staff(client):
     assert client.get("/orders/").status_code == 302
+
+
+def test_numbers_instead_of_letters_and_settings_page(staff, orders):
+    from apps.sales.models import PickerSettings
+
+    staff.post("/orders/settings/", {"labels": "numbers", "confirm_with": "quantity"})
+    prefs = PickerSettings.objects.get()
+    assert (prefs.labels, prefs.confirm_with) == ("numbers", "quantity")
+    session = picker.start([o.pk for o in orders])
+    assert [label for _, label, _ in picker.session_orders(session, prefs.labels)] == ["1", "2"]
+    page = staff.get(f"/orders/pick/{session.pk}/").content.decode()
+    assert ">1</span>" in page and 'placeholder="30"' in page and 'value=""' in page
+    assert b'checked' in staff.get("/orders/settings/").content
+
+
+def test_more_than_ordered_is_capped_and_lower_is_marked_short(orders):
+    session = picker.start([o.pk for o in orders])
+    step = picker.current(session)
+    rows = {r.letter: r.line for r in step.rows}
+    picker.confirm(session, step, {rows["A"].pk: 99, rows["B"].pk: 3})
+    rows["A"].refresh_from_db(), rows["B"].refresh_from_db()
+    assert (rows["A"].picked_quantity, rows["A"].short_picked) == (30, False)
+    assert (rows["B"].picked_quantity, rows["B"].short_picked) == (3, True)
+    step = [s for s in picker.steps(session) if s.lot == step.lot][0]
+    assert step.short and not step.done
+
+
+def test_skipped_lot_makes_unpicked_order_incomplete(orders):
+    second = orders[1]
+    session = picker.start([second.pk])
+    picker.skip(session, picker.current(session))
+    card = [c for c in picker.order_groups()["to_pick"] if c.order == second][0]
+    assert card.picked == 0 and card.incomplete
+    picker.unpick(second)
+    assert not picker._card(SalesOrder.objects.get(pk=second.pk)).incomplete
+
+
+def test_change_quantity_total_or_left_after_picking(orders, stock):
+    from apps.inventory.models import StockMovement
+
+    lot = stock["part"]
+    session = picker.start([o.pk for o in orders])
+    step = picker.current(session)
+    picker.confirm(session, step, {r.line.pk: r.line.quantity for r in step.rows})  # 35 in trays
+    assert picker.in_trays(lot) == 35 and picker.in_bin(lot) == 65
+    assert picker.set_quantity(lot, 60, "left") == -5  # 60 on the shelf + 35 in trays
+    assert lot.quantity == 95
+    assert picker.set_quantity(lot, 120, "total") == 25
+    assert lot.quantity == 120 and lot.batches.get().quantity_received == 120
+    moves = StockMovement.objects.filter(lot=lot, kind="stocktake").order_by("id")
+    assert [(m.quantity, m.reference) for m in moves] == [(-5, "picker:left"), (25, "picker:total")]
+
+
+def test_pick_screen_options_and_bin_audit(staff, orders, stock):
+    from apps.inventory.models import Location
+
+    session = picker.start([o.pk for o in orders])
+    url = f"/orders/pick/{session.pk}/"
+    page = staff.get(url).content.decode()
+    assert "Count bin A01" in page and "catalogitem.page?P=3001#T=S&amp;C=11" in page
+    assert "brickowl.com/search/catalog?query=3001" in page
+    step = picker.current(session)
+    staff.post(url, {"action": "set_qty", "lot": step.lot.pk, "mode": "total", "value": "90"})
+    assert stock["part"].quantity == 90
+    assert "Total corrected" in staff.get(url).content.decode()  # shows in the log
+    a01 = Location.objects.get(code="A01")
+    audit = f"/orders/pick/{session.pk}/audit/{a01.pk}/"
+    assert b"expected 90" in staff.get(audit).content
+    resp = staff.post(audit, {f"c{stock['part'].pk}": "88"})
+    assert resp.url == url and stock["part"].quantity == 88
+    assert staff.post(audit, {f"c{stock['part'].pk}": ""}).status_code == 302 and stock["part"].quantity == 88

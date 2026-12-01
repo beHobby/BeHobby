@@ -1,0 +1,14 @@
+{% extends "sales/base.html" %}
+{% block title %}Picker settings{% endblock %}
+{% block header %}<a href="{{ next|default:'/orders/' }}">‹ Back</a><h1>Picker settings</h1>{% endblock %}
+{% block content %}
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+  <h2 style="margin-top:0">Show orders as</h2>
+  {% for value, label in Labels.choices %}<p><label><input type="radio" name="labels" value="{{ value }}" {% if prefs.labels == value %}checked{% endif %}> {{ label }}</label></p>{% endfor %}
+  <h2>Confirm a row with</h2>
+  {% for value, label in Confirm.choices %}<p><label><input type="radio" name="confirm_with" value="{{ value }}" {% if prefs.confirm_with == value %}checked{% endif %}> {{ label }}</label></p>{% endfor %}
+  <p class="small muted">With "Typing the quantity", the field starts empty and the row confirms itself once you type the full quantity. For fewer, press Enter. On a phone you can always tap ✓.</p>
+  <button class="btn primary">Save</button>
+</form>
+<p class="small muted">These settings are yours only; each user sets their own.</p>
+{% endblock %}

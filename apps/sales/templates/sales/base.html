@@ -34,7 +34,7 @@
 {% block head %}{% endblock %}
 </head>
 <body>
-<header class="top">{% block header %}<h1>Orders</h1>{% endblock %}<a class="small" href="{% url 'admin:index' %}">Admin</a></header>
+<header class="top">{% block header %}<h1>Orders</h1>{% endblock %}<a class="small" href="{% url 'sales:settings' %}?next={{ request.path|urlencode }}">Settings</a> <a class="small" href="{% url 'admin:index' %}">Admin</a></header>
 <main>
 {% if messages %}<ul class="messages">{% for m in messages %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
 {% block content %}{% endblock %}

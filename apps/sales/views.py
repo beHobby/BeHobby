@@ -5,7 +5,17 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import picker, picking
-from .models import PickSession, SalesOrder, Shipment
+from apps.inventory.models import Location
+from apps.inventory.services import InsufficientStock
+
+from .models import PickerSettings, PickSession, SalesOrder, Shipment
+
+
+def _int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 
 @staff_member_required
@@ -24,7 +34,8 @@ def orders(request):
 @staff_member_required
 def pick(request, pk):
     session = get_object_or_404(PickSession, pk=pk)
-    all_steps = picker.steps(session)
+    prefs = picker.settings_for(request.user)
+    all_steps = picker.steps(session, prefs.labels)
     step = picker.current(session, all_steps)
     if request.method == "POST":
         action = request.POST.get("action")
@@ -34,15 +45,73 @@ def pick(request, pk):
         if step is not None and str(step.lot.pk) == request.POST.get("lot"):
             if action == "skip":
                 picker.skip(session, step)
+            elif action == "set_qty":
+                value = _int(request.POST.get("value"))
+                mode = request.POST.get("mode", "left")
+                if value is None or value < 0:
+                    messages.warning(request, "Enter a quantity of 0 or more.")
+                else:
+                    try:
+                        change = picker.set_quantity(step.lot, value, mode, user=request.user)
+                        messages.success(request, f"{step.item}: stock {change:+d}, now {step.lot.quantity}.")
+                    except InsufficientStock as e:
+                        messages.warning(request, str(e))
             else:
                 picker.confirm(session, step, {
                     row.line.pk: request.POST.get(f"q{row.line.pk}", 0) for row in step.rows})
         return redirect("sales:pick", pk=session.pk)
-    cards = [(o, letter, colour, picker._card(o)) for o, letter, colour in picker.session_orders(session)]
+    cards = [(o, letter, colour, picker._card(o)) for o, letter, colour in picker.session_orders(session, prefs.labels)]
+    extra = {}
+    if step is not None:
+        moves, holding = picker.lot_log(step.lot)
+        extra = {"moves": moves, "holding": holding, "links": picker.links(step.lot),
+                 "stock": step.lot.quantity, "in_trays": picker.in_trays(step.lot),
+                 "on_shelf": picker.in_bin(step.lot),
+                 "bin_locations": list(step.lot.locations.all())}
     return render(request, "sales/pick.html", {
-        "session": session, "step": step, "steps": all_steps, "cards": cards,
-        "position": next((i for i, s in enumerate(all_steps, 1) if s is step), len(all_steps)),
+        "session": session, "step": step, "steps": all_steps, "cards": cards, "prefs": prefs,
+        "position": next((i for i, s in enumerate(all_steps, 1) if s is step), len(all_steps)), **extra,
     })
+
+
+@staff_member_required
+def audit(request, pk, location_pk):
+    """Count every lot in a bin; differences become stock corrections. Returns to the pick."""
+    session = get_object_or_404(PickSession, pk=pk)
+    location = get_object_or_404(Location, pk=location_pk)
+    if request.method == "POST":
+        counts = {}
+        for key, value in request.POST.items():
+            if key.startswith("c") and _int(key[1:]) is not None and value.strip() != "":
+                n = _int(value)
+                if n is not None and n >= 0:
+                    counts[int(key[1:])] = n
+        try:
+            changed = picker.audit_bin(location, counts, user=request.user)
+        except InsufficientStock as e:
+            messages.warning(request, str(e))
+            return redirect("sales:audit", pk=pk, location_pk=location_pk)
+        messages.success(request, f"Bin {location.code} audited: " + (
+            ", ".join(f"{lot.item.number} {chg:+d}" for lot, chg in changed) or "everything matched") + ".")
+        return redirect("sales:pick", pk=pk)
+    rows = [(lot, expected, picking.image_url(lot.item, lot.color_id)) for lot, expected in picker.bin_contents(location)]
+    return render(request, "sales/audit.html", {"session": session, "location": location, "rows": rows})
+
+
+@staff_member_required
+def picker_settings(request):
+    prefs = picker.settings_for(request.user)
+    if request.method == "POST":
+        if request.POST.get("labels") in PickerSettings.Labels.values:
+            prefs.labels = request.POST["labels"]
+        if request.POST.get("confirm_with") in PickerSettings.Confirm.values:
+            prefs.confirm_with = request.POST["confirm_with"]
+        prefs.save()
+        messages.success(request, "Picker settings saved.")
+        return redirect(request.POST.get("next") or "sales:orders")
+    return render(request, "sales/settings.html", {
+        "prefs": prefs, "Labels": PickerSettings.Labels, "Confirm": PickerSettings.Confirm,
+        "next": request.GET.get("next", "")})
 
 
 @staff_member_required

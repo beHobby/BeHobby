@@ -52,7 +52,7 @@
     <td>{% if d.image %}<img src="{{ d.image }}" alt="">{% endif %}</td>
     <td><b>{{ d.name|default:l.description }}</b><br><span class="small muted">{{ d.item }}{% if d.color %} · {{ d.color }}{% endif %} · {{ d.condition }}</span>
     <td class="hide-sm">{{ d.bins }}</td>
-    <td class="num">{% if l.lot_id %}{{ l.picked_quantity }} / {{ l.quantity }}{% if l.picked_quantity >= l.quantity %} ✓{% endif %}{% else %}{{ l.quantity }}{% endif %}</td>
+    <td class="num">{% if l.lot_id %}{{ l.picked_quantity }} / {{ l.quantity }}{% if l.picked_quantity >= l.quantity %} ✓{% elif l.short_picked %} <span class="badge warn">short</span>{% endif %}{% else %}{{ l.quantity }}{% endif %}</td>
     <td class="num hide-sm">{{ l.line_total|floatformat:2 }}</td></tr>
   {% endfor %}
 </table></div>

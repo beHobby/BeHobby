@@ -118,6 +118,7 @@ class OrderLine(models.Model):
     unit_price = money_field(help_text="In order currency, incl. VAT as charged")
     vat_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     picked_quantity = models.PositiveIntegerField(default=0)
+    short_picked = models.BooleanField(default=False, help_text="Fewer found than ordered at the last pick")
 
     @property
     def to_pick(self) -> int:
@@ -126,6 +127,27 @@ class OrderLine(models.Model):
     @property
     def line_total(self):
         return self.unit_price * self.quantity
+
+
+class PickerSettings(models.Model):
+    """How one user likes the picker: order labels and how a row is confirmed."""
+
+    class Labels(models.TextChoices):
+        LETTERS = "letters", "Letters (A, B, C…)"
+        NUMBERS = "numbers", "Numbers (1, 2, 3…)"
+
+    class Confirm(models.TextChoices):
+        ENTER = "enter", "Enter"
+        TAB = "tab", "Tab"
+        SPACE = "space", "Space"
+        QUANTITY = "quantity", "Typing the quantity"
+
+    user = models.OneToOneField("auth.User", on_delete=models.CASCADE, related_name="picker_settings")
+    labels = models.CharField(max_length=10, choices=Labels.choices, default=Labels.LETTERS)
+    confirm_with = models.CharField(max_length=10, choices=Confirm.choices, default=Confirm.ENTER)
+
+    def __str__(self):
+        return f"Picker settings of {self.user}"
 
 
 class PickSession(models.Model):
