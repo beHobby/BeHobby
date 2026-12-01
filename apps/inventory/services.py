@@ -20,7 +20,8 @@ class Consumption:
 
 
 @transaction.atomic
-def consume_fifo(lot: Lot, quantity: int, *, kind=StockMovement.Kind.SALE, reference="", user=None) -> list[Consumption]:
+def consume_fifo(lot: Lot, quantity: int, *, kind=StockMovement.Kind.SALE, reference="", user=None,
+                 reason="") -> list[Consumption]:
     """Take `quantity` units from the lot's oldest batches first.
 
     Returns which batches were used and at what cost, so the caller can record
@@ -48,7 +49,7 @@ def consume_fifo(lot: Lot, quantity: int, *, kind=StockMovement.Kind.SALE, refer
         batch.save(update_fields=["quantity_remaining", "updated_at"])
         StockMovement.objects.create(
             lot=lot, batch=batch, kind=kind, quantity=-take, unit_cost=batch.unit_cost,
-            reference=reference, user=user,
+            reference=reference, user=user, reason=reason,
         )
         taken.append(Consumption(batch=batch, quantity=take, unit_cost=batch.unit_cost))
         remaining -= take
@@ -78,3 +79,29 @@ def move_lot(lot: Lot, to_location: Location, *, from_location: Location | None 
         lot=lot, kind=StockMovement.Kind.MOVE, quantity=0,
         from_location=from_location, to_location=to_location, user=user, reason=reason,
     )
+
+
+@transaction.atomic
+def set_lot_quantity(lot: Lot, total: int, *, kind=StockMovement.Kind.STOCKTAKE, reference="", user=None,
+                     reason="") -> int:
+    """Set a lot's quantity (e.g. after counting a bin). Returns the change.
+
+    Fewer units are taken from the oldest batches first (like a sale); extra units go to the newest batch,
+    so their cost is that batch's cost.
+    """
+    if total < 0:
+        raise ValueError("quantity can't be negative")
+    current = sum(StockBatch.objects.filter(lot=lot).values_list("quantity_remaining", flat=True))
+    change = total - current
+    if change < 0:
+        consume_fifo(lot, -change, kind=kind, reference=reference, user=user, reason=reason)
+    elif change > 0:
+        batch = StockBatch.objects.select_for_update().filter(lot=lot).order_by("-received_at", "-id").first()
+        if batch is None:
+            raise InsufficientStock(f"{lot}: no batch to add stock to; receive a purchase instead")
+        batch.quantity_remaining += change
+        batch.quantity_received = max(batch.quantity_received, batch.quantity_remaining)
+        batch.save(update_fields=["quantity_remaining", "quantity_received", "updated_at"])
+        StockMovement.objects.create(lot=lot, batch=batch, kind=kind, quantity=change, unit_cost=batch.unit_cost,
+                                     reference=reference, user=user, reason=reason)
+    return change

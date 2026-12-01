@@ -1,0 +1,196 @@
+from django.contrib import messages
+from django.contrib.admin.views.decorators import staff_member_required
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from . import picker, picking
+from apps.inventory.models import Location
+from apps.inventory.services import InsufficientStock
+
+from .models import OrderLine, PickerSettings, PickSession, SalesOrder, Shipment
+
+
+def _int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+@staff_member_required
+def orders(request):
+    if request.method == "POST":
+        session = picker.start(request.POST.getlist("order"), request.user)
+        if session is None:
+            messages.warning(request, "Choose at least one paid order with something left to pick.")
+            return redirect("sales:orders")
+        return redirect("sales:pick", pk=session.pk)
+    groups = picker.order_groups(request.user)
+    open_picks = PickSession.objects.filter(finished_at=None).order_by("-started_at")[:5]
+    channels = sorted({str(c.order.channel) for cards in groups.values() for c in cards})
+    return render(request, "sales/orders.html", {
+        "groups": groups, "open_picks": open_picks, "channels": channels,
+        "missing": sorted(picker.missing_stock().values(), key=lambda m: (m[0].item.number, m[0].pk)),
+        "stats": _month_stats() if request.user.is_superuser else None})
+
+
+def _month_stats():
+    from django.db.models import DecimalField, ExpressionWrapper, F, Sum
+
+    now = timezone.localtime()
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    orders = SalesOrder.objects.filter(ordered_at__gte=start).exclude(status=SalesOrder.Status.CANCELLED)
+    lines = OrderLine.objects.filter(order__in=orders)
+    revenue = lines.aggregate(v=Sum(ExpressionWrapper(F("unit_price") * F("quantity") * F("order__fx_rate"),
+                                                      output_field=DecimalField())))["v"] or 0
+    return {"orders": orders.count(), "items": lines.filter(lot__isnull=False).aggregate(n=Sum("quantity"))["n"] or 0,
+            "revenue": revenue, "per_day": revenue / now.day}
+
+
+@staff_member_required
+def pick(request, pk):
+    session = get_object_or_404(PickSession, pk=pk)
+    prefs = picker.settings_for(request.user)
+    all_steps = picker.steps(session, prefs.labels, prefs)
+    step = picker.current(session, all_steps)
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "finish":
+            picker.finish(session)
+            return redirect("sales:orders")
+        if step is not None and str(step.lot.pk) == request.POST.get("lot"):
+            if action == "skip":
+                picker.skip(session, step)
+            elif action == "set_qty":
+                value = _int(request.POST.get("value"))
+                mode = request.POST.get("mode", "left")
+                if value is None or value < 0:
+                    messages.warning(request, "Enter a quantity of 0 or more.")
+                else:
+                    try:
+                        change = picker.set_quantity(step.lot, value, mode, user=request.user)
+                        messages.success(request, f"{step.item}: stock {change:+d}, now {step.lot.quantity}.")
+                    except InsufficientStock as e:
+                        messages.warning(request, str(e))
+            else:
+                picker.confirm(session, step, {
+                    row.line.pk: request.POST.get(f"q{row.line.pk}", 0) for row in step.rows})
+        return redirect("sales:pick", pk=session.pk)
+    cards = [(o, letter, colour, picker._card(o)) for o, letter, colour in picker.session_orders(session, prefs.labels)]
+    extra = {}
+    if step is not None:
+        moves, holding = picker.lot_log(step.lot)
+        extra = {"moves": moves, "holding": holding, "links": picker.links(step.lot),
+                 "stock": step.lot.quantity, "in_trays": picker.in_trays(step.lot),
+                 "on_shelf": picker.in_bin(step.lot),
+                 "bin_locations": list(step.lot.locations.all())}
+    return render(request, "sales/pick.html", {
+        "session": session, "step": step, "steps": all_steps, "cards": cards, "prefs": prefs,
+        "hidden": sum(1 for s in all_steps if s.hidden and not s.done),
+        "position": next((i for i, s in enumerate(all_steps, 1) if s is step), len(all_steps)), **extra,
+    })
+
+
+@staff_member_required
+def audit(request, pk, location_pk):
+    """Count every lot in a bin; differences become stock corrections. Returns to the pick."""
+    session = get_object_or_404(PickSession, pk=pk)
+    location = get_object_or_404(Location, pk=location_pk)
+    if request.method == "POST":
+        counts = {}
+        for key, value in request.POST.items():
+            if key.startswith("c") and _int(key[1:]) is not None and value.strip() != "":
+                n = _int(value)
+                if n is not None and n >= 0:
+                    counts[int(key[1:])] = n
+        try:
+            changed = picker.audit_bin(location, counts, user=request.user)
+        except InsufficientStock as e:
+            messages.warning(request, str(e))
+            return redirect("sales:audit", pk=pk, location_pk=location_pk)
+        messages.success(request, f"Bin {location.code} audited: " + (
+            ", ".join(f"{lot.item.number} {chg:+d}" for lot, chg in changed) or "everything matched") + ".")
+        return redirect("sales:pick", pk=pk)
+    rows = [(lot, expected, picking.image_url(lot.item, lot.color_id)) for lot, expected in picker.bin_contents(location)]
+    return render(request, "sales/audit.html", {"session": session, "location": location, "rows": rows})
+
+
+@staff_member_required
+def picker_settings(request):
+    prefs = picker.settings_for(request.user)
+    if request.method == "POST":
+        if request.POST.get("labels") in PickerSettings.Labels.values:
+            prefs.labels = request.POST["labels"]
+        if request.POST.get("confirm_with") in PickerSettings.Confirm.values:
+            prefs.confirm_with = request.POST["confirm_with"]
+        prefs.condition = request.POST.get("condition", "") if request.POST.get("condition") in ("", "N", "U") else ""
+        prefs.bins = request.POST.get("bins", "").strip()[:200]
+        prefs.save()
+        messages.success(request, "Picker settings saved.")
+        return redirect(request.POST.get("next") or "sales:orders")
+    return render(request, "sales/settings.html", {
+        "prefs": prefs, "Labels": PickerSettings.Labels, "Confirm": PickerSettings.Confirm,
+        "next": request.GET.get("next", "")})
+
+
+@staff_member_required
+def pick_print(request, pk):
+    session = get_object_or_404(PickSession, pk=pk)
+    orders = picking.orders_for(session.orders.values_list("pk", flat=True))
+    lines = picking.pick_list(orders)
+    return render(request, "sales/pick_list.html", {
+        "orders": orders, "lines": lines, "total_qty": sum(l.quantity for l in lines), "now": timezone.now()})
+
+
+@staff_member_required
+def order(request, pk):
+    order = get_object_or_404(SalesOrder.objects.select_related(
+        "channel", "customer", "shipping_address__country", "pickup_point_address__country"), pk=pk)
+    lines = order.lines.select_related("lot__item", "lot__color").order_by("id")
+    bins = picking.bins_for({l.lot_id for l in lines if l.lot_id})
+    rows = [(l, picking._describe(l, bins)) for l in lines]
+    return render(request, "sales/order.html", {
+        "order": order, "rows": rows, "card": picker._card(order), "shipments": order.shipments.all(),
+        "earlier_orders": SalesOrder.objects.filter(customer=order.customer, ordered_at__lt=order.ordered_at).count()
+        if order.customer_id else 0,
+        "S": SalesOrder.Status,
+    })
+
+
+@staff_member_required
+@require_POST
+def order_action(request, pk):
+    order = get_object_or_404(SalesOrder, pk=pk)
+    action = request.POST.get("action")
+    if action == "pick":
+        session = picker.start([order.pk], request.user)
+        if session:
+            return redirect("sales:pick", pk=session.pk)
+        messages.warning(request, "Nothing left to pick, or the order isn't paid.")
+    elif action == "paid":
+        if order.status == SalesOrder.Status.AWAITING_PAYMENT:
+            order.status = SalesOrder.Status.TO_PICK
+            order.paid_at = order.paid_at or timezone.now()
+            order.save(update_fields=["status", "paid_at", "updated_at"])
+            messages.success(request, f"Order #{order.number} marked as paid.")
+    elif action == "pack":
+        if picking.mark_packed([order]):
+            messages.success(request, f"Order #{order.number} packed.")
+    elif action == "ship":
+        weight = request.POST.get("weight_g") or None
+        if picking.mark_shipped([order], tracking_number=request.POST.get("tracking", "").strip(),
+                                carrier=request.POST.get("carrier", "").strip()):
+            if weight:
+                Shipment.objects.filter(order=order).order_by("-id").update(weight_g=int(weight))
+            messages.success(request, f"Order #{order.number} shipped.")
+    elif action == "unpick":
+        picker.unpick(order)
+        messages.success(request, f"Order #{order.number} set back to nothing picked.")
+    return redirect("sales:order", pk=order.pk)
+
+
+@staff_member_required
+def packing_list(request, pk):
+    orders = picking.orders_for([pk])
+    return render(request, "sales/packing_list.html", {"pages": picking.packing_lists(orders)})

@@ -100,6 +100,12 @@ class SalesOrder(TimeStamped):
             )
         ]
 
+    @property
+    def buyer_name(self):
+        if self.customer_id and self.customer.name:
+            return self.customer.name
+        return self.shipping_address.name if self.shipping_address_id else ""
+
     def __str__(self):
         return f"#{self.number} {self.channel} {self.channel_order_ref}".strip()
 
@@ -111,10 +117,63 @@ class OrderLine(models.Model):
     quantity = models.PositiveIntegerField()
     unit_price = money_field(help_text="In order currency, incl. VAT as charged")
     vat_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    picked_quantity = models.PositiveIntegerField(default=0)
+    short_picked = models.BooleanField(default=False, help_text="Fewer found than ordered at the last pick")
+
+    @property
+    def to_pick(self) -> int:
+        return max(self.quantity - self.picked_quantity, 0) if self.lot_id else 0
 
     @property
     def line_total(self):
         return self.unit_price * self.quantity
+
+
+class PickerSettings(models.Model):
+    """How one user likes the picker: order labels and how a row is confirmed."""
+
+    class Labels(models.TextChoices):
+        LETTERS = "letters", "Letters (A, B, C…)"
+        NUMBERS = "numbers", "Numbers (1, 2, 3…)"
+
+    class Confirm(models.TextChoices):
+        ENTER = "enter", "Enter"
+        TAB = "tab", "Tab"
+        SPACE = "space", "Space"
+        QUANTITY = "quantity", "Typing the quantity"
+
+    user = models.OneToOneField("auth.User", on_delete=models.CASCADE, related_name="picker_settings")
+    labels = models.CharField(max_length=10, choices=Labels.choices, default=Labels.LETTERS)
+    confirm_with = models.CharField(max_length=10, choices=Confirm.choices, default=Confirm.ENTER)
+    condition = models.CharField(max_length=1, blank=True, default="",
+                                 help_text="Only pick lots in this condition (N or U); empty = all")
+    bins = models.CharField(max_length=200, blank=True, default="",
+                            help_text="Only pick from bins starting with these codes, comma separated (e.g. A, B)")
+
+    def bin_prefixes(self) -> list[str]:
+        return [p.strip().upper() for p in self.bins.split(",") if p.strip()]
+
+    @property
+    def filtered(self) -> bool:
+        return bool(self.condition or self.bin_prefixes())
+
+    def __str__(self):
+        return f"Picker settings of {self.user}"
+
+
+class PickSession(models.Model):
+    """One walk through the shelves for one or more orders. Each order gets a letter (A, B, C...)."""
+
+    user = models.ForeignKey("auth.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    orders = models.ManyToManyField(SalesOrder, related_name="pick_sessions")
+    skipped_lots = models.JSONField(default=list, blank=True, help_text="Lots passed without picking everything")
+    timings = models.JSONField(default=list, blank=True, help_text="Seconds spent per confirmed lot")
+    last_step_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Pick {self.pk} ({self.started_at:%d/%m %H:%M})"
 
 
 class OrderLineCost(models.Model):

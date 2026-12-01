@@ -1,0 +1,27 @@
+{% extends "sales/base.html" %}
+{% block title %}Audit {{ location.code }}{% endblock %}
+{% block head %}<style>
+  .lot { display:flex; align-items:center; gap:12px; }
+  .lot img { width:56px; height:56px; object-fit:contain; background:#fff; border-radius:8px; flex:none; }
+  .lot .who { flex:1; min-width:0; }
+  .lot input { width:90px; font-size:20px; text-align:center; font-weight:700; }
+  .lot.diff { border-color:var(--warn); box-shadow:0 0 0 2px var(--warn) inset; }
+</style>{% endblock %}
+{% block header %}<a href="{% url 'sales:pick' session.pk %}">‹ Back to pick</a><h1>Count bin {{ location.code }}</h1>{% endblock %}
+{% block content %}
+<p class="muted">Count what is on the shelf now. Units already picked into trays are not counted here. Leave a field empty to keep it as it is.</p>
+<form method="post">{% csrf_token %}
+{% for lot, expected, image in rows %}
+  <div class="card lot" data-expected="{{ expected }}">{% if image %}<img src="{{ image }}" alt="">{% endif %}
+    <div class="who"><b>{{ lot.item.name|default:lot.item.number }}</b><br>
+      <span class="small muted">{{ lot.item.number }}{% if lot.color_id %} · {{ lot.color.name }}{% endif %} · {{ lot.get_condition_display }} · expected {{ expected }}</span></div>
+    <input type="number" inputmode="numeric" min="0" name="c{{ lot.pk }}" placeholder="{{ expected }}">
+  </div>
+{% empty %}<p class="muted">No lots in this bin.</p>{% endfor %}
+<button class="btn primary wide">Save counts</button>
+</form>
+<script>
+  document.querySelectorAll('.lot').forEach(r => r.querySelector('input').addEventListener('input', e =>
+    r.classList.toggle('diff', e.target.value !== '' && +e.target.value !== +r.dataset.expected)));
+</script>
+{% endblock %}

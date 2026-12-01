@@ -1,0 +1,236 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+
+import pytest
+from django.contrib.auth.models import User
+
+from apps.sales import picker
+from apps.sales.models import OrderLine, PickSession, SalesOrder
+
+from .test_picking import orders  # noqa: F401  (fixture)
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def staff(client, db):
+    client.force_login(User.objects.create_superuser("yves", "y@example.org", "x"))
+    return client
+
+
+def _waiting(bl_channel, stock):
+    o = SalesOrder.objects.create(number=1003, channel=bl_channel, channel_order_ref="1003",
+                                  ordered_at=datetime(2026, 11, 21, tzinfo=timezone.utc))
+    OrderLine.objects.create(order=o, lot=stock["part"], quantity=2, unit_price=Decimal("0.05"))
+    return o
+
+
+def test_groups_only_paid_orders_with_something_left_are_pickable(orders, bl_channel, stock):
+    waiting = _waiting(bl_channel, stock)
+    first, second = orders
+    second.lines.filter(lot__isnull=False).update(picked_quantity=5)  # fully picked
+    groups = picker.order_groups()
+    assert [c.order for c in groups["to_pick"]] == [first]
+    assert [c.order for c in groups["to_pack"]] == [second]
+    assert [c.order for c in groups["waiting"]] == [waiting]
+    assert picker.start([waiting.pk, second.pk]) is None
+
+
+def test_multi_order_pick_lettered_by_order_and_walked_in_bin_order(orders):
+    session = picker.start([o.pk for o in orders])
+    assert [(o.number, letter) for o, letter, _ in picker.session_orders(session)] == [(1001, "A"), (1002, "B")]
+    steps = picker.steps(session)
+    assert [(s.bins, s.item, s.needed) for s in steps] == [("A01", "3001", 35), ("Z99", "75367-1", 1)]
+    assert [(r.letter, r.line.quantity) for r in steps[0].rows] == [("A", 30), ("B", 5)]
+
+
+def test_short_pick_moves_on_and_leaves_order_incomplete(orders):
+    first, second = orders
+    session = picker.start([o.pk for o in orders])
+    step = picker.current(session)
+    rows = {r.letter: r.line.pk for r in step.rows}
+    picker.confirm(session, step, {rows["A"]: 28, rows["B"]: 5})
+    step = picker.current(session)
+    assert step.item == "75367-1"  # the short lot is passed, not asked again
+    picker.confirm(session, step, {step.rows[0].line.pk: 1})
+    assert picker.current(session) is None
+    cards = {c.order.number: c for c in picker.order_groups()["to_pick"]}
+    assert list(cards) == [1001] and cards[1001].incomplete and cards[1001].to_pick == 2
+    assert [c.order for c in picker.order_groups()["to_pack"]] == [second]
+    # a new pick of the incomplete order only asks for what is missing
+    again = picker.steps(picker.start([first.pk]))
+    assert [(s.item, s.needed - s.picked) for s in again] == [("3001", 2), ("75367-1", 0)]
+    assert picker.current(picker.start([first.pk])).item == "3001"
+
+
+def test_screens_pick_flow(staff, orders, bl_channel, stock):
+    waiting = _waiting(bl_channel, stock)
+    page = staff.get("/orders/")
+    assert page.status_code == 200 and b"To be picked" in page.content
+    assert f'value="{waiting.pk}"'.encode() not in page.content  # not selectable
+    resp = staff.post("/orders/", {"order": [o.pk for o in orders] + [waiting.pk]})
+    session = PickSession.objects.get()
+    assert resp.url == f"/orders/pick/{session.pk}/" and set(session.orders.all()) == set(orders)
+    page = staff.get(resp.url)
+    assert page.status_code == 200 and b"A01" in page.content and b"Confirm and go to next item" in page.content
+    step = picker.current(session)
+    data = {"action": "confirm", "lot": step.lot.pk, **{f"q{r.line.pk}": r.line.quantity for r in step.rows}}
+    staff.post(resp.url, data)
+    step = picker.current(session)
+    staff.post(resp.url, {"action": "confirm", "lot": step.lot.pk, f"q{step.rows[0].line.pk}": 1})
+    page = staff.get(resp.url)
+    assert b"Pick round done" in page.content and page.content.count(b"Complete") >= 2
+    staff.post(resp.url, {"action": "finish"})
+    session.refresh_from_db()
+    assert session.finished_at is not None
+    assert staff.get(f"/orders/pick/{session.pk}/print/").status_code == 200
+
+
+def test_order_screen_actions(staff, orders, bl_channel, stock):
+    waiting = _waiting(bl_channel, stock)
+    url = f"/orders/order/{waiting.pk}/"
+    assert b"Mark as paid" in staff.get(url).content
+    staff.post(url + "action/", {"action": "paid"})
+    waiting.refresh_from_db()
+    assert waiting.status == "to_pick" and waiting.paid_at
+    resp = staff.post(url + "action/", {"action": "pick"})
+    assert resp.url.startswith("/orders/pick/")
+    waiting.lines.update(picked_quantity=2)
+    assert b"Reset picking" in staff.get(url).content
+    staff.post(url + "action/", {"action": "pack"})
+    staff.post(url + "action/", {"action": "ship", "carrier": "bpost", "tracking": "3S1", "weight_g": "120"})
+    waiting.refresh_from_db()
+    shipment = waiting.shipments.get()
+    assert waiting.status == "shipped" and (shipment.tracking_number, shipment.weight_g) == ("3S1", 120)
+    assert staff.get(url + "packing-list/").status_code == 200
+    assert b"Buyer 1001" in staff.get(f"/orders/order/{orders[0].pk}/").content
+
+
+def test_screens_need_staff(client):
+    assert client.get("/orders/").status_code == 302
+
+
+def test_numbers_instead_of_letters_and_settings_page(staff, orders):
+    from apps.sales.models import PickerSettings
+
+    staff.post("/orders/settings/", {"labels": "numbers", "confirm_with": "quantity"})
+    prefs = PickerSettings.objects.get()
+    assert (prefs.labels, prefs.confirm_with) == ("numbers", "quantity")
+    session = picker.start([o.pk for o in orders])
+    assert [label for _, label, _ in picker.session_orders(session, prefs.labels)] == ["1", "2"]
+    page = staff.get(f"/orders/pick/{session.pk}/").content.decode()
+    assert ">1</span>" in page and 'placeholder="30"' in page and 'value=""' in page
+    assert b'checked' in staff.get("/orders/settings/").content
+
+
+def test_more_than_ordered_is_capped_and_lower_is_marked_short(orders):
+    session = picker.start([o.pk for o in orders])
+    step = picker.current(session)
+    rows = {r.letter: r.line for r in step.rows}
+    picker.confirm(session, step, {rows["A"].pk: 99, rows["B"].pk: 3})
+    rows["A"].refresh_from_db(), rows["B"].refresh_from_db()
+    assert (rows["A"].picked_quantity, rows["A"].short_picked) == (30, False)
+    assert (rows["B"].picked_quantity, rows["B"].short_picked) == (3, True)
+    step = [s for s in picker.steps(session) if s.lot == step.lot][0]
+    assert step.short and not step.done
+
+
+def test_skipped_lot_makes_unpicked_order_incomplete(orders):
+    second = orders[1]
+    session = picker.start([second.pk])
+    picker.skip(session, picker.current(session))
+    card = [c for c in picker.order_groups()["to_pick"] if c.order == second][0]
+    assert card.picked == 0 and card.incomplete
+    picker.unpick(second)
+    assert not picker._card(SalesOrder.objects.get(pk=second.pk)).incomplete
+
+
+def test_change_quantity_total_or_left_after_picking(orders, stock):
+    from apps.inventory.models import StockMovement
+
+    lot = stock["part"]
+    session = picker.start([o.pk for o in orders])
+    step = picker.current(session)
+    picker.confirm(session, step, {r.line.pk: r.line.quantity for r in step.rows})  # 35 in trays
+    assert picker.in_trays(lot) == 35 and picker.in_bin(lot) == 65
+    assert picker.set_quantity(lot, 60, "left") == -5  # 60 on the shelf + 35 in trays
+    assert lot.quantity == 95
+    assert picker.set_quantity(lot, 120, "total") == 25
+    assert lot.quantity == 120 and lot.batches.get().quantity_received == 120
+    moves = StockMovement.objects.filter(lot=lot, kind="stocktake").order_by("id")
+    assert [(m.quantity, m.reference) for m in moves] == [(-5, "picker:left"), (25, "picker:total")]
+
+
+def test_pick_screen_options_and_bin_audit(staff, orders, stock):
+    from apps.inventory.models import Location
+
+    session = picker.start([o.pk for o in orders])
+    url = f"/orders/pick/{session.pk}/"
+    page = staff.get(url).content.decode()
+    assert "Count bin A01" in page and "catalogitem.page?P=3001#T=S&amp;C=11" in page
+    assert "brickowl.com/search/catalog?query=3001" in page
+    step = picker.current(session)
+    staff.post(url, {"action": "set_qty", "lot": step.lot.pk, "mode": "total", "value": "90"})
+    assert stock["part"].quantity == 90
+    assert "Total corrected" in staff.get(url).content.decode()  # shows in the log
+    a01 = Location.objects.get(code="A01")
+    audit = f"/orders/pick/{session.pk}/audit/{a01.pk}/"
+    assert b"expected 90" in staff.get(audit).content
+    resp = staff.post(audit, {f"c{stock['part'].pk}": "88"})
+    assert resp.url == url and stock["part"].quantity == 88
+    assert staff.post(audit, {f"c{stock['part'].pk}": ""}).status_code == 302 and stock["part"].quantity == 88
+
+
+def test_condition_and_bin_filters_leave_lots_for_a_later_pick(orders, stock):
+    from apps.sales.models import PickerSettings
+
+    first = orders[0]
+    session = picker.start([first.pk])
+    prefs = PickerSettings(bins="a")  # only bins starting with A: the set in Z99 is left out
+    all_steps = picker.steps(session, prefs=prefs)
+    assert [(s.item, s.hidden) for s in all_steps] == [("3001", False), ("75367-1", True)]
+    step = picker.current(session, all_steps)
+    picker.confirm(session, step, {step.rows[0].line.pk: 30})
+    assert picker.current(session, picker.steps(session, prefs=prefs)) is None
+    card = picker._card(SalesOrder.objects.get(pk=first.pk))
+    assert card.to_pick == 1 and not card.short  # still to pick, not marked short
+    assert [s.hidden for s in picker.steps(session, prefs=PickerSettings(condition="N"))] == [True, True]
+
+
+def test_pick_time_learned_from_confirmed_steps(orders):
+    from datetime import timedelta
+
+    session = picker.start([o.pk for o in orders])
+    assert picker.seconds_per_lot() == picker.DEFAULT_SECONDS_PER_LOT
+    PickSession.objects.filter(pk=session.pk).update(started_at=session.started_at - timedelta(seconds=40))
+    session.refresh_from_db()
+    step = picker.current(session)
+    picker.confirm(session, step, {r.line.pk: r.line.quantity for r in step.rows})
+    session.refresh_from_db()
+    assert len(session.timings) == 1 and 39 <= session.timings[0] <= 45
+    assert 39 <= picker.seconds_per_lot() <= 45
+    first = [c for c in picker.order_groups()["to_pick"] if c.order == orders[0]][0]
+    assert 39 <= first.seconds <= 45  # one lot left
+
+
+def test_missing_stock_alert(orders, stock, staff):
+    OrderLine.objects.filter(order=orders[0], lot=stock["part"]).update(quantity=98)  # 98 + 5 > 100
+    missing = picker.missing_stock()
+    assert list(missing) == [stock["part"].pk] and missing[stock["part"].pk][1:] == (103, 100)
+    assert all(c.missing for c in picker.order_groups()["to_pick"])
+    page = staff.get("/orders/").content.decode()
+    assert "Not enough stock on the shelf for 1 lot" in page and "Stock short" in page
+    assert "Orders this month" in page  # stats for admins
+
+
+def test_settings_save_filters_and_order_page_shows_history(staff, orders):
+    from apps.sales.models import Customer, PickerSettings
+
+    staff.post("/orders/settings/", {"labels": "letters", "confirm_with": "enter", "condition": "U", "bins": "A, B"})
+    prefs = PickerSettings.objects.get()
+    assert (prefs.condition, prefs.bin_prefixes()) == ("U", ["A", "B"])
+    c = Customer.objects.create(name="Jan")
+    SalesOrder.objects.filter(pk__in=[o.pk for o in orders]).update(customer=c)
+    SalesOrder.objects.filter(pk=orders[1].pk).update(ordered_at=datetime(2026, 11, 22, tzinfo=timezone.utc))
+    assert b"1 earlier order" in staff.get(f"/orders/order/{orders[1].pk}/").content
+    assert b"First order" in staff.get(f"/orders/order/{orders[0].pk}/").content
