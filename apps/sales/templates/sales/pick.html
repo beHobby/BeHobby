@@ -13,7 +13,7 @@
   .row .who { flex:1; min-width:0; } .row .who b { display:block; }
   .row input { width:84px; font-size:24px; text-align:center; font-weight:700; }
   .row .of { font-size:14px; color:var(--muted); white-space:nowrap; }
-  .actions { display:flex; gap:10px; margin-top:8px; } .actions .primary { flex:1; font-size:18px; min-height:56px; }
+  .actions { display:flex; flex-direction:row-reverse; gap:10px; margin-top:8px; } .actions .primary { flex:1; font-size:18px; min-height:56px; }
   .next li { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--line); }
   .next { list-style:none; padding:0; margin:0; } .next .cur { font-weight:700; color:var(--accent); }
   .next .skipped { color:var(--warn); }
@@ -48,10 +48,10 @@
       <span class="of">of {{ r.line.to_pick }}</span>
     </div>{% endif %}{% endfor %}
     <div class="actions">
+      <button class="btn primary" name="action" value="confirm" autofocus>Confirm and go to next item</button>
       <button class="btn" name="action" value="skip">Skip</button>
-      <button class="btn primary" name="action" value="confirm">Confirm and go to next item</button>
     </div>
-    <p class="small muted">Lower a number if you find fewer; the order stays incomplete and comes back next time.</p>
+    <p class="small muted">Lower a number if you find fewer; the order stays incomplete and comes back next time. On a computer, Enter confirms.</p>
   </form>
 </div>
 {% else %}
