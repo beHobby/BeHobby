@@ -1,3 +1,4 @@
+import logging
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,8 @@ from apps.bricqer.importer import ImportFormatError, import_export
 from apps.channels.models import Channel
 
 from .models import Location, Lot, StockBatch, StockMovement
+
+logger = logging.getLogger(__name__)
 
 
 class StockBatchInline(admin.TabularInline):
@@ -46,6 +49,9 @@ class LotAdmin(admin.ModelAdmin):
                     report = import_export(Path(tmp.name), refresh=True, force=form.cleaned_data["partial_ok"])
                 except (ImportFormatError, ValueError, KeyError) as exc:
                     form.add_error("file", str(exc))
+                except Exception as exc:  # show it on the page; nothing was changed (one transaction)
+                    logger.exception("Bricqer import failed")
+                    form.add_error("file", f"Import stopped, nothing was changed: {type(exc).__name__}: {exc}")
             if report is not None:
                 messages.success(request, "Bricqer export imported")
                 if form.cleaned_data["compare"]:

@@ -76,6 +76,7 @@ class ImportReport:
     comments_changed: int = 0
     batches_changed: int = 0
     batches_emptied: int = 0
+    batches_received_changed: int = 0
     units_change: int = 0
     lots_bins_changed: int = 0
 
@@ -103,6 +104,7 @@ class ImportReport:
                 f"  Batch quantities changed: {self.batches_changed:,}",
                 f"  Batches sold out:        {self.batches_emptied:,} (not in the file any more)",
                 f"  Units change:            {self.units_change:+,}",
+                f"  Batches grown in Bricqer: {self.batches_received_changed:,}",
                 f"  Lots with other bins:    {self.lots_bins_changed:,}",
             ]
         if self.correction_purchases:
@@ -303,6 +305,13 @@ def _refresh(rows, lots, locations, report: ImportReport, force: bool):
     for batch in managed:
         row = by_batch.get(batch.purchase_line.bricqer_batch_item_no)
         new = int(row["Remaining quantity"]) if row else 0
+        # Bricqer lets a batch grow (units added to it later): follow its received quantity too
+        received = max(int(row["Quantity"]), new) if row else batch.quantity_received
+        if received != batch.quantity_received:
+            batch.quantity_received = received
+            batch.save(update_fields=["quantity_received"])
+            PurchaseLine.objects.filter(pk=batch.purchase_line_id).update(quantity=received)
+            report.batches_received_changed += 1
         if new != batch.quantity_remaining:
             delta = new - batch.quantity_remaining
             StockMovement.objects.create(lot_id=batch.lot_id, batch=batch, kind=StockMovement.Kind.CORRECTION,
