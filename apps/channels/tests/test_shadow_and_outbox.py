@@ -203,3 +203,19 @@ def test_an_empty_platform_lot_does_not_take_our_lot_from_the_live_one(bl_channe
     assert Listing.objects.get(channel=bl_channel, lot=part).external_id == "701"
     assert report.quantity_differences == [] and report.only_on_platform == []
     assert report.empty_on_platform == 1
+
+
+def test_of_two_live_platform_lots_the_one_with_our_quantity_is_ours(bl_channel, stock):
+    part = stock["part"]
+    Listing.objects.create(lot=part, channel=bl_channel, external_id="800")  # linked earlier to an older listing
+    inventory = {"meta": {"code": 200}, "data": [
+        {"inventory_id": 800, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 5,
+         "new_or_used": "U", "unit_price": "0.0300"},
+        {"inventory_id": 801, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 100,
+         "new_or_used": "U", "unit_price": "0.0500"},
+    ]}
+    report = compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=FakeSession().add(
+        "GET", r"/inventories$", inventory)))
+    assert Listing.objects.get(channel=bl_channel, lot=part).external_id == "801"
+    assert report.quantity_differences == [] and report.price_differences == []
+    assert [d["external_id"] for d in report.only_on_platform] == ["800"]  # a real extra listing to review
