@@ -20,7 +20,7 @@ from apps.inventory.models import Lot
 from .adapters import ChannelAdapter
 from .matching import LotMatcher
 from .models import Channel, Listing
-from .pricing import channel_price, channel_rule
+from .pricing import channel_price, channel_rule, rounding_tie_alternative
 
 EXAMPLES = 20000  # differences kept per kind in the job summary (all, in practice)
 
@@ -175,7 +175,9 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
         if expected != r.quantity:
             report.quantity_differences.append({**desc, "lot_id": lot_id, "our_quantity": expected})
         expected_price = channel_price(lot.price, channel, rule)
-        if channel.currency == "EUR" and abs(expected_price - r.price) > price_tolerance:
+        tie = rounding_tie_alternative(lot.price, channel, rule)
+        if (channel.currency == "EUR" and abs(expected_price - r.price) > price_tolerance
+                and not (tie is not None and abs(tie - r.price) <= price_tolerance)):
             report.price_differences.append({**desc, "lot_id": lot_id, "our_price": _money(expected_price),
                                              "base_price": _money(lot.price)})
 

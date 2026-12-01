@@ -129,6 +129,17 @@ def test_cent_even_rounding_matches_bricqer(bl_channel):
     assert channel_price(Decimal("0.15"), bl_channel, rule) == Decimal("0.17")
 
 
+def test_a_half_cent_tie_rounded_either_way_is_no_difference(bl_channel):
+    from apps.channels.models import PricingRule
+    from apps.channels.pricing import rounding_tie_alternative
+
+    rule = PricingRule.objects.create(channel=bl_channel, name="Bricqer markup", basis="lot_price",
+                                      adjustment_pct=Decimal("10"), rounding="cent_even")
+    assert rounding_tie_alternative(Decimal("36.35"), bl_channel, rule) == Decimal("39.99")  # 39.985
+    assert rounding_tie_alternative(Decimal("3.05"), bl_channel, rule) == Decimal("3.35")  # 3.355
+    assert rounding_tie_alternative(Decimal("0.37"), bl_channel, rule) is None  # 0.407: no tie
+
+
 def test_same_item_in_two_lots_is_told_apart_by_quantity(bl_channel, stock):
     from apps.inventory.models import StockBatch
 
