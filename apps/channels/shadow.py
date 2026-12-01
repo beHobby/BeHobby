@@ -179,7 +179,7 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
             report.price_differences.append({**desc, "lot_id": lot_id, "our_price": _money(expected_price),
                                              "base_price": _money(lot.price)})
 
-    leftovers = []
+    leftovers, unmapped = [], []
     # Platforms keep sold-out lots at quantity 0 next to a newer lot of the same item (BrickLink 4274 Blue:
     # 467856827 empty, 527180281 with 7). Match the lots with stock first, so they win our lot.
     # Likewise a platform can hold two live lots of one item (an older listing next to the one Bricqer
@@ -197,7 +197,13 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
                 "remote_quantity": r.quantity,
                 "remote_price": _money(r.price)}
         if r.item_type is None:
-            report.unmapped_items.append({**desc, "sku": r.sku})
+            # The platform doesn't say which BrickLink item this is (BrickOwl: no BrickLink number for
+            # new sets and sticker sheets). A link made by an earlier pairing still holds.
+            linked = matcher.by_external.get(r.external_id)
+            if linked in lots and linked not in seen_lots:
+                link(r, desc, linked, "external_id")
+            else:
+                unmapped.append((r, {**desc, "sku": r.sku}))
             continue
         lot_id, how = matcher.match(r.external_id, r.item_type, r.number, r.color_id, r.condition, r.completeness)
         if how == "ambiguous":
@@ -241,6 +247,25 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
                 report.empty_on_platform += len(group)
             else:
                 report.only_on_platform.extend(desc for _, desc in group)
+
+    # Platform lots of an unknown item: pair each with our one unmatched lot of the same condition,
+    # quantity and channel price (BrickOwl 1191071, 1 at EUR 354.99, is our 10356-1 at 322.72 + 10%).
+    if unmapped:
+        free = {}
+        for lot_id, lot in lots.items():
+            if lot_id in seen_lots or not (lot.is_listed and lot.qty > 0 and lot.status == Lot.Status.ACTIVE):
+                continue
+            free.setdefault((lot.condition, expected_qty(lot), channel_price(lot.price, channel, rule)), []).append(lot_id)
+        wanted = {}
+        for r, desc in unmapped:
+            wanted.setdefault((r.condition, r.quantity, r.price), []).append((r, desc))
+        for key, group in wanted.items():
+            fits = free.get(key, [])
+            if key[1] > 0 and len(group) == 1 and len(fits) == 1:
+                r, desc = group[0]
+                link(r, desc, fits[0], "pairing")
+            else:
+                report.unmapped_items.extend(desc for _, desc in group)
 
     for lot_id, lot in lots.items():
         if lot.is_listed and lot.qty > 0 and lot.status == Lot.Status.ACTIVE:

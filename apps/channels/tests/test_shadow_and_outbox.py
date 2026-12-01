@@ -219,3 +219,22 @@ def test_of_two_live_platform_lots_the_one_with_our_quantity_is_ours(bl_channel,
     assert Listing.objects.get(channel=bl_channel, lot=part).external_id == "801"
     assert report.quantity_differences == [] and report.price_differences == []
     assert [d["external_id"] for d in report.only_on_platform] == ["800"]  # a real extra listing to review
+
+
+def test_unknown_platform_item_is_paired_by_condition_quantity_and_price(bl_channel, stock):
+    from apps.channels.adapters.base import RemoteLot
+
+    class Platform:
+        def fetch_inventory(self):
+            return [
+                # our set (no markup on this channel), which the platform can't name
+                RemoteLot("1191071", None, None, None, "U", "", 3, Decimal("499.9900"), remote_item_id="1191071"),
+                RemoteLot("99", None, None, None, "U", "", 4, Decimal("1.0000"), remote_item_id="99"),
+            ]
+
+    report = compare_inventory(bl_channel, Platform())
+    assert Listing.objects.get(channel=bl_channel, lot=stock["set"]).external_id == "1191071"
+    assert report.matched_by["pairing"] == 1
+    assert [d["external_id"] for d in report.unmapped_items] == ["99"]
+    again = compare_inventory(bl_channel, Platform())  # the link holds next time
+    assert again.matched_by["external_id"] == 1 and len(again.unmapped_items) == 1
