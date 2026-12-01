@@ -1,0 +1,23 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+  <a href="{% url 'admin:inventory_lot_changelist' %}">Lots</a> &rsaquo; {{ title }}
+</div>
+{% endblock %}
+{% block content %}
+<p>Export your inventory from Bricqer as an <strong>unconsolidated CSV</strong> and upload it here. New batches are added;
+lots Bricqer still manages get its current prices, comments, bins and quantities, and batches no longer in the
+file (sold out) go to 0. A file that would empty more than 20% of the batches in stock is refused, unless you tick
+"partial file is OK".</p>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+  <table>{{ form.as_table }}</table>
+  <div class="submit-row"><input type="submit" class="default" value="Import"></div>
+</form>
+{% if report %}<h2>Result</h2><pre>{% for line in report.as_lines %}{{ line }}
+{% endfor %}</pre>
+{% if compares %}<p>The comparisons with {{ compares|join:", " }} are running in the background (a few minutes).
+Follow them in <a href="{% url 'admin:core_jobrun_changelist' %}">Job runs</a>; when they show "ok", select them and
+choose "Download the differences as a spreadsheet (CSV)".</p>{% endif %}
+{% endif %}
+{% endblock %}
