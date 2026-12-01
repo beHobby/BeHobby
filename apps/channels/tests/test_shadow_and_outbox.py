@@ -168,3 +168,22 @@ def test_leftover_platform_lot_is_paired_with_our_unmatched_lot(bl_channel, stoc
     assert report.matched_by == {"pairing": 1}
     assert Listing.objects.get(channel=bl_channel, lot=stock["part"]).external_id == "701"
     assert [d["external_id"] for d in report.only_on_platform] == ["702"]
+
+
+def test_units_reserved_for_open_orders_are_not_counted(bl_channel, stock):
+    from datetime import datetime, timezone
+
+    from apps.sales.models import OrderLine, SalesOrder
+
+    part = stock["part"]
+    part.managed_by = Lot.ManagedBy.BRICQER
+    part.save()
+    when = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    for n, status, qty in [(1, "to_pick", 6), (2, "awaiting_payment", 4), (3, "shipped", 50), (4, "cancelled", 30)]:
+        order = SalesOrder.objects.create(number=n, channel=bl_channel, channel_order_ref=str(n), ordered_at=when,
+                                          status=status)
+        OrderLine.objects.create(order=order, lot=part, quantity=qty, unit_price=Decimal("0.05"))
+    session = FakeSession().add("GET", r"/inventories$", INVENTORY)
+    report = compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=session))
+    # Bricqer holds 100 of which 10 reserved for the two open orders: BrickLink's 90 is right.
+    assert report.quantity_differences == []

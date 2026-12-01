@@ -106,6 +106,21 @@ def compare_inventory(channel: Channel, adapter: ChannelAdapter, *, price_tolera
     return report
 
 
+def reserved_for_open_orders() -> dict[int, int]:
+    """lot id -> units in open orders (not shipped, not cancelled) for lots Bricqer manages.
+
+    In shadow mode BeSync records orders without touching stock, and Bricqer keeps the units in its
+    batches (as "reserved for orders") until the order is shipped.
+    """
+    from apps.sales.models import OrderLine, SalesOrder
+
+    open_statuses = [SalesOrder.Status.AWAITING_PAYMENT, SalesOrder.Status.TO_PICK, SalesOrder.Status.PACKED]
+    rows = (OrderLine.objects.filter(order__status__in=open_statuses, lot__managed_by=Lot.ManagedBy.BRICQER,
+                                     costs__isnull=True)
+            .values("lot_id").annotate(units=Sum("quantity")))
+    return {r["lot_id"]: r["units"] for r in rows}
+
+
 @transaction.atomic
 def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
     report = ShadowReport(channel=channel.name, remote_lots=len(remote))
@@ -116,6 +131,10 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
             qty=Coalesce(Sum("batches__quantity_remaining"), 0)
         )
     }
+    # Bricqer's export still counts units reserved for open orders; the platforms already took them off.
+    for lot_id, units in reserved_for_open_orders().items():
+        if lot_id in lots:
+            lots[lot_id].qty = max(lots[lot_id].qty - units, 0)
     listings = {l.lot_id: l for l in Listing.objects.filter(channel=channel)}
     link_owner = {l.external_id: l.lot_id for l in listings.values() if l.external_id}
     seen_lots = set()
