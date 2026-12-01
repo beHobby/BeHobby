@@ -33,12 +33,20 @@ def download_differences(modeladmin, request, queryset):
     return response
 
 
+@admin.action(description="Mark as stopped (a run that stays 'running' after its process ended)")
+def mark_stopped(modeladmin, request, queryset):
+    from django.utils import timezone
+    n = queryset.filter(status=JobRun.Status.RUNNING).update(
+        status=JobRun.Status.FAILED, finished_at=timezone.now(), error="Marked as stopped by hand")
+    modeladmin.message_user(request, f"{n} run(s) marked as stopped.")
+
+
 @admin.register(JobRun)
 class JobRunAdmin(admin.ModelAdmin):
     list_display = ["name", "started_at", "finished_at", "status"]
     list_filter = ["status", "name"]
     readonly_fields = ["name", "started_at", "finished_at", "status", "summary", "error"]
-    actions = [download_differences]
+    actions = [download_differences, mark_stopped]
 
 
 @admin.register(FxRate)
