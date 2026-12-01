@@ -144,6 +144,9 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
     now = timezone.now()
     rule = channel_rule(channel)
 
+    def expected_qty(lot) -> int:
+        return max(lot.qty - channel.safety_stock, 0) if lot.is_listed else 0
+
     def link(r, desc, lot_id, how):
         seen_lots.add(lot_id)
         lot = lots[lot_id]
@@ -179,7 +182,15 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
     leftovers = []
     # Platforms keep sold-out lots at quantity 0 next to a newer lot of the same item (BrickLink 4274 Blue:
     # 467856827 empty, 527180281 with 7). Match the lots with stock first, so they win our lot.
-    for r in sorted(remote, key=lambda r: r.quantity <= 0):
+    # Likewise a platform can hold two live lots of one item (an older listing next to the one Bricqer
+    # manages): the lot whose quantity is exactly ours is that one, even if we once linked the other.
+    def exact_fit(r) -> bool:
+        if r.item_type is None:
+            return False
+        fits = matcher.candidates(r.item_type, r.number, r.color_id, r.condition, r.completeness)
+        return len(fits) == 1 and fits[0] in lots and expected_qty(lots[fits[0]]) == r.quantity
+
+    for r in sorted(remote, key=lambda r: (r.quantity <= 0, not exact_fit(r))):
         report.remote_units += r.quantity
         desc = {"external_id": r.external_id, "item": f"{r.item_type or '?'}{r.number or r.remote_item_id}",
                 "color_id": r.color_id, "condition": r.condition, "completeness": r.completeness,
