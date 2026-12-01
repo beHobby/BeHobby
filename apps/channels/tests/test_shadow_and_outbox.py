@@ -129,6 +129,17 @@ def test_cent_even_rounding_matches_bricqer(bl_channel):
     assert channel_price(Decimal("0.15"), bl_channel, rule) == Decimal("0.17")
 
 
+def test_a_half_cent_tie_rounded_either_way_is_no_difference(bl_channel):
+    from apps.channels.models import PricingRule
+    from apps.channels.pricing import rounding_tie_alternative
+
+    rule = PricingRule.objects.create(channel=bl_channel, name="Bricqer markup", basis="lot_price",
+                                      adjustment_pct=Decimal("10"), rounding="cent_even")
+    assert rounding_tie_alternative(Decimal("36.35"), bl_channel, rule) == Decimal("39.99")  # 39.985
+    assert rounding_tie_alternative(Decimal("3.05"), bl_channel, rule) == Decimal("3.35")  # 3.355
+    assert rounding_tie_alternative(Decimal("0.37"), bl_channel, rule) is None  # 0.407: no tie
+
+
 def test_same_item_in_two_lots_is_told_apart_by_quantity(bl_channel, stock):
     from apps.inventory.models import StockBatch
 
@@ -238,3 +249,26 @@ def test_unknown_platform_item_is_paired_by_condition_quantity_and_price(bl_chan
     assert [d["external_id"] for d in report.unmapped_items] == ["99"]
     again = compare_inventory(bl_channel, Platform())  # the link holds next time
     assert again.matched_by["external_id"] == 1 and len(again.unmapped_items) == 1
+
+
+def test_a_link_to_the_wrong_twin_lot_moves_to_the_twin_with_the_platform_quantity(bl_channel, stock):
+    from apps.inventory.models import StockBatch
+    from apps.purchasing.models import PurchaseLine
+
+    part = stock["part"]
+    twin = Lot.objects.create(item=part.item, color=part.color, condition="U", price=part.price,
+                              managed_by=Lot.ManagedBy.OWN)
+    b = StockBatch.objects.filter(lot=part).first()
+    line = PurchaseLine.objects.create(purchase=b.purchase_line.purchase, item=part.item, color=part.color,
+                                       condition="U", quantity=7, unit_cost=b.unit_cost)
+    StockBatch.objects.create(lot=twin, purchase_line=line, quantity_received=7, quantity_remaining=7,
+                              unit_cost=b.unit_cost, received_at=b.received_at)
+    Listing.objects.create(lot=part, channel=bl_channel, external_id="900")  # earlier link to the wrong twin
+    inventory = {"meta": {"code": 200}, "data": [
+        {"inventory_id": 900, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 7,
+         "new_or_used": "U", "unit_price": "0.0500"}]}
+    report = compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=FakeSession().add(
+        "GET", r"/inventories$", inventory)))
+    assert Listing.objects.get(channel=bl_channel, lot=twin).external_id == "900"
+    assert report.quantity_differences == []
+    assert part.id in [d["lot_id"] for d in report.only_in_our_stock]  # the twin that is not on the platform

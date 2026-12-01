@@ -20,7 +20,7 @@ from apps.inventory.models import Lot
 from .adapters import ChannelAdapter
 from .matching import LotMatcher
 from .models import Channel, Listing
-from .pricing import channel_price, channel_rule
+from .pricing import channel_price, channel_rule, rounding_tie_alternative
 
 EXAMPLES = 20000  # differences kept per kind in the job summary (all, in practice)
 
@@ -175,7 +175,9 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
         if expected != r.quantity:
             report.quantity_differences.append({**desc, "lot_id": lot_id, "our_quantity": expected})
         expected_price = channel_price(lot.price, channel, rule)
-        if channel.currency == "EUR" and abs(expected_price - r.price) > price_tolerance:
+        tie = rounding_tie_alternative(lot.price, channel, rule)
+        if (channel.currency == "EUR" and abs(expected_price - r.price) > price_tolerance
+                and not (tie is not None and abs(tie - r.price) <= price_tolerance)):
             report.price_differences.append({**desc, "lot_id": lot_id, "our_price": _money(expected_price),
                                              "base_price": _money(lot.price)})
 
@@ -213,6 +215,15 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
                 c for c in matcher.candidates(r.item_type, r.number, r.color_id, r.condition, r.completeness)
                 if c not in seen_lots and c in lots
                 and (max(lots[c].qty - channel.safety_stock, 0) if lots[c].is_listed else 0) == r.quantity
+            ]
+            if len(same_qty) == 1:
+                lot_id, how = same_qty[0], "quantity"
+        if how == "external_id" and lot_id in lots and expected_qty(lots[lot_id]) != r.quantity:
+            # Twin lots (same item, colour and condition, bought twice): a link made earlier may point
+            # at the twin. The one whose quantity is exactly the platform's is the right one.
+            same_qty = [
+                c for c in matcher.candidates(r.item_type, r.number, r.color_id, r.condition, r.completeness)
+                if c != lot_id and c not in seen_lots and c in lots and expected_qty(lots[c]) == r.quantity
             ]
             if len(same_qty) == 1:
                 lot_id, how = same_qty[0], "quantity"
