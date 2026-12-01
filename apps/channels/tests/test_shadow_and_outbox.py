@@ -168,3 +168,38 @@ def test_leftover_platform_lot_is_paired_with_our_unmatched_lot(bl_channel, stoc
     assert report.matched_by == {"pairing": 1}
     assert Listing.objects.get(channel=bl_channel, lot=stock["part"]).external_id == "701"
     assert [d["external_id"] for d in report.only_on_platform] == ["702"]
+
+
+def test_units_reserved_for_open_orders_are_not_counted(bl_channel, stock):
+    from datetime import datetime, timezone
+
+    from apps.sales.models import OrderLine, SalesOrder
+
+    part = stock["part"]
+    part.managed_by = Lot.ManagedBy.BRICQER
+    part.save()
+    when = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    for n, status, qty in [(1, "to_pick", 6), (2, "awaiting_payment", 4), (3, "shipped", 50), (4, "cancelled", 30)]:
+        order = SalesOrder.objects.create(number=n, channel=bl_channel, channel_order_ref=str(n), ordered_at=when,
+                                          status=status)
+        OrderLine.objects.create(order=order, lot=part, quantity=qty, unit_price=Decimal("0.05"))
+    session = FakeSession().add("GET", r"/inventories$", INVENTORY)
+    report = compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=session))
+    # Bricqer holds 100 of which 10 reserved for the two open orders: BrickLink's 90 is right.
+    assert report.quantity_differences == []
+
+
+def test_an_empty_platform_lot_does_not_take_our_lot_from_the_live_one(bl_channel, stock):
+    part = stock["part"]
+    Listing.objects.create(lot=part, channel=bl_channel, external_id="700")  # linked earlier to the old lot
+    inventory = {"meta": {"code": 200}, "data": [
+        {"inventory_id": 700, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 0,
+         "new_or_used": "U", "unit_price": "0.0500"},
+        {"inventory_id": 701, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 100,
+         "new_or_used": "U", "unit_price": "0.0500"},
+    ]}
+    report = compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=FakeSession().add(
+        "GET", r"/inventories$", inventory)))
+    assert Listing.objects.get(channel=bl_channel, lot=part).external_id == "701"
+    assert report.quantity_differences == [] and report.only_on_platform == []
+    assert report.empty_on_platform == 1

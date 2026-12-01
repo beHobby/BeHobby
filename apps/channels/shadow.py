@@ -33,6 +33,7 @@ class ShadowReport:
     matched_by: Counter = field(default_factory=Counter)
     newly_linked: int = 0
     remote_units: int = 0
+    empty_on_platform: int = 0
     our_units_listed: int = 0
     quantity_differences: list = field(default_factory=list)
     price_differences: list = field(default_factory=list)
@@ -49,6 +50,7 @@ class ShadowReport:
             "matched_by": dict(self.matched_by),
             "newly_linked": self.newly_linked,
             "remote_units": self.remote_units,
+            "empty_on_platform": self.empty_on_platform,
             "our_units_listed": self.our_units_listed,
             "counts": {
                 "quantity_differences": len(self.quantity_differences),
@@ -70,6 +72,7 @@ class ShadowReport:
         lines = [
             f"Channel:                   {self.channel}",
             f"Lots on the platform:      {self.remote_lots:,} ({self.remote_units:,} units)",
+            f"Empty lots on platform:    {self.empty_on_platform:,} (quantity 0, nothing matched them; ignored)",
             f"Our listed units:          {self.our_units_listed:,}",
             f"Matched to our lots:       {self.matched:,} "
             + ", ".join(f"{k} {v:,}" for k, v in sorted(self.matched_by.items())),
@@ -106,6 +109,21 @@ def compare_inventory(channel: Channel, adapter: ChannelAdapter, *, price_tolera
     return report
 
 
+def reserved_for_open_orders() -> dict[int, int]:
+    """lot id -> units in open orders (not shipped, not cancelled) for lots Bricqer manages.
+
+    In shadow mode BeSync records orders without touching stock, and Bricqer keeps the units in its
+    batches (as "reserved for orders") until the order is shipped.
+    """
+    from apps.sales.models import OrderLine, SalesOrder
+
+    open_statuses = [SalesOrder.Status.AWAITING_PAYMENT, SalesOrder.Status.TO_PICK, SalesOrder.Status.PACKED]
+    rows = (OrderLine.objects.filter(order__status__in=open_statuses, lot__managed_by=Lot.ManagedBy.BRICQER,
+                                     costs__isnull=True)
+            .values("lot_id").annotate(units=Sum("quantity")))
+    return {r["lot_id"]: r["units"] for r in rows}
+
+
 @transaction.atomic
 def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
     report = ShadowReport(channel=channel.name, remote_lots=len(remote))
@@ -116,6 +134,10 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
             qty=Coalesce(Sum("batches__quantity_remaining"), 0)
         )
     }
+    # Bricqer's export still counts units reserved for open orders; the platforms already took them off.
+    for lot_id, units in reserved_for_open_orders().items():
+        if lot_id in lots:
+            lots[lot_id].qty = max(lots[lot_id].qty - units, 0)
     listings = {l.lot_id: l for l in Listing.objects.filter(channel=channel)}
     link_owner = {l.external_id: l.lot_id for l in listings.values() if l.external_id}
     seen_lots = set()
@@ -155,7 +177,9 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
                                              "base_price": _money(lot.price)})
 
     leftovers = []
-    for r in remote:
+    # Platforms keep sold-out lots at quantity 0 next to a newer lot of the same item (BrickLink 4274 Blue:
+    # 467856827 empty, 527180281 with 7). Match the lots with stock first, so they win our lot.
+    for r in sorted(remote, key=lambda r: r.quantity <= 0):
         report.remote_units += r.quantity
         desc = {"external_id": r.external_id, "item": f"{r.item_type or '?'}{r.number or r.remote_item_id}",
                 "color_id": r.color_id, "condition": r.condition, "completeness": r.completeness,
@@ -202,6 +226,8 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
             if key[3] > 0 and len(group) == 1 and len(fits) == 1:
                 r, desc = group[0]
                 link(r, desc, fits[0], "pairing")
+            elif key[3] <= 0:
+                report.empty_on_platform += len(group)
             else:
                 report.only_on_platform.extend(desc for _, desc in group)
 
