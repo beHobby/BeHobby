@@ -548,3 +548,9 @@ def test_carrier_shown_as_badge(staff, orders):
     assert "Mondial Relay" in html and "Pick-up point" in html
     page = staff.get("/orders/picker/").content.decode()
     assert 'class="cbadge"' in page and 'title="Mondial Relay pick-up point"' in page
+
+
+def test_order_page_shows_total_and_unique_items_with_stats_popover(staff, orders):
+    page = staff.get(f"/orders/order/{orders[0].pk}/").content.decode()
+    assert "Total items" in page and "Unique items" in page and 'title="Statistics"' in page
+    assert "<th>New</th><th>Used</th><th>Total</th>" in page.replace("\n", "")
