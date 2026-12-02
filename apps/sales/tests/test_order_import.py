@@ -157,3 +157,50 @@ def test_import_never_moves_an_order_back(woo_channel, stock):
     assert _woo(woo_channel, status="processing", date_paid_gmt="2026-11-21T10:00:00").status == "packed"
     assert _woo(woo_channel, status="completed", date_paid_gmt="2026-11-21T10:00:00").status == "completed"
     assert _woo(woo_channel, status="cancelled", date_paid_gmt="2026-11-21T10:00:00").status == "cancelled"
+
+
+def test_paid_order_with_item_not_in_stock_goes_on_hold(woo_channel, stock):
+    other = {**WOO_ORDER["line_items"][0], "sku": "S76342-1N0", "name": "Spider-Man vs. Mysterio"}
+    order = _woo(woo_channel, status="on-hold", date_paid_gmt="2026-11-30T21:20:00", line_items=[other])
+    assert order.status == "to_pick" and order.hold_reason == "Item not in stock"
+    assert order.risk_flags == ["unmatched_lines"] or "unmatched_lines" in order.risk_flags
+
+
+def _bh_pre_order(released=None, status="pre-ordered"):
+    line = {**WOO_ORDER["line_items"][0], "sku": "S76342-1N0", "name": "Spider-Man vs. Mysterio",
+            "meta_data": [{"key": "_bh_preorder_line", "value": "yes"},
+                          {"key": "Précommande", "value": "Attendu en stock : 3 décembre 2026",
+                           "display_value": "Attendu en stock : 3 décembre 2026"}]}
+    meta = [{"key": "_bh_preorder", "value": "yes"}] + ([{"key": "_bh_po_released", "value": released}] if released else [])
+    return dict(status=status, date_paid_gmt="2026-11-30T21:20:00", line_items=[line], meta_data=meta)
+
+
+def test_expected_date_in_several_languages():
+    from apps.channels.adapters.woocommerce import expected_date
+
+    assert str(expected_date("Expected in stock: 3 December 2026")) == "2026-12-03"
+    assert str(expected_date("Voraussichtlich auf Lager: 3. Dezember 2026")) == "2026-12-03"
+    assert str(expected_date("Attendu en stock : 3 décembre 2026")) == "2026-12-03"
+    assert expected_date("soon") is None
+
+
+def test_behobby_pre_order_held_then_released_and_linked_when_stock_arrives(woo_channel, stock):
+    from apps.catalog.models import CatalogItem, Color
+    from apps.inventory.models import Lot
+
+    order = _woo(woo_channel, **_bh_pre_order())
+    assert (order.status, order.hold_reason, str(order.hold_until)) == ("to_pick", "Pre-order", "2026-12-03")
+    assert order.lines.get().lot is None
+    # the set comes in and is released on the shop (status back to processing)
+    item = CatalogItem.objects.create(item_type="S", number="76342-1", name="Daily Bugle")
+    lot = Lot.objects.create(item=item, color=Color.objects.get(id=0), condition="N", price=Decimal("89.99"))
+    order = _woo(woo_channel, **_bh_pre_order(released="2026-12-03 09:00", status="processing"))
+    assert (order.status, order.hold_reason, order.hold_until) == ("to_pick", "", None)
+    assert order.lines.get().lot == lot and "unmatched_lines" not in order.risk_flags
+
+
+def test_awaiting_order_808_case_becomes_held_pre_order(woo_channel, stock):
+    order = _woo(woo_channel, status="pending", date_paid_gmt=None, line_items=_bh_pre_order()["line_items"])
+    assert order.status == "awaiting_payment"
+    order = _woo(woo_channel, **_bh_pre_order())
+    assert (order.status, order.hold_reason) == ("to_pick", "Pre-order")

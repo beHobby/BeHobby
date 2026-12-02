@@ -137,6 +137,26 @@ def _put_back(order: SalesOrder) -> bool:
     return returned
 
 
+NOT_IN_STOCK = "Item not in stock"
+PRE_ORDER = "Pre-order"
+
+
+def _relink_lines(order: SalesOrder, r: RemoteOrder, matcher: LotMatcher) -> bool:
+    """Lines that had no lot (e.g. a pre-ordered set not in stock yet) are matched again; others stay as they are."""
+    linked = False
+    lines = list(order.lines.order_by("id"))
+    if len(lines) != len(r.lines):
+        return False
+    for line, rl in zip(lines, r.lines):
+        if line.lot_id is None and (rl.number or rl.external_lot_id):
+            lot_id, _how = matcher.match(rl.external_lot_id, rl.item_type, rl.number, rl.color_id, rl.condition,
+                                         rl.completeness)
+            if lot_id is not None:
+                line.lot_id = lot_id
+                line.save(update_fields=["lot"])
+                linked = True
+    return linked
+
 # Order of the steps; an import never moves an order back (e.g. packed here, still "processing" on the shop).
 FLOW = [SalesOrder.Status.AWAITING_PAYMENT, SalesOrder.Status.TO_PICK, SalesOrder.Status.PACKED,
         SalesOrder.Status.SHIPPED, SalesOrder.Status.COMPLETED]
@@ -164,9 +184,25 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
         new_status = _merged_status(order.status, remote_status)
         changed = order.status != new_status or order.paid_at != r.paid_at
         was_cancelled = order.status == SalesOrder.Status.CANCELLED
-        if (r.hold_reason and not order.hold_reason and order.status == SalesOrder.Status.AWAITING_PAYMENT
-                and new_status == SalesOrder.Status.TO_PICK):
-            order.hold_reason = r.hold_reason  # just became a paid pre-order
+        if _relink_lines(order, r, matcher):
+            changed = True
+        becomes_paid = order.status == SalesOrder.Status.AWAITING_PAYMENT and new_status == SalesOrder.Status.TO_PICK
+        if r.hold_reason and not order.hold_reason and becomes_paid:
+            order.hold_reason, order.hold_until = r.hold_reason[:200], r.hold_until  # just became a paid pre-order
+            changed = True
+        elif order.hold_reason == PRE_ORDER and r.hold_released:
+            order.hold_reason, order.hold_until = "", None  # released on the shop: stock is in
+            changed = True
+        elif order.hold_reason == PRE_ORDER and r.hold_until and order.hold_until != r.hold_until:
+            order.hold_until = r.hold_until
+            changed = True
+        if "unmatched_lines" in flags and not order.lines.filter(lot__isnull=True).exists():
+            flags.remove("unmatched_lines")
+        if order.hold_reason == NOT_IN_STOCK and "unmatched_lines" not in flags:
+            order.hold_reason = ""  # every item is now matched to a lot
+            changed = True
+        if not order.hold_reason and "unmatched_lines" in flags and becomes_paid:
+            order.hold_reason = NOT_IN_STOCK
             changed = True
         order.status, order.paid_at = new_status, r.paid_at
         if "fx_rate_missing" in flags or changed:
@@ -187,7 +223,7 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
     order = SalesOrder(
         number=_next_number(), channel=channel, channel_order_ref=r.ref, customer=_customer(channel, r),
         ordered_at=r.ordered_at or timezone.now(), paid_at=r.paid_at, status=remote_status,
-        hold_reason=r.hold_reason[:200],
+        hold_reason=r.hold_reason[:200], hold_until=r.hold_until,
         shipping_address=shipping, billing_address=billing, shipping_method=r.shipping_method[:200],
         currency=r.currency or channel.currency, subtotal=r.subtotal, shipping=r.shipping, insurance=r.insurance,
         surcharge=r.surcharge, discount=r.discount, vat_amount=r.vat_amount, grand_total=r.grand_total,
@@ -213,7 +249,9 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
 
     if flags:
         order.risk_flags = flags
-        order.save(update_fields=["risk_flags", "updated_at"])
+        if "unmatched_lines" in flags and remote_status == SalesOrder.Status.TO_PICK and not order.hold_reason:
+            order.hold_reason = NOT_IN_STOCK  # paid, but an item isn't in our stock (e.g. a pre-order set)
+        order.save(update_fields=["risk_flags", "hold_reason", "updated_at"])
         result.flagged.append((r.ref, flags))
     result.created += 1
 

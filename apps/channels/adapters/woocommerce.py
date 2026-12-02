@@ -12,7 +12,7 @@ later step; until then a push only updates existing variations.
 """
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from apps.catalog.models import Color, ItemType
@@ -44,6 +44,53 @@ STATUS_MAP = {
 }
 # Statuses added by pre-order plugins (the order is paid, the item comes in later).
 PRE_ORDER_STATUSES = {"pre-ordered", "pre-order", "preorder", "preordered"}
+
+# behobby.com pre-orders: order meta _bh_preorder=yes until _bh_po_released is set (then "processing");
+# pre-ordered lines carry _bh_preorder_line=yes and a visible "Expected in stock: 3 December 2026" field.
+MONTHS = {name: i for i, names in enumerate([
+    ("january", "janvier", "januar", "januari"), ("february", "février", "fevrier", "februar", "februari"),
+    ("march", "mars", "märz", "maerz", "maart"), ("april", "avril", "april"), ("may", "mai", "mei"),
+    ("june", "juin", "juni"), ("july", "juillet", "juli"), ("august", "août", "aout", "augustus"),
+    ("september", "septembre"), ("october", "octobre", "oktober"), ("november", "novembre"),
+    ("december", "décembre", "decembre", "dezember")], start=1) for name in names}
+
+
+def _meta(items, key):
+    for m in items or []:
+        if m.get("key") == key:
+            return m.get("value")
+    return None
+
+
+def expected_date(text) -> date | None:
+    """'Expected in stock: 3 December 2026' (also French/German/Dutch month names, or 2026-12-03)."""
+    text = str(text or "").lower()
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", text)
+    if m:
+        return date(int(m[1]), int(m[2]), int(m[3]))
+    m = re.search(r"(\d{1,2})\.?\s+([a-zéûä]+)\s+(\d{4})", text)
+    if m and m[2] in MONTHS:
+        try:
+            return date(int(m[3]), MONTHS[m[2]], int(m[1]))
+        except ValueError:
+            return None
+    return None
+
+
+def pre_order(o) -> tuple[str, date | None, bool]:
+    """(hold reason, expected date, released) for a WooCommerce order."""
+    meta = o.get("meta_data")
+    flagged = str(_meta(meta, "_bh_preorder") or "").lower() == "yes"
+    released = bool(_meta(meta, "_bh_po_released"))
+    waiting = o.get("status", "") in PRE_ORDER_STATUSES or (flagged and not released)
+    expected = None
+    for li in o.get("line_items") or []:
+        if str(_meta(li.get("meta_data"), "_bh_preorder_line") or "").lower() == "yes" or flagged:
+            for m in li.get("meta_data") or []:
+                found = expected_date(m.get("display_value") or m.get("value"))
+                if found and (expected is None or found > expected):
+                    expected = found
+    return ("Pre-order" if waiting else ""), (expected if waiting else None), (flagged and released)
 
 
 def parse_variation_sku(product_sku: str, variation_sku: str):
@@ -213,6 +260,7 @@ class WooCommerceAdapter(ChannelAdapter):
                 unit_price=(line_total / qty).quantize(Decimal("0.0001")) if qty else Decimal("0"),
                 description=(li.get("name") or "")[:300], sku=sku,
             ))
+        hold, until, released = pre_order(o)
         shipping_lines = o.get("shipping_lines") or [{}]
         billing = _address(o.get("billing"))
         shipping = _address(o.get("shipping")) or billing
@@ -221,7 +269,7 @@ class WooCommerceAdapter(ChannelAdapter):
             ordered_at=_when(o.get("date_created_gmt")),
             paid_at=_when(o.get("date_paid_gmt")),
             status=STATUS_MAP.get(o.get("status", ""), SalesOrder.Status.AWAITING_PAYMENT),
-            hold_reason="Pre-order" if o.get("status", "") in PRE_ORDER_STATUSES else "",
+            hold_reason=hold, hold_until=until, hold_released=released,
             currency=o.get("currency", "EUR"),
             subtotal=subtotal,
             shipping=dec(o.get("shipping_total")) + dec(o.get("shipping_tax")),

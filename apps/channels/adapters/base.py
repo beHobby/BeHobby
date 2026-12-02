@@ -6,7 +6,7 @@ always BrickLink's: adapters for other platforms map them on the way in and out.
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from apps.channels.http import Transport
@@ -79,6 +79,8 @@ class RemoteOrder:
     billing_address: RemoteAddress | None = None
     lines: list[RemoteOrderLine] = field(default_factory=list)
     hold_reason: str = ""  # e.g. "Pre-order": imported paid but not to be picked yet
+    hold_until: date | None = None  # expected date, when the platform gives one
+    hold_released: bool = False  # the platform says the held order may now be picked
     raw: dict = field(default_factory=dict, repr=False)
 
 
