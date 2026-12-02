@@ -62,8 +62,6 @@
   #paydlg .big { font-size:48px; font-weight:500; line-height:1.2; }
   #paydlg .box { border:1px solid var(--line); border-radius:10px; padding:16px; display:grid; grid-template-columns:auto 1fr; gap:10px 14px; align-items:center; }
   #paydlg .box label { font-weight:600; } #paydlg .box input, #paydlg .box select { width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; background:var(--card); color:var(--text); }
-  #paydlg .chips { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:8px; }
-  #paydlg .chips button { border:0; border-radius:999px; padding:8px 16px; background:var(--accent-soft); color:var(--accent); font:inherit; cursor:pointer; }
   @media (max-width:520px) { #paydlg .box { grid-template-columns:1fr; } #paydlg .big { font-size:38px; } }
 </style>{% endblock %}
 {% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1></h1>{% endblock %}
@@ -240,8 +238,10 @@
       <label for="payamt">Amount paid:</label>
       <input type="text" name="amount" id="payamt" inputmode="decimal" value="{{ order.outstanding|floatformat:'2u' }}" oninput="showLeft()">
       <label for="paymethod">Payment method:</label>
-      <input type="text" name="method" id="paymethod" value="{{ order.payment_method }}" placeholder="How did they pay?" maxlength="30">
-      <div class="chips">{% for m in methods %}<button type="button" onclick="paymethod.value=this.textContent">{{ m }}</button>{% endfor %}</div>
+      <select name="method" id="paymethod">
+        {% if order.payment_method and order.payment_method not in methods %}<option selected>{{ order.payment_method }}</option>{% endif %}
+        {% for m in methods %}<option {% if m == order.payment_method %}selected{% endif %}>{{ m }}</option>{% endfor %}
+      </select>
       <label for="paydate">Date:</label>
       <input type="date" name="date" id="paydate" value="{% now 'Y-m-d' %}">
     </div>

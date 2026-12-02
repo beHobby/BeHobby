@@ -348,7 +348,7 @@ def test_mark_batch_paid_with_method(staff, orders, stock):
     parts = first.batch_parts()
     assert [p["due"] for p in parts] == [batch1 + Decimal("3.00"), Decimal("5.00")]  # shipping sits on batch 1
     page = staff.get(url).content.decode()
-    assert 'id="paydlg"' in page and "Which part:" in page and "PayPal" in page and "Bancontact" in page
+    assert 'id="paydlg"' in page and "Which part:" in page and "PayPal" in page and "Bancontact Pay" in page and "Internal offset" in page
     # batch 2 paid on its own, by PayPal
     staff.post(url + "action/", {"action": "paid", "batch": "2", "method": "PayPal"})
     p = Payment.objects.get(order=first)

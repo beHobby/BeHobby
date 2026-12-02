@@ -19,7 +19,10 @@ def _int(value):
         return None
 
 
-PAYMENT_METHODS = ["Bank transfer", "PayPal", "Credit card", "Bancontact", "iDeal", "PIN", "Cash"]
+# Same list as SBBFact, so payments match the bookkeeping.
+PAYMENT_METHODS = ["Unknown", "Bank transfer", "Cash", "Debit card", "Credit card", "Direct debit", "Online",
+                   "Bancontact", "iDEAL", "Bancontact Pay", "PayPal", "Ecocheque", "Bitcoin", "Gift voucher",
+                   "Payment difference", "Internal offset"]
 STAGES = [("waiting", "Waiting for payment"), ("on_hold", "On hold"), ("to_pick", "To be picked"),
           ("to_pack", "To pack"), ("packed", "To ship")]
 
