@@ -20,6 +20,7 @@
   .row.ok .state { color:var(--ok); } .row.short .state { color:var(--warn); }
   .row.err input { border-color:var(--bad); box-shadow:0 0 0 2px var(--bad); }
   .actions { display:flex; flex-direction:row-reverse; gap:10px; margin-top:8px; } .actions .primary { flex:1; font-size:18px; min-height:56px; }
+  .batchtag { display:inline-block; margin-left:4px; padding:1px 10px; border-radius:999px; background:var(--text); color:var(--bg); font-size:13px; font-weight:700; }
   .route { display:flex; flex-direction:column; gap:6px; }
   .rrow { display:grid; grid-template-columns:90px 40px 1fr auto; gap:12px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
   .rrow img, .rrow .noimg { width:40px; height:40px; object-fit:contain; background:#fff; border-radius:6px; }
@@ -97,7 +98,7 @@
     <div class="row" style="border-left-color:{{ r.color }}" data-need="{{ r.line.to_pick }}">
       <span class="letter big" style="background:{{ r.color }}">{{ r.letter }}</span>
       <div class="who"><b>{{ r.order.buyer_name }}</b>
-        <span class="small muted">{{ r.order.channel }} {{ r.order.channel_order_ref }}</span>
+        <span class="small muted">{{ r.order.channel }} {{ r.order.channel_order_ref }}</span>{% if r.order.has_batches %} <span class="batchtag">Batch {{ r.line.batch }}</span>{% endif %}
         <span class="state"></span></div>
       <input type="number" inputmode="numeric" min="0" max="{{ r.line.to_pick }}" name="q{{ r.line.pk }}"
              {% if prefs.confirm_with == "quantity" %}value="" placeholder="{{ r.line.to_pick }}"{% else %}value="{{ r.line.to_pick }}"{% endif %}>

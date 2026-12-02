@@ -123,6 +123,11 @@ class SalesOrder(TimeStamped):
         return sum((p.amount for p in payments), 0)
 
     @property
+    def has_batches(self) -> bool:
+        """More than one batch (BrickLink "invoice" .1, .2…): some buyers want each batch packed apart."""
+        return len({l.batch for l in self.lines.all()}) > 1
+
+    @property
     def is_pickup(self) -> bool:
         """Sent to a pick-up point (Mondial Relay, parcel shop…). For now from the shipping method's name;
         later from the shipping options."""
