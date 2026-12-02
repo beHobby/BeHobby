@@ -1,0 +1,11 @@
+[Unit]
+Description=BeHobby: refresh BrickLink price guides for the price formula
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=behobby
+Group=behobby
+WorkingDirectory=/opt/behobby
+EnvironmentFile=/etc/behobby/behobby.env
+ExecStart=/opt/behobby/.venv/bin/python manage.py refresh_price_guide

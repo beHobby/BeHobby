@@ -8,6 +8,8 @@ Every change in quantity is a StockMovement row. The ledger is never edited, so 
 on any past date can be rebuilt exactly.
 """
 
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q, Sum
@@ -172,3 +174,38 @@ class LotPriceHistory(models.Model):
 
     class Meta:
         ordering = ["-at"]
+
+
+def default_parts_points():
+    return [[6, 15], [12, 10], [24, 0], [48, -15], [120, -30]]
+
+
+def default_figs_sets_points():
+    return [[3, 20], [6, 10], [12, 0], [48, -5], [120, -10]]
+
+
+class PricingFormula(TimeStamped):
+    """The shop's price formula (one row). Price = BrickLink 6-month sold average (quantity-weighted)
+    x a percentage that follows the months of stock on the market (stock quantity / quantity sold per month):
+    little stock -> above the market, overstock -> below it. Between two points the percentage follows a
+    smooth line, so a small market change never makes the price jump. Floors: lot min price, cost + minimum
+    markup (VAT added), and a minimum per piece. Locked lots are skipped.
+    """
+
+    market = models.CharField(max_length=10, default="eu", blank=True,
+                              help_text="BrickLink price guide market: empty = worldwide, a region or a country")
+    parts_points = models.JSONField(default=default_parts_points,
+                                    help_text="[[months of stock, % vs market], ...] for parts, gear, books, instructions, boxes")
+    figs_sets_points = models.JSONField(default=default_figs_sets_points,
+                                        help_text="[[months of stock, % vs market], ...] for minifigs and sets")
+    min_sales = models.PositiveIntegerField(default=5, help_text="Fewer sales in the market: use worldwide figures")
+    min_markup_pct = models.DecimalField(max_digits=6, decimal_places=2, default=0,
+                                         help_text="Never below cost + this % (VAT added on top)")
+    min_piece_price = money_field(default=Decimal("0.02"), help_text="Never below this per piece (EUR incl. VAT)")
+    daily_refresh_calls = models.PositiveIntegerField(default=1500,
+                                                      help_text="BrickLink calls the nightly price guide refresh may use")
+    max_age_days = models.PositiveIntegerField(default=14, help_text="Refresh price guide data older than this")
+
+    @classmethod
+    def current(cls) -> "PricingFormula":
+        return cls.objects.order_by("pk").first() or cls.objects.create()

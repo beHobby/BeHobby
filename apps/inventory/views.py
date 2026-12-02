@@ -462,3 +462,135 @@ def _save_draft(purchase: Purchase, data) -> None:
                 setattr(line, k, v)
             line.save(update_fields=list(new) + ["updated_at"])
 
+
+
+PRICING_TABS = [("changes", "Changes"), ("up", "Goes up"), ("down", "Goes down"), ("skipped", "No suggestion")]
+PRICING_TYPES = [("", "All types"), ("P", "Parts"), ("M", "Minifigs"), ("S", "Sets"), ("other", "Other")]
+POINT_ROWS = 5
+
+
+def _points_from_post(post, prefix: str) -> list[list]:
+    points = []
+    for i in range(POINT_ROWS):
+        months, pct = post.get(f"{prefix}_m{i}", "").strip(), post.get(f"{prefix}_p{i}", "").strip()
+        if not months and not pct:
+            continue
+        try:
+            m, p = float(months.replace(",", ".")), float(pct.replace(",", ".").replace("+", ""))
+        except ValueError:
+            raise ValueError(f"Row {i + 1}: enter months and a % as numbers") from None
+        if m <= 0:
+            raise ValueError(f"Row {i + 1}: months must be more than 0")
+        if not -90 <= p <= 300:
+            raise ValueError(f"Row {i + 1}: keep the % between -90 and +300")
+        points.append([m, p])
+    if len(points) < 2:
+        raise ValueError("Give at least two points")
+    if len({m for m, _ in points}) != len(points):
+        raise ValueError("Each months value can be used once")
+    return sorted(points)
+
+
+def _num(n):
+    return int(n) if float(n).is_integer() else n
+
+
+@staff_member_required
+def pricing(request):
+    """The price formula: its settings, what it would change, and applying it to the lots BeSync manages."""
+    import csv
+
+    from django.http import HttpResponse
+
+    from . import repricing
+    from .models import PricingFormula
+
+    formula = PricingFormula.current()
+    if request.method == "POST":
+        action = request.POST.get("action")
+        try:
+            if action == "formula":
+                market_choice = request.POST.get("market", "")
+                if market_choice not in dict(market.MARKETS):
+                    raise ValueError("Unknown market")
+                formula.market = market_choice
+                formula.parts_points = _points_from_post(request.POST, "parts")
+                formula.figs_sets_points = _points_from_post(request.POST, "figs")
+                formula.min_sales = _whole(request.POST.get("min_sales"), "Minimum sales")
+                formula.min_markup_pct = _money(request.POST.get("min_markup_pct")) or Decimal(0)
+                formula.min_piece_price = _money(request.POST.get("min_piece_price")) or Decimal("0.01")
+                formula.daily_refresh_calls = _whole(request.POST.get("daily_refresh_calls"), "Calls per night")
+                if formula.daily_refresh_calls > 4000:
+                    raise ValueError("BrickLink allows 5,000 calls a day and BeSync keeps 1,000 for orders and stock")
+                formula.save()
+                messages.success(request, "Price formula saved.")
+            elif action == "apply":
+                result = repricing.run(formula)
+                done = repricing.apply(result.changes)
+                messages.success(request, f"{done:,} lot price{'s' if done != 1 else ''} changed; "
+                                          "the marketplaces get them with the next sync.")
+        except ValueError as exc:
+            messages.warning(request, str(exc))
+        return redirect(reverse("inventory:pricing") + ("#formula" if action == "formula" else ""))
+
+    result = repricing.run(formula)
+    if request.GET.get("export") == "bricqer":
+        from apps.channels.pricing import BRICQER_MARKUP
+
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="besync-price-formula-for-bricqer.csv"'
+        w = csv.writer(response)
+        w.writerow(["Definition #", "Item Type", "Item ID", "Color ID", "Condition", "Current price", "New price"])
+        for s in result.changes:
+            lot = s.lot
+            if lot.managed_by != Lot.ManagedBy.BRICQER or not lot.bricqer_definition_no:
+                continue
+            factor = 1 + BRICQER_MARKUP / 100
+            w.writerow([lot.bricqer_definition_no, lot.item.get_item_type_display(), lot.item.number, lot.color_id,
+                        lot.condition, f"{lot.price / factor:.2f}", f"{s.price / factor:.2f}"])
+        return response
+
+    tab = request.GET.get("tab") if request.GET.get("tab") in dict(PRICING_TABS) else "changes"
+    kind = request.GET.get("type") if request.GET.get("type") in dict(PRICING_TYPES) else ""
+
+    def type_ok(s):
+        t = s.lot.item.item_type
+        return not kind or (t == kind if kind != "other" else t not in ("P", "M", "S"))
+
+    groups = {
+        "changes": [s for s in result.changes],
+        "up": [s for s in result.changes if s.price > s.lot.price],
+        "down": [s for s in result.changes if s.price < s.lot.price],
+        "skipped": [s for s in result.suggestions if s.skipped],
+    }
+    rows = [s for s in groups[tab] if type_ok(s)]
+    if tab == "skipped":
+        rows.sort(key=lambda s: (s.skipped, s.lot.item.number))
+    else:
+        rows.sort(key=lambda s: -abs(s.change_pct or 0))
+    page = Paginator(rows, PER_PAGE).get_page(request.GET.get("page"))
+    for s in page.object_list:
+        s.image = image_url(s.lot.item, s.lot.color_id)
+    changes = result.changes
+    own = [s for s in changes if s.lot.managed_by == Lot.ManagedBy.OWN]
+    value_now = sum((s.lot.qty * s.lot.price for s in changes), Decimal(0))
+    value_new = sum((s.lot.qty * s.price for s in changes), Decimal(0))
+
+    def rows_of(points):
+        pts = [[_num(m), _num(p)] for m, p in points]
+        return pts + [["", ""]] * (POINT_ROWS - len(pts))
+
+    todo = len(repricing.refresh_queue(formula))
+    return render(request, "inventory/pricing.html", {
+        "formula": formula, "markets": market.MARKETS, "market_label": dict(market.MARKETS).get(formula.market),
+        "parts_rows": rows_of(formula.parts_points), "figs_rows": rows_of(formula.figs_sets_points),
+        "page": page, "tab": tab, "kind": kind, "types": PRICING_TYPES,
+        "tabs": [(k, label, len([s for s in groups[k] if type_ok(s)])) for k, label in PRICING_TABS],
+        "total": len(result.suggestions), "n_changes": len(changes), "n_up": len(groups["up"]),
+        "n_down": len(groups["down"]), "own": len(own), "bricqer": len(changes) - len(own),
+        "value_now": value_now, "value_new": value_new,
+        "waiting": result.count("no price guide yet"), "few": result.count("too few sales"),
+        "locked": result.count("locked"), "todo": todo,
+        "nights": -(-todo * 2 // formula.daily_refresh_calls) if formula.daily_refresh_calls else None,
+        "drafts": _drafts(),
+    })
