@@ -428,6 +428,7 @@ def test_picker_page_route_filters_and_start(staff, orders):
     page = staff.get("/orders/picker/").content.decode()
     assert "Tap the orders you would like to pick" in page and "Pick 0 orders" in page
     assert page.count('name="order"') == 2 and "2 orders total" in page
+    assert 'LABELS = "letters"' in page and '#c8344a' in page and 'data-num="1001"' in page
     # route: only bins starting with Z -> only the order with the set in Z99
     staff.post("/orders/picker/", {"action": "route", "condition": "", "bins": "z", "reverse": "1"})
     prefs = PickerSettings.objects.get()

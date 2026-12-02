@@ -1,3 +1,4 @@
+import json
 from django.contrib import messages
 from django.db.models import Q, Sum
 from django.contrib.admin.views.decorators import staff_member_required
@@ -74,7 +75,7 @@ def picker_home(request):
     all_cards = picker.picker_cards(request.user, prefs, "all")
     return render(request, "sales/picker.html", {
         "cards": cards, "prefs": prefs, "show": show, "country": country, "sort": sort, "q": q,
-        "sorts": PICKER_SORTS, "countries": sorted({c.order.country_code for c in all_cards if c.order.country_code}),
+        "sorts": PICKER_SORTS, "colors": json.dumps(picker.COLORS), "countries": sorted({c.order.country_code for c in all_cards if c.order.country_code}),
         "total_lots": sum(c.route_lots for c in cards if not c.order.hold_reason),
         "total_value": sum((c.route_value for c in cards if not c.order.hold_reason), 0),
         "total_minutes": max(round(sum(c.seconds for c in cards if not c.order.hold_reason) / 60), 1) if cards else 0,
