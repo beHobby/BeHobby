@@ -107,19 +107,41 @@ def pickable(order_ids) -> list[SalesOrder]:
     return [o for o in orders if _card(o).to_pick > 0]
 
 
-def start(order_ids, user=None) -> PickSession | None:
+def start(order_ids, user=None, slots: dict | None = None) -> PickSession | None:
+    """slots: {order id: place on the picking table}, as the picker chose them by selecting orders one by one.
+    Without it, orders get A, B, C… by order number."""
     orders = pickable(order_ids)
     if not orders:
         return None
-    session = PickSession.objects.create(user=user if user and user.is_authenticated else None)
+    keep = {}
+    for o in orders:
+        slot = (slots or {}).get(o.pk)
+        if isinstance(slot, int) and slot >= 0 and slot not in keep.values():
+            keep[str(o.pk)] = slot
+    session = PickSession.objects.create(user=user if user and user.is_authenticated else None, slots=keep)
     session.orders.set(orders)
     return session
 
 
+def parse_slots(text: str) -> dict[int, int]:
+    """"12:0,15:1" -> {12: 0, 15: 1} (from the Picker page)."""
+    out = {}
+    for part in (text or "").split(","):
+        oid, _, slot = part.partition(":")
+        if oid.strip().isdigit() and slot.strip().isdigit():
+            out[int(oid)] = int(slot)
+    return out
+
+
 def session_orders(session, labels=PickerSettings.Labels.LETTERS) -> list[tuple[SalesOrder, str, str]]:
-    """[(order, label, colour)] in order number order."""
-    orders = _orders(session.orders.all().order_by("number"))
-    return [(o, letter_for(i, labels), COLORS[i % len(COLORS)]) for i, o in enumerate(orders)]
+    """[(order, label, colour)]: the places chosen on the Picker page, else by order number."""
+    orders = list(_orders(session.orders.all().order_by("number")))
+    slots = {int(k): v for k, v in (session.slots or {}).items()}
+    used = set(slots.values())
+    free = (i for i in range(len(orders) + len(used) + 1) if i not in used)
+    placed = [(slots[o.pk] if o.pk in slots else next(free), o) for o in orders]
+    placed.sort(key=lambda p: p[0])
+    return [(o, letter_for(i, labels), COLORS[i % len(COLORS)]) for i, o in placed]
 
 
 @dataclass

@@ -447,3 +447,18 @@ def test_picker_page_route_filters_and_start(staff, orders):
     r = staff.post("/orders/picker/", {"order": [orders[1].pk], "action": "print"})
     assert r.url.endswith("/print/") and PickSession.objects.count() == 3
     assert 'class="on">Picker</a>' in staff.get("/orders/picker/").content.decode()
+
+
+def test_picker_page_keeps_the_place_chosen_when_selecting(staff, orders):
+    from apps.sales.models import PickSession
+
+    first, second = orders
+    # selected the later order first: it is A, the other B, also in the pick itself
+    staff.post("/orders/picker/", {"order": [first.pk, second.pk], "slots": f"{second.pk}:0,{first.pk}:1"})
+    session = PickSession.objects.get()
+    assert [(o.pk, letter) for o, letter, _ in picker.session_orders(session)] == [(second.pk, "A"), (first.pk, "B")]
+    assert {r.order.pk: r.letter for r in picker.steps(session)[0].rows} == {second.pk: "A", first.pk: "B"}
+    # a freed place stays free: only C chosen -> C
+    s2 = picker.start([first.pk], slots={first.pk: 2})
+    assert [letter for _, letter, _ in picker.session_orders(s2)] == ["C"]
+    assert picker.parse_slots("5:0, x:1,7:2") == {5: 0, 7: 2}

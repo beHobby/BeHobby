@@ -68,7 +68,7 @@
 <form method="get"><input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="country" value="{{ country }}"><input type="hidden" name="sort" value="{{ sort }}">
   <input type="search" name="q" value="{{ q }}" class="search" placeholder="🔍 Search for an order (number, buyer)"></form>
 
-<form method="post" id="pickform">{% csrf_token %}
+<form method="post" id="pickform">{% csrf_token %}<input type="hidden" name="slots" id="slots">
 {% for c in cards %}{% with held=c.order.hold_reason %}
 <label class="pcard {% if held %}held{% endif %}">
   {% if not held %}<input type="checkbox" name="order" value="{{ c.order.pk }}" data-num="{{ c.order.number }}" data-lots="{{ c.route_lots }}" data-sec="{{ c.seconds }}" data-val="{{ c.route_value|floatformat:'2u' }}">{% endif %}
@@ -96,17 +96,22 @@
   const boxes = [...document.querySelectorAll('#pickform input[name=order]')];
   const sum = document.getElementById('sum'), go = document.getElementById('go'), pr = document.getElementById('print');
   const base = sum.textContent;
+  const slot = {};
   function update() {
     const on = boxes.filter(b => b.checked);
     const lots = on.reduce((a, b) => a + +b.dataset.lots, 0), val = on.reduce((a, b) => a + +b.dataset.val, 0);
     const mins = Math.max(Math.round(on.reduce((a, b) => a + +b.dataset.sec, 0) / 60), 1);
     sum.textContent = on.length ? `${on.length} selected: ~${mins}m for ${lots} lots (€${val.toFixed(2)}).` : base;
-    // Same labels and colours as in the pick itself: by order number, A, B, C… or 1, 2, 3… (your settings)
-    [...on].sort((a, b) => a.dataset.num - b.dataset.num).forEach((b, i) => {
-      const lab = b.closest('.pcard').querySelector('.lab');
+    // Each order keeps the place it got when selected (A, B, C… or 1, 2, 3…, your settings); a place freed by
+    // unselecting goes to the next order selected. The pick uses the same places.
+    boxes.forEach(b => { if (!b.checked) delete slot[b.value]; });
+    on.forEach(b => {
+      if (!(b.value in slot)) { const used = new Set(Object.values(slot)); let i = 0; while (used.has(i)) i++; slot[b.value] = i; }
+      const i = slot[b.value], lab = b.closest('.pcard').querySelector('.lab');
       lab.textContent = LABELS === 'numbers' ? String(i + 1) : String.fromCharCode(65 + i % 26) + (i < 26 ? '' : Math.floor(i / 26));
       lab.style.background = COLORS[i % COLORS.length];
     });
+    document.getElementById('slots').value = Object.entries(slot).map(([k, v]) => `${k}:${v}`).join(',');
     go.disabled = pr.disabled = !on.length;
     go.textContent = `Pick ${on.length} order${on.length === 1 ? '' : 's'}`;
     document.getElementById('selall').textContent = on.length && on.length === boxes.length ? 'Select none' : 'Select all';

@@ -60,7 +60,8 @@ def picker_home(request):
             prefs.reverse_route = request.POST.get("reverse") == "1"
             prefs.save()
             return redirect(request.get_full_path())
-        session = picker.start(request.POST.getlist("order"), request.user)
+        session = picker.start(request.POST.getlist("order"), request.user,
+                               picker.parse_slots(request.POST.get("slots", "")))
         if session is None:
             messages.warning(request, "Choose at least one paid order with something left to pick.")
             return redirect(request.get_full_path())
