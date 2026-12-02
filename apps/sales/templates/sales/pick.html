@@ -40,10 +40,15 @@
   .inline { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .log { width:100%; border-collapse:collapse; font-size:13px; } .log td { padding:4px; border-bottom:1px solid var(--line); }
   .pnote { display:block; margin-top:4px; padding:4px 8px; border-radius:6px; background:#fff3c4; color:#5a4500; font-size:13px; white-space:pre-line; }
+  .hdrform { display:inline; margin:0; } .hdrbtn { background:none; border:0; padding:0; font:inherit; color:var(--accent); cursor:pointer; }
+  .hdrbtn.stop { color:var(--bad); font-size:14px; font-weight:600; }
   .stock3 { display:flex; gap:16px; } .stock3 div span { display:block; font-weight:700; font-size:18px; }
 </style>{% endblock %}
-{% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1>Pick {{ position }} / {{ steps|length }}</h1>
-  <a class="small" href="{% url 'sales:pick_print' session.pk %}" target="_blank">Print</a>{% endblock %}
+{% block header %}<form method="post" class="hdrform">{% csrf_token %}<button class="hdrbtn" name="action" value="leave" title="Leave the session for now: the pick clock stops until you resume it">‹ Leave</button></form>
+  <h1>Pick {{ position }} / {{ steps|length }}</h1>
+  <a class="small" href="{% url 'sales:pick_print' session.pk %}" target="_blank">Print</a>
+  <form method="post" class="hdrform">{% csrf_token %}<button class="hdrbtn stop" name="action" value="stop" title="End this session. What was picked stays picked."
+    onclick="return confirm('Stop this pick session? What was picked stays picked; the rest can be picked again later.')">■ Stop session</button></form>{% endblock %}
 {% block content %}
 {% if hidden %}<p class="card small">Your filter{% if prefs.condition %} ({% if prefs.condition == "N" %}new only{% else %}used only{% endif %}){% endif %}{% if prefs.bins %} (locations {{ prefs.bins }}){% endif %} leaves {{ hidden }} lot{{ hidden|pluralize }} for a later pick. <a href="{% url 'sales:settings' %}?next={{ request.path|urlencode }}">Change</a></p>{% endif %}
 <div class="legend">{% for o, letter, colour, card in cards %}

@@ -81,7 +81,7 @@ def picker_home(request):
         "total_lots": sum(c.route_lots for c in cards),
         "total_value": sum((c.route_value for c in cards), 0),
         "total_minutes": max(round(sum(c.seconds for c in cards) / 60), 1) if cards else 0,
-        "open_picks": PickSession.objects.filter(finished_at=None).order_by("-started_at")[:5]})
+        "open_picks": PickSession.objects.filter(finished_at=None).order_by("-started_at").prefetch_related("orders")[:5]})
 
 
 def _month_stats():
@@ -100,6 +100,8 @@ def _month_stats():
 @staff_member_required
 def pick(request, pk):
     session = get_object_or_404(PickSession, pk=pk)
+    if request.method == "GET" and session.finished_at is None:
+        picker.come_back(session)
     prefs = picker.settings_for(request.user)
     all_steps = picker.steps(session, prefs.labels, prefs)
     step = picker.current(session, all_steps)
@@ -108,6 +110,15 @@ def pick(request, pk):
         if action == "finish":
             picker.finish(session)
             return redirect("sales:orders")
+        if action == "stop":
+            picker.finish(session)
+            messages.success(request, f"{session} stopped. What was picked stays picked; "
+                                      "the orders can be picked again from the Picker.")
+            return redirect("sales:picker")
+        if action == "leave":
+            picker.leave(session)
+            messages.info(request, f"{session} paused. The pick clock stops until you resume it.")
+            return redirect("sales:picker")
         if step is not None and str(step.lot.pk) == request.POST.get("lot"):
             if action == "skip":
                 picker.skip(session, step)
