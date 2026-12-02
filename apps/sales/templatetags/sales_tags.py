@@ -47,3 +47,50 @@ def is_dark(rgb):
     except ValueError:
         return False
     return (0.299 * r + 0.587 * g + 0.114 * b) < 140
+
+
+# Carrier badges: brand colours with the carrier's name, matched on the shipping method text.
+# (key, words to look for, label, background, text colour)
+CARRIERS = [
+    ("mondialrelay", ("mondial relay", "mondialrelay", "mondial-relay"), "Mondial Relay", "#96154a", "#ffffff"),
+    ("bpost", ("bpost", "b-post", "belgian post", "bpack"), "bpost", "#ef2637", "#ffffff"),
+    ("postnl", ("postnl", "post nl"), "PostNL", "#ff6200", "#ffffff"),
+    ("dhl", ("dhl",), "DHL", "#ffcc00", "#d40511"),
+    ("dpd", ("dpd",), "DPD", "#dc0032", "#ffffff"),
+    ("gls", ("gls",), "GLS", "#061ab1", "#ffd100"),
+    ("ups", ("ups",), "UPS", "#351c15", "#ffb500"),
+    ("fedex", ("fedex",), "FedEx", "#4d148c", "#ff6600"),
+    ("colissimo", ("colissimo", "la poste"), "Colissimo", "#ffcd00", "#003da5"),
+    ("royalmail", ("royal mail",), "Royal Mail", "#da202a", "#ffe000"),
+    ("deutschepost", ("deutsche post",), "Deutsche Post", "#ffcc00", "#000000"),
+    ("sendcloud", ("sendcloud",), "Sendcloud", "#0a2540", "#ffffff"),
+]
+
+
+def carrier_of(method: str):
+    import re
+
+    m = (method or "").lower()
+    for key, words, label, bg, fg in CARRIERS:
+        if any(re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", m) for w in words):
+            return key, label, bg, fg
+    return None
+
+
+@register.simple_tag
+def carrier_badge(order, detail=True):
+    """The carrier as a coloured badge, plus how it's delivered (pick-up point / home). Full method on hover."""
+    from django.utils.html import format_html
+
+    method = order.shipping_method or ""
+    if not method:
+        return format_html('<span class="carrier none">No shipping method</span>')
+    found = carrier_of(method)
+    low = method.lower()
+    kind = ("🤝 Collect" if "local" in low or "afhalen" in low or "retrait" in low
+            else "📍 Pick-up point" if order.is_pickup else "🏠 Home")
+    badge = (format_html('<span class="cbadge" style="background:{};color:{}">{}</span>', found[2], found[3], found[1])
+             if found else format_html('<span class="cbadge other">{}</span>', method[:40]))
+    if not detail or not found:
+        return format_html('<span class="carrier" title="{}">{}</span>', method, badge)
+    return format_html('<span class="carrier" title="{}">{} <span class="ckind">{}</span></span>', method, badge, kind)

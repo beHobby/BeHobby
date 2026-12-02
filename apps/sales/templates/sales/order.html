@@ -155,7 +155,7 @@
 
   <div class="card"><h3>Shipping</h3>
     <div class="kv">
-      <span class="k">Method:</span><span>{{ order.shipping_method|default:"–" }}</span>
+      <span class="k">Method:</span><span>{% if order.shipping_method %}{% carrier_badge order %}<br><span class="small muted">{{ order.shipping_method }}</span>{% else %}–{% endif %}</span>
       <span class="k">Ship to:</span><span>{% with a=order.shipping_address %}{% if a %}{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}<br>{{ a.country.name|default:a.country_id }}{% if order.is_pickup and order.pickup_point_id %}<br><span class="small muted">Point {{ order.pickup_point_id }}</span>{% endif %}{% elif order.needs_pickup_point %}<span style="color:var(--warn)"><b>Pick-up point not known yet.</b> Ask the buyer which one, then fill it in below.</span>{% else %}–{% endif %}{% endwith %}
         {% if order.pickup_point_address %}<br><span class="small muted">Pickup point {{ order.pickup_point_id }}: {{ order.pickup_point_address }}</span>{% endif %}</span>
       <span class="k">Insured:</span><span>{% if order.insurance %}✓ €{{ order.insurance|floatformat:2 }} <span class="tag">Customer requested</span>{% else %}–{% endif %}</span>
