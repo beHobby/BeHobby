@@ -261,6 +261,8 @@ class PickSession(models.Model):
     skipped_lots = models.JSONField(default=list, blank=True, help_text="Lots passed without picking everything")
     timings = models.JSONField(default=list, blank=True, help_text="Seconds spent per confirmed lot")
     last_step_at = models.DateTimeField(null=True, blank=True)
+    slots = models.JSONField(default=dict, blank=True,
+                             help_text="order id -> place on the picking table (0 = A / 1), as chosen when selecting")
 
     def __str__(self):
         return f"Pick {self.pk} ({self.started_at:%d/%m %H:%M})"
