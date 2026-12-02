@@ -13,6 +13,7 @@
     <td style="border:0;padding:0;vertical-align:top;width:45%">
       {% with a=order.shipping_address %}{% if a %}
       <b>Ship to</b><br>{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}{% if a.region %}, {{ a.region }}{% endif %}<br>{{ a.country.name }}
+      {% elif order.needs_pickup_point %}<b>Ship to</b><br>{{ order.buyer_name }}<br><i>Pick-up point not known yet</i>
       {% endif %}{% endwith %}
       {% with p=order.pickup_point_address %}{% if p %}
       <br><br><b>Pickup point</b>{% if order.pickup_point_id %} {{ order.pickup_point_id }}{% endif %}<br>{{ p.name }}<br>{{ p.line1 }}<br>{{ p.postal_code }} {{ p.city }}

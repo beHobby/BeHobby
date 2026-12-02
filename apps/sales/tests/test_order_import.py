@@ -41,7 +41,8 @@ def test_shadow_import_records_order_without_touching_stock(bl_channel, stock):
     assert (order.channel_order_ref, order.status, order.currency, order.grand_total) == (
         "777", "to_pick", "EUR", Decimal("5.5"))
     assert order.customer.channel_usernames == {"bricklink": "brickfan"}
-    assert order.shipping_address.country_id == "BE"
+    # BrickLink's one address is the buyer's; Mondial Relay = pick-up point, filled in later
+    assert order.billing_address.country_id == "BE" and order.shipping_address is None and order.is_pickup
     assert order.lines.get().lot == stock["part"]  # matched by item, colour, condition
     assert stock["part"].quantity == 100
     assert not StockMovement.objects.filter(kind="sale").exists()

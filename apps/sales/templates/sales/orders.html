@@ -64,7 +64,7 @@
     {% if key == "to_pick" and cards %}<button type="button" class="btn soft" id="selall">Select all</button>{% endif %}</summary>
   {% for c in cards %}
   <{% if key == "to_pick" %}div data-href="{% url 'sales:order' c.order.pk %}"{% else %}a href="{% url 'sales:order' c.order.pk %}"{% endif %} class="order" data-ch="{{ c.order.channel }}"
-      data-s="{{ c.order.number }} {{ c.order.channel_order_ref }} {{ c.order.buyer_name }} {{ c.order.shipping_address.country_id }}">
+      data-s="{{ c.order.number }} {{ c.order.channel_order_ref }} {{ c.order.buyer_name }} {{ c.order.country_code }}">
     <span class="cb">{% if key == "to_pick" %}<input type="checkbox" title="Select to pick together" aria-label="Select order {{ c.order.number }} to pick" name="order" value="{{ c.order.pk }}" data-lots="{{ c.lots }}" data-units="{{ c.to_pick }}" data-sec="{{ c.seconds }}">{% endif %}</span>
     <span class="mk-c"><span class="mk {{ c.order.channel.kind|mk_class }}" title="{{ c.order.channel }}">{{ c.order.channel.kind|mk_label }}</span></span>
     <span class="when" title="{{ c.order.ordered_at|date:'d/m/Y H:i' }}">{{ c.order.ordered_at|ago }}</span>
@@ -73,7 +73,7 @@
       {% elif key == "waiting" %}<span class="act">Mark as paid →</span>
       {% elif key == "on_hold" %}<span class="act">{{ c.order.hold_reason }}{% if c.order.hold_until %} · {{ c.order.hold_until|date:"d/m" }}{% endif %}</span>
       {% elif key == "to_pack" %}<span class="act">Pack order →</span>{% else %}<span class="act">Mark as shipped →</span>{% endif %}</span>
-    <span class="cty">🌐 {{ c.order.shipping_address.country_id|default:"–" }}</span>
+    <span class="cty">🌐 {{ c.order.country_code|default:"–" }}{% if c.order.needs_pickup_point %} <span title="Pick-up point not known yet">📍?</span>{% endif %}</span>
     <span class="pay" title="{{ c.order.payment_method }}">{{ c.order.payment_method|default:"–" }}</span>
     <span class="pill-c">{% if c.order.payment_state == "partial" %}<span class="pill warn">Part paid</span>{% elif key == "waiting" %}<span class="pill muted">Unpaid</span>
       {% elif key == "on_hold" %}<span class="pill warn">On hold</span>

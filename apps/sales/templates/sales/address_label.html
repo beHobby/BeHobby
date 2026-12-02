@@ -3,5 +3,5 @@
 .l { width: 92mm; } .ref { font-size: 9pt; color: #555; margin-top: 3mm; }</style></head>
 <body onload="window.print()"><div class="l">{% with a=order.shipping_address %}{% if a %}
 <b>{{ a.name }}</b>{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}{% if a.region %}, {{ a.region }}{% endif %}<br><b>{{ a.country.name|upper|default:a.country_id }}</b>
-{% else %}No shipping address{% endif %}{% endwith %}
+{% else %}{% if order.needs_pickup_point %}Pick-up point not known yet{% else %}No shipping address{% endif %}{% endif %}{% endwith %}
 <div class="ref">#{{ order.number }} · {{ order.channel }} {{ order.channel_order_ref }}{% if order.pickup_point_id %} · point {{ order.pickup_point_id }}{% endif %}</div></div></body></html>
