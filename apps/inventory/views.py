@@ -226,9 +226,12 @@ def lot_detail(request, pk):
         "cost_changes": CostAdjustment.objects.filter(batch__lot=lot).select_related("user", "batch").order_by("-at")[:20],
         "market": market.panel(lot.item, lot.color_id, lot.condition, lot.price, _market_for(request.user)),
         "smart": _smart_price(lot),
+        "cost_floor": ((avg_cost * vat.factor()).quantize(Decimal("0.01"), rounding="ROUND_CEILING")
+                       if avg_cost else None),
         **_related(lot),
         "markets": market.MARKETS,
         "platforms": _platforms(lot), "links": catalog_links(lot.item, lot.color_id),
+        "category_chain": lot.item.category.chain() if lot.item.category_id else [],
         "completeness_choices": [c for c in Completeness.choices if c[0]],
     })
 

@@ -135,3 +135,11 @@ def test_lot_page_shows_the_smart_price(client, django_user_model, stock):
     guide(part, sold_qty=600, stock_qty=12000, avg="0.10")
     html = client.get(reverse("inventory:lot", args=[part.pk])).content.decode()
     assert 'data-smart="0.07"' in html and "Smart price" in html and "120 months of stock" in html
+
+
+def test_min_price_button_offers_cost_plus_vat(client, django_user_model, stock):
+    user = django_user_model.objects.create_user("yves", password="x", is_staff=True, is_superuser=True)
+    client.force_login(user)
+    page = client.get(reverse("inventory:lot", args=[stock["set"].pk]))
+    # avg cost (300 + 2 x 320) / 3 = 313.33 excl. VAT -> 379.14 incl. 21% VAT, rounded up to the cent
+    assert page.context["cost_floor"] == Decimal("379.14") and 'data-cost="379.14"' in page.content.decode()
