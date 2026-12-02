@@ -137,17 +137,41 @@ def _put_back(order: SalesOrder) -> bool:
     return returned
 
 
+# Order of the steps; an import never moves an order back (e.g. packed here, still "processing" on the shop).
+FLOW = [SalesOrder.Status.AWAITING_PAYMENT, SalesOrder.Status.TO_PICK, SalesOrder.Status.PACKED,
+        SalesOrder.Status.SHIPPED, SalesOrder.Status.COMPLETED]
+
+
+def _remote_status(r: RemoteOrder) -> str:
+    """A payment date means paid, whatever the platform calls the status (e.g. a pre-order plugin's own)."""
+    if r.status == SalesOrder.Status.AWAITING_PAYMENT and r.paid_at:
+        return SalesOrder.Status.TO_PICK
+    return r.status
+
+
+def _merged_status(local: str, remote: str) -> str:
+    if remote == SalesOrder.Status.CANCELLED or local not in FLOW or remote not in FLOW:
+        return remote
+    return max(local, remote, key=FLOW.index)
+
+
 @transaction.atomic
 def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: OrderImportResult):
+    remote_status = _remote_status(r)
     order = SalesOrder.objects.select_for_update().filter(channel=channel, channel_order_ref=r.ref).first()
     if order is not None:
         flags = list(order.risk_flags)
-        changed = order.status != r.status or order.paid_at != r.paid_at
+        new_status = _merged_status(order.status, remote_status)
+        changed = order.status != new_status or order.paid_at != r.paid_at
         was_cancelled = order.status == SalesOrder.Status.CANCELLED
-        order.status, order.paid_at = r.status, r.paid_at
+        if (r.hold_reason and not order.hold_reason and order.status == SalesOrder.Status.AWAITING_PAYMENT
+                and new_status == SalesOrder.Status.TO_PICK):
+            order.hold_reason = r.hold_reason  # just became a paid pre-order
+            changed = True
+        order.status, order.paid_at = new_status, r.paid_at
         if "fx_rate_missing" in flags or changed:
             _fx(order, flags)
-        if r.status == SalesOrder.Status.CANCELLED and not was_cancelled and _put_back(order):
+        if new_status == SalesOrder.Status.CANCELLED and not was_cancelled and _put_back(order):
             result.stock_returned_orders += 1
         if changed or flags != order.risk_flags:
             order.risk_flags = flags
@@ -162,7 +186,8 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
     billing = _address(r.billing_address) if r.billing_address else None
     order = SalesOrder(
         number=_next_number(), channel=channel, channel_order_ref=r.ref, customer=_customer(channel, r),
-        ordered_at=r.ordered_at or timezone.now(), paid_at=r.paid_at, status=r.status,
+        ordered_at=r.ordered_at or timezone.now(), paid_at=r.paid_at, status=remote_status,
+        hold_reason=r.hold_reason[:200],
         shipping_address=shipping, billing_address=billing, shipping_method=r.shipping_method[:200],
         currency=r.currency or channel.currency, subtotal=r.subtotal, shipping=r.shipping, insurance=r.insurance,
         surcharge=r.surcharge, discount=r.discount, vat_amount=r.vat_amount, grand_total=r.grand_total,
@@ -183,7 +208,7 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
             order=order, lot=lots.get(lot_id), quantity=rl.quantity, unit_price=rl.unit_price,
             description=rl.description or f"{rl.item_type or ''}{rl.number or rl.sku}",
         )
-        if r.status in TAKES_STOCK and _takes_stock(channel, line.lot) and _consume(order, line, flags):
+        if remote_status in TAKES_STOCK and _takes_stock(channel, line.lot) and _consume(order, line, flags):
             result.stock_taken_lines += 1
 
     if flags:

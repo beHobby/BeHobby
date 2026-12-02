@@ -78,6 +78,7 @@ class RemoteOrder:
     shipping_address: RemoteAddress | None = None
     billing_address: RemoteAddress | None = None
     lines: list[RemoteOrderLine] = field(default_factory=list)
+    hold_reason: str = ""  # e.g. "Pre-order": imported paid but not to be picked yet
     raw: dict = field(default_factory=dict, repr=False)
 
 

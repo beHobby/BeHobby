@@ -42,6 +42,8 @@ STATUS_MAP = {
     "refunded": SalesOrder.Status.CANCELLED,
     "failed": SalesOrder.Status.CANCELLED,
 }
+# Statuses added by pre-order plugins (the order is paid, the item comes in later).
+PRE_ORDER_STATUSES = {"pre-ordered", "pre-order", "preorder", "preordered"}
 
 
 def parse_variation_sku(product_sku: str, variation_sku: str):
@@ -219,6 +221,7 @@ class WooCommerceAdapter(ChannelAdapter):
             ordered_at=_when(o.get("date_created_gmt")),
             paid_at=_when(o.get("date_paid_gmt")),
             status=STATUS_MAP.get(o.get("status", ""), SalesOrder.Status.AWAITING_PAYMENT),
+            hold_reason="Pre-order" if o.get("status", "") in PRE_ORDER_STATUSES else "",
             currency=o.get("currency", "EUR"),
             subtotal=subtotal,
             shipping=dec(o.get("shipping_total")) + dec(o.get("shipping_tax")),

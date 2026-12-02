@@ -129,3 +129,31 @@ def test_parse_ecb_inverts_rates():
     rows = parse_ecb(xml)
     assert rows[0] == (date(2026, 11, 27), "USD", Decimal("0.92592593"))
     assert rows[1][1] == "GBP"
+
+
+def _woo(woo_channel, **changes):
+    import_orders(woo_channel, WooCommerceAdapter(woo_channel, session=FakeSession().add(
+        "GET", r"/orders$", [{**WOO_ORDER, **changes}])))
+    return SalesOrder.objects.get()
+
+
+def test_paid_pre_order_is_to_pick_and_on_hold(woo_channel, stock):
+    order = _woo(woo_channel, status="pre-ordered", date_paid_gmt="2026-11-21T10:00:00")
+    assert order.status == "to_pick" and order.hold_reason == "Pre-order"
+
+
+def test_paid_order_with_unknown_status_counts_as_paid(woo_channel, stock):
+    order = _woo(woo_channel, status="pending", date_paid_gmt=None)
+    assert order.status == "awaiting_payment"
+    order = _woo(woo_channel, status="pre-ordered", date_paid_gmt="2026-11-21T10:00:00")
+    assert order.status == "to_pick" and order.hold_reason == "Pre-order"  # became a paid pre-order
+    order = _woo(woo_channel, status="some-plugin-status", date_paid_gmt="2026-11-21T10:00:00")
+    assert order.status == "to_pick"
+
+
+def test_import_never_moves_an_order_back(woo_channel, stock):
+    order = _woo(woo_channel, status="processing", date_paid_gmt="2026-11-21T10:00:00")
+    SalesOrder.objects.filter(pk=order.pk).update(status="packed")
+    assert _woo(woo_channel, status="processing", date_paid_gmt="2026-11-21T10:00:00").status == "packed"
+    assert _woo(woo_channel, status="completed", date_paid_gmt="2026-11-21T10:00:00").status == "completed"
+    assert _woo(woo_channel, status="cancelled", date_paid_gmt="2026-11-21T10:00:00").status == "cancelled"
