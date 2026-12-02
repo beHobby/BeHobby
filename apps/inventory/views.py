@@ -21,7 +21,7 @@ from apps.sales.picking import image_url
 
 from . import browse
 from .models import CostAdjustment, Lot, LotLocation, StockBatch, StockMovement
-from .services import InsufficientStock, set_batch_quantity, set_locations, set_lot_quantity, update_lot
+from .services import InsufficientStock, set_batch_quantity, set_locations, update_lot
 
 PER_PAGE = 50
 
@@ -152,14 +152,6 @@ def lot_detail(request, pk):
                     messages.success(request, "BrickLink price guide updated.")
                 except Exception as exc:  # no channel, no credentials, budget, BrickLink down: say so, change nothing
                     messages.warning(request, f"Couldn't reach BrickLink: {exc}")
-            elif action == "quantity":
-                value = int(request.POST.get("quantity", ""))
-                reason = request.POST.get("reason", "").strip()[:300] or "Counted"
-                change = set_lot_quantity(lot, value, kind=StockMovement.Kind.CORRECTION, reference="inventory",
-                                          user=request.user, reason=reason)
-                if change:
-                    _queue(lot)
-                messages.success(request, f"Quantity {change:+d}, now {lot.quantity}." if change else "Quantity unchanged.")
         except ValueError as exc:
             messages.warning(request, str(exc) if "invalid literal" not in str(exc) else "Enter a whole number.")
         except (InsufficientStock, CostError) as exc:

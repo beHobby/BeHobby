@@ -60,10 +60,11 @@ def test_lot_page_edits_price_locations_and_quantity(staff, stock):
     assert StockMovement.objects.filter(lot=lot, kind="move").count() == 3
     staff.post(url, {"action": "save", "price": "479.99", "bulk": "1", "sale_percent": "0"})
     assert not Lot.objects.get(pk=lot.pk).is_listed  # unticked = stockroom
-    staff.post(url, {"action": "quantity", "quantity": "2", "reason": "Damaged"})
+    first = lot.batches.order_by("received_at").first()
+    staff.post(url, {"action": "batches", f"b{first.pk}": "0", "reason": "Damaged"})
     assert lot.quantity == 2
     m = StockMovement.objects.get(lot=lot, kind="correction")
-    assert (m.quantity, m.reason, m.unit_cost) == (-1, "Damaged", Decimal("300"))  # oldest batch first
+    assert (m.quantity, m.reason, m.unit_cost) == (-1, "Damaged", Decimal("300"))
 
 
 def test_add_stock_review_and_post(staff, stock):

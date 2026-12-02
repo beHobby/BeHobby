@@ -77,7 +77,7 @@
 
 <form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="save">
   <div class="form">
-    <label>Total quantity</label><div class="inl"><b style="font-size:18px">{{ quantity }}</b> <span class="muted small">({{ ordered }} reserved for orders) · change it under batches or <a href="#count">correct the total</a></span></div>
+    <label>Total quantity</label><div class="inl"><b style="font-size:18px">{{ quantity }}</b> <span class="muted small">({{ ordered }} reserved for orders) · change it under batch-level quantities</span></div>
     <label for="bulk">Bulk qty</label><div class="inl"><input class="field" id="bulk" name="bulk" type="number" min="1" value="{{ lot.bulk }}" style="max-width:120px"><span class="small muted">BrickLink minimum buy</span></div>
     {% if lot.item.item_type == "S" %}<label for="completeness">Completeness</label><select class="field" id="completeness" name="completeness" style="max-width:200px">{% for v, l in completeness_choices %}<option value="{{ v }}" {% if lot.completeness == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% endif %}
     <label for="price">Price</label><div class="inl"><div class="pre" style="flex:1;min-width:120px"><span>€</span><input class="field" id="price" name="price" inputmode="decimal" value="{{ lot.price|amount }}"></div>
@@ -173,11 +173,6 @@
   <div class="card"><span class="muted small">Avg cost (FIFO) · margin</span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %} <span class="{% if margin is not None and margin < 0 %}neg{% endif %}" style="font-size:16px">{% if margin is not None %}{{ margin|floatformat:0 }}%{% endif %}</span></b><span class="small muted">margin on your price excl. VAT: €{{ net_price|floatformat:2 }}</span></div>
   <div class="card"><span class="muted small">Stock value</span><b>€{{ sell_value|floatformat:2 }}</b><span class="small muted">cost €{{ cost_value|floatformat:2 }}</span></div>
 </div>
-
-<form method="post" class="card" id="count">{% csrf_token %}<input type="hidden" name="action" value="quantity"><h3>Correct the total</h3>
-  <p class="small muted" style="margin-top:-4px">Counted a different number? Fewer pieces come out of the oldest batch first; extra pieces go into the newest batch at its cost. Bought stock goes through <a href="{% url 'inventory:add' %}">Add stock</a>.</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="field" name="quantity" type="number" min="0" value="{{ quantity }}" style="max-width:110px" aria-label="Total in stock">
-    <input class="field" name="reason" placeholder="Reason" style="flex:1;min-width:140px"><button class="btn">Set</button></div></form>
 
 <details class="card hist" {% if movements|length < 8 %}open{% endif %}><summary>Audit log <span class="count">{{ movements|length|add:cost_changes|length }}</span></summary>
   <div class="tablecard" style="margin:10px -16px -14px;border-radius:0 0 12px 12px;border-left:0;border-right:0;border-bottom:0"><table class="grid"><tr><th>When</th><th>What</th><th class="num">Change</th><th>Reference / reason</th></tr>
