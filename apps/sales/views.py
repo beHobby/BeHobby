@@ -44,6 +44,43 @@ def orders(request):
         "stats": _month_stats() if request.user.is_superuser else None})
 
 
+PICKER_SORTS = [("date", "Order date (oldest first)"), ("date_desc", "Order date (newest first)"),
+                ("lots", "Most lots first"), ("platform", "Marketplace"), ("country", "Country")]
+
+
+@staff_member_required
+def picker_home(request):
+    """The Picker page: tap the orders to pick together, with route filters (condition, bins, reverse)."""
+    prefs = picker.settings_for(request.user)
+    if request.method == "POST":
+        if request.POST.get("action") == "route":
+            prefs.condition = request.POST.get("condition") if request.POST.get("condition") in ("N", "U") else ""
+            prefs.bins = request.POST.get("bins", "").strip()[:200]
+            prefs.reverse_route = request.POST.get("reverse") == "1"
+            prefs.save()
+            return redirect(request.get_full_path())
+        session = picker.start(request.POST.getlist("order"), request.user)
+        if session is None:
+            messages.warning(request, "Choose at least one paid order with something left to pick.")
+            return redirect(request.get_full_path())
+        if request.POST.get("action") == "print":
+            return redirect("sales:pick_print", pk=session.pk)
+        return redirect("sales:pick", pk=session.pk)
+    show = request.GET.get("show") if request.GET.get("show") in ("pickable", "all") else "pickable"
+    country = request.GET.get("country", "").upper()[:2]
+    sort = request.GET.get("sort") if request.GET.get("sort") in dict(PICKER_SORTS) else "date"
+    q = request.GET.get("q", "").strip()
+    cards = picker.picker_cards(request.user, prefs, show, country, sort, q)
+    all_cards = picker.picker_cards(request.user, prefs, "all")
+    return render(request, "sales/picker.html", {
+        "cards": cards, "prefs": prefs, "show": show, "country": country, "sort": sort, "q": q,
+        "sorts": PICKER_SORTS, "countries": sorted({c.order.country_code for c in all_cards if c.order.country_code}),
+        "total_lots": sum(c.route_lots for c in cards if not c.order.hold_reason),
+        "total_value": sum((c.route_value for c in cards if not c.order.hold_reason), 0),
+        "total_minutes": max(round(sum(c.seconds for c in cards if not c.order.hold_reason) / 60), 1) if cards else 0,
+        "open_picks": PickSession.objects.filter(finished_at=None).order_by("-started_at")[:5]})
+
+
 def _month_stats():
     from django.db.models import DecimalField, ExpressionWrapper, F, Sum
 
@@ -135,6 +172,7 @@ def picker_settings(request):
             prefs.confirm_with = request.POST["confirm_with"]
         prefs.condition = request.POST.get("condition", "") if request.POST.get("condition") in ("", "N", "U") else ""
         prefs.bins = request.POST.get("bins", "").strip()[:200]
+        prefs.reverse_route = request.POST.get("reverse_route") == "1"
         prefs.save()
         messages.success(request, "Picker settings saved.")
         return redirect(request.POST.get("next") or "sales:orders")
