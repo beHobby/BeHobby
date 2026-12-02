@@ -249,7 +249,7 @@ def order(request, pk):
     if order.customer_id:
         username = (order.customer.channel_usernames or {}).get(order.channel.kind, "")
     return render(request, "sales/order.html", {
-        "order": order, "rows": rows, "card": picker._card(order), "shipments": order.shipments.all(),
+        "order": order, "rows": rows, "card": picker._card(order), "shipments": order.shipments.all(), "notes": order.messages.order_by("-at", "-id"),
         "S": SalesOrder.Status, "weight": weight, "summary": summary, "batches": batches, "parts": parts, "methods": PAYMENT_METHODS,
         "find": find, "found": found, "next_batch": max((l.batch for l in lines), default=0) + 1, "groups": picker.order_groups(request.user), "stages": STAGES, "picked_by": last_pick.user if last_pick else None,
         "username": username,
@@ -332,6 +332,21 @@ def order_action(request, pk):
             order.pickup_point_id = f["point_id"][:60]
             order.save(update_fields=["shipping_address", "pickup_point_id", "updated_at"])
             messages.success(request, f"Pick-up point saved: {f['point_name']}, {f['city']}.")
+    elif action == "add_note":
+        from .models import OrderMessage
+
+        text = request.POST.get("note", "").strip()
+        if text:
+            OrderMessage.objects.create(order=order, kind=OrderMessage.Kind.INTERNAL, body=text[:5000],
+                                        author=request.user.get_username()[:100], user=request.user,
+                                        at=timezone.now())
+            messages.success(request, "Internal note added. It shows while picking this order.")
+    elif action == "delete_note":
+        from .models import OrderMessage
+
+        OrderMessage.objects.filter(order=order, kind=OrderMessage.Kind.INTERNAL,
+                                    pk=_int(request.POST.get("note_id"))).delete()
+        messages.success(request, "Internal note removed.")
     elif action == "hold":
         reason = request.POST.get("reason", "").strip()[:200] or "Pre-order"
         order.hold_reason = reason

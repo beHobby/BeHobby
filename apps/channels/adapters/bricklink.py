@@ -9,6 +9,7 @@ current quantity, then sends the difference to reach our absolute target.
 import base64
 import hashlib
 import hmac
+import html
 import secrets
 import time
 from datetime import datetime
@@ -150,13 +151,37 @@ class BrickLinkAdapter(ChannelAdapter):
             order_id = s["order_id"]
             detail = self._call("GET", f"/orders/{order_id}", label="/orders/{id}")
             batches = self._call("GET", f"/orders/{order_id}/items", label="/orders/{id}/items") or []
-            orders.append(self._order(detail, _numbered(batches)))
+            order = self._order(detail, _numbered(batches))
+            order.messages = self._messages(order_id)
+            orders.append(order)
         return orders
 
     def fetch_order(self, ref: str) -> RemoteOrder:
         detail = self._call("GET", f"/orders/{ref}", label="/orders/{id}")
         batches = self._call("GET", f"/orders/{ref}/items", label="/orders/{id}/items") or []
-        return self._order(detail, _numbered(batches))
+        order = self._order(detail, _numbered(batches))
+        order.messages = self._messages(ref)
+        return order
+
+    def _messages(self, order_id) -> list[dict] | None:
+        """The messages buyer and seller sent about the order (None when BrickLink refuses)."""
+        from apps.channels.http import ChannelError
+
+        try:
+            rows = self._call("GET", f"/orders/{order_id}/messages", label="/orders/{id}/messages") or []
+        except ChannelError:
+            return None
+        out = [{"from": m.get("from", ""), "subject": html.unescape(m.get("subject", "") or ""),
+                "body": html.unescape(m.get("body", "") or ""), "sent_at": m.get("dateSent", "")} for m in rows]
+        try:
+            feedback = self._call("GET", f"/orders/{order_id}/feedback", label="/orders/{id}/feedback") or []
+        except ChannelError:
+            feedback = []
+        ratings = {0: "Praise", 1: "Neutral", 2: "Complaint"}
+        out += [{"from": f.get("from", ""), "subject": f"Feedback: {ratings.get(f.get('rating'), '')}".strip(": "),
+                 "body": html.unescape(f.get("comment", "") or ""), "sent_at": f.get("date_rated", ""),
+                 "feedback": True} for f in feedback]
+        return out
 
     @staticmethod
     def _order(d: dict, items: list[dict]) -> RemoteOrder:
@@ -194,6 +219,7 @@ class BrickLinkAdapter(ChannelAdapter):
             buyer_email=d.get("buyer_email", ""),
             shipping_method=shipping.get("method", ""),
             payment_method=payment.get("method", ""),
+            seller_remarks=html.unescape(d.get("remarks") or ""),
             shipping_address=address,
             lines=[
                 RemoteOrderLine(

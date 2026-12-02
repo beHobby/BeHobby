@@ -27,7 +27,7 @@ from apps.core.models import Country, JobRun
 from apps.inventory.models import Lot
 from apps.inventory.services import Consumption, InsufficientStock, consume_fifo, return_to_batches
 
-from .models import PICKUP_WORDS, Address, Customer, OrderLine, OrderLineCost, SalesOrder
+from .models import PICKUP_WORDS, Address, Customer, OrderLine, OrderLineCost, OrderMessage, SalesOrder
 
 CURSOR_OVERLAP = timedelta(minutes=10)
 TAKES_STOCK = {SalesOrder.Status.AWAITING_PAYMENT, SalesOrder.Status.TO_PICK, SalesOrder.Status.PACKED,
@@ -173,6 +173,42 @@ def _relink_lines(order: SalesOrder, r: RemoteOrder | None, matcher: LotMatcher)
 AMOUNTS = ["subtotal", "shipping", "insurance", "surcharge", "discount", "vat_amount", "grand_total"]
 
 
+def _sync_notes(order: SalesOrder, r: RemoteOrder) -> bool:
+    """The buyer's note, the platform remarks and the platform messages (new ones are added, none removed)."""
+    changed = False
+    for f in ("buyer_note", "seller_remarks"):
+        value = (getattr(r, f, "") or "").strip()
+        if value and getattr(order, f) != value:
+            setattr(order, f, value)
+            changed = True
+    if r.messages and order.pk:
+        known = {(m.at, m.subject, m.body) for m in order.messages.exclude(kind=OrderMessage.Kind.INTERNAL)}
+        buyer = (r.buyer_username or "").lower()
+        for m in r.messages:
+            at = _parse_time(m.get("sent_at")) or order.ordered_at
+            subject, body = (m.get("subject") or "")[:300], m.get("body") or ""
+            if (at, subject, body) in known or not (subject or body):
+                continue
+            who = m.get("from") or ""
+            OrderMessage.objects.create(
+                order=order, at=at, subject=subject, body=body, author=who[:100],
+                kind=OrderMessage.Kind.FEEDBACK if m.get("feedback") else
+                OrderMessage.Kind.BUYER if buyer and who.lower() == buyer else OrderMessage.Kind.SELLER)
+            known.add((at, subject, body))
+            changed = True
+    return changed
+
+
+def _parse_time(value):
+    if not value:
+        return None
+    try:
+        when = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when if timezone.is_aware(when) else timezone.make_aware(when)
+
+
 BUYER_ADDRESS_ONLY = ("bricklink", "brickowl")
 
 
@@ -277,6 +313,8 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
                 changed = True
         if split_buyer_address(order):
             changed = True
+        if _sync_notes(order, r):
+            changed = True
         if _add_new_batches(order, r, matcher, flags):
             changed = True
         if _relink_lines(order, r, matcher):
@@ -333,6 +371,8 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
     )
     _fx(order, flags)
     order.save()
+    if _sync_notes(order, r):
+        order.save(update_fields=["buyer_note", "seller_remarks"])
 
     lots = {}
     for rl in r.lines:

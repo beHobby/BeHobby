@@ -64,6 +64,16 @@
   #paydlg .box label { font-weight:600; } #paydlg .box input, #paydlg .box select { width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; background:var(--card); color:var(--text); }
   @media (max-width:520px) { #paydlg .box { grid-template-columns:1fr; } #paydlg .big { font-size:38px; } }
   .pickupf { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-top:8px; } .pickupf .wide, .pickupf button { grid-column:1 / -1; } .pickupf input { width:100%; min-width:0; box-sizing:border-box; }
+  .msgs .mhead { display:flex; align-items:center; justify-content:space-between; } .msgs h3 { margin:0; }
+  .msgs .plus { background:none; border:0; font-size:26px; cursor:pointer; color:var(--text); line-height:1; }
+  #addnote { display:grid; gap:8px; margin:10px 0; } #addnote[hidden] { display:none; } #addnote textarea { font:inherit; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); }
+  .msg { border-top:1px solid var(--line); } .msg summary { list-style:none; display:flex; align-items:center; gap:10px; padding:10px 4px; cursor:pointer; }
+  .msg summary::-webkit-details-marker { display:none; }
+  .msg .ic { width:22px; text-align:center; } .msg .pv { flex:1; min-width:0; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .msg .dt { color:var(--muted); font-size:14px; white-space:nowrap; } .msg[open] .pv { visibility:hidden; }
+  .msg .body { padding:0 4px 12px 36px; } .msg.internal { background:color-mix(in srgb, var(--warn) 10%, transparent); } .msg.buyer > summary b { color:var(--accent); }
+  .tag2 { font-size:11px; font-weight:700; padding:1px 8px; border-radius:999px; background:var(--line); }
+  .linkbtn { background:none; border:0; color:var(--bad); cursor:pointer; padding:0; font:inherit; font-size:13px; margin-top:6px; }
 </style>{% endblock %}
 {% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1></h1>{% endblock %}
 {% block content %}
@@ -189,6 +199,25 @@
       <tr><td>Items:</td>{% for n in summary.items %}<td>{{ n }}</td>{% endfor %}</tr></table>
     {% if order.payment_state != "paid" %}<button type="button" class="btn" style="margin-top:12px" onclick="openPay()">Mark as paid…</button>{% endif %}
   </div>
+</div>
+
+<div class="card msgs" id="notes"><div class="mhead"><h3>Messages &amp; notes</h3>
+  <button type="button" class="plus" title="Add an internal note" onclick="document.getElementById('addnote').toggleAttribute('hidden');document.querySelector('#addnote textarea').focus()">+</button></div>
+  <form method="post" action="{% url 'sales:order_action' order.pk %}" id="addnote" {% if notes or order.buyer_note %}hidden{% endif %}>{% csrf_token %}
+    <textarea name="note" rows="3" placeholder="Internal note, e.g. pack each batch in a separate bag. Only you see it, also while picking." required></textarea>
+    <button class="btn primary" name="action" value="add_note">Add note</button></form>
+  {% if order.buyer_note %}<details class="msg buyer" open><summary><span class="ic">✉</span><b>{{ order.buyer_name|default:"Buyer" }}</b> <span class="tag2">Note with the order</span>
+    <span class="pv">— {{ order.buyer_note|truncatechars:120 }}</span><span class="dt">{{ order.ordered_at|date:"d M Y" }}</span></summary><div class="body">{{ order.buyer_note|linebreaksbr }}</div></details>{% endif %}
+  {% for m in notes %}<details class="msg {{ m.kind }}" {% if m.kind == "internal" %}open{% endif %}><summary>
+    <span class="ic">{% if m.kind == "internal" %}📝{% elif m.kind == "feedback" %}★{% else %}💬{% endif %}</span>
+    <b>{% if m.kind == "feedback" %}Feedback{% else %}{{ m.author|default:m.get_kind_display }}{% endif %}</b>{% if m.kind == "internal" %} <span class="tag2">Internal</span>{% endif %}
+    <span class="pv">— {% if m.subject and m.kind != "feedback" %}{{ m.subject }}: {% endif %}{{ m.body|striptags|truncatechars:120 }}</span><span class="dt">{{ m.at|date:"d M Y" }}</span></summary>
+    <div class="body">{% if m.kind == "feedback" %}<b>{{ m.subject }}</b> from {{ m.author }}<br>{% elif m.subject %}<b>{{ m.subject }}</b><br>{% endif %}{{ m.body|linebreaksbr }}
+      {% if m.kind == "internal" %}<form method="post" action="{% url 'sales:order_action' order.pk %}" class="del">{% csrf_token %}<input type="hidden" name="note_id" value="{{ m.pk }}">
+        <button class="linkbtn" name="action" value="delete_note" onclick="return confirm('Remove this note?')">Remove note</button></form>{% endif %}</div></details>
+  {% endfor %}
+  {% if order.seller_remarks %}<p class="small muted" style="margin:10px 0 0">Remarks on {{ order.channel }}: {{ order.seller_remarks }}</p>{% endif %}
+  {% if not notes and not order.buyer_note and not order.seller_remarks %}<p class="small muted">No messages yet. Messages from {{ order.channel }} appear here after the next import or "Pull changes".</p>{% endif %}
 </div>
 
 {% for bt in batches %}

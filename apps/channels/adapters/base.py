@@ -82,6 +82,9 @@ class RemoteOrder:
     hold_reason: str = ""  # e.g. "Pre-order": imported paid but not to be picked yet
     hold_until: date | None = None  # expected date, when the platform gives one
     hold_released: bool = False  # the platform says the held order may now be picked
+    buyer_note: str = ""  # what the buyer wrote with the order (packing wishes…)
+    seller_remarks: str = ""  # the platform's own remarks field (BrickLink "remarks")
+    messages: list[dict] | None = None  # [{"from", "subject", "body", "sent_at"}]; None = not fetched
     raw: dict = field(default_factory=dict, repr=False)
 
 

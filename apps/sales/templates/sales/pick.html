@@ -39,6 +39,7 @@
   .opts .box h3 { font-size:14px; margin:0 0 8px; }
   .inline { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .log { width:100%; border-collapse:collapse; font-size:13px; } .log td { padding:4px; border-bottom:1px solid var(--line); }
+  .pnote { display:block; margin-top:4px; padding:4px 8px; border-radius:6px; background:#fff3c4; color:#5a4500; font-size:13px; white-space:pre-line; }
   .stock3 { display:flex; gap:16px; } .stock3 div span { display:block; font-weight:700; font-size:18px; }
 </style>{% endblock %}
 {% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1>Pick {{ position }} / {{ steps|length }}</h1>
@@ -47,7 +48,8 @@
 {% if hidden %}<p class="card small">Your filter{% if prefs.condition %} ({% if prefs.condition == "N" %}new only{% else %}used only{% endif %}){% endif %}{% if prefs.bins %} (locations {{ prefs.bins }}){% endif %} leaves {{ hidden }} lot{{ hidden|pluralize }} for a later pick. <a href="{% url 'sales:settings' %}?next={{ request.path|urlencode }}">Change</a></p>{% endif %}
 <div class="legend">{% for o, letter, colour, card in cards %}
   <a class="o" href="{% url 'sales:order' o.pk %}"><span class="letter" style="background:{{ colour }}">{{ letter }}</span>
-    <span><b>{{ o.buyer_name }}</b><br><span class="small muted">{{ o.channel }} {{ o.channel_order_ref }} · {{ card.picked }}/{{ card.units }}</span></span></a>
+    <span><b>{{ o.buyer_name }}</b><br><span class="small muted">{{ o.channel }} {{ o.channel_order_ref }} · {{ card.picked }}/{{ card.units }}</span>
+    {% for n in o.notes_for_picking %}<span class="pnote">📝 {{ n }}</span>{% endfor %}</span></a>
 {% endfor %}</div>
 
 {% if not step %}<div class="card"><h2 style="margin-top:0">Pick round done</h2>
@@ -99,6 +101,7 @@
       <span class="letter big" style="background:{{ r.color }}">{{ r.letter }}</span>
       <div class="who"><b>{{ r.order.buyer_name }}</b>
         <span class="small muted">{{ r.order.channel }} {{ r.order.channel_order_ref }}</span>{% if r.order.has_batches %} <span class="batchtag">Batch {{ r.line.batch }}</span>{% endif %}
+        {% for n in r.order.notes_for_picking %}<span class="pnote">📝 {{ n }}</span>{% endfor %}
         <span class="state"></span></div>
       <input type="number" inputmode="numeric" min="0" max="{{ r.line.to_pick }}" name="q{{ r.line.pk }}"
              {% if prefs.confirm_with == "quantity" %}value="" placeholder="{{ r.line.to_pick }}"{% else %}value="{{ r.line.to_pick }}"{% endif %}>
