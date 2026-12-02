@@ -61,7 +61,8 @@ def picker_home(request):
             prefs.save()
             return redirect(request.get_full_path())
         session = picker.start(request.POST.getlist("order"), request.user,
-                               picker.parse_slots(request.POST.get("slots", "")))
+                               picker.parse_slots(request.POST.get("slots", "")),
+                               any_open=request.POST.get("show") == "all")
         if session is None:
             messages.warning(request, "Choose at least one paid order with something left to pick.")
             return redirect(request.get_full_path())
@@ -77,9 +78,9 @@ def picker_home(request):
     return render(request, "sales/picker.html", {
         "cards": cards, "prefs": prefs, "show": show, "country": country, "sort": sort, "q": q,
         "sorts": PICKER_SORTS, "colors": json.dumps(picker.COLORS), "countries": sorted({c.order.country_code for c in all_cards if c.order.country_code}),
-        "total_lots": sum(c.route_lots for c in cards if not c.order.hold_reason),
-        "total_value": sum((c.route_value for c in cards if not c.order.hold_reason), 0),
-        "total_minutes": max(round(sum(c.seconds for c in cards if not c.order.hold_reason) / 60), 1) if cards else 0,
+        "total_lots": sum(c.route_lots for c in cards),
+        "total_value": sum((c.route_value for c in cards), 0),
+        "total_minutes": max(round(sum(c.seconds for c in cards) / 60), 1) if cards else 0,
         "open_picks": PickSession.objects.filter(finished_at=None).order_by("-started_at")[:5]})
 
 
