@@ -66,6 +66,9 @@ class SalesOrder(TimeStamped):
     paid_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.AWAITING_PAYMENT)
     archived_at = models.DateTimeField(null=True, blank=True)
+    hold_reason = models.CharField(max_length=200, blank=True,
+                                   help_text="Set = on hold (e.g. pre-order waiting for stock): not pickable")
+    hold_until = models.DateField(null=True, blank=True, help_text="Expected date, e.g. when the set comes in")
 
     shipping_address = models.ForeignKey(Address, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     billing_address = models.ForeignKey(Address, null=True, blank=True, on_delete=models.PROTECT, related_name="+")

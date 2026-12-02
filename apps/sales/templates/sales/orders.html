@@ -1,4 +1,5 @@
 {% extends "sales/base.html" %}
+{% load sales_tags %}
 {% block head %}<style>
   .order { display:flex; align-items:center; gap:12px; }
   .order input[type=checkbox] { width:24px; height:24px; flex:none; }
@@ -14,6 +15,9 @@
   .filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; } .filters input, .filters select { flex:1; min-width:140px; font:inherit; padding:8px 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); }
   .alert { border-color:var(--warn); } .alert summary { cursor:pointer; font-weight:600; }
   .badge.bad { background:var(--bad); color:#fff; }
+  .flow { display:flex; gap:6px; overflow-x:auto; margin-bottom:12px; padding-bottom:2px; }
+  .flow a { flex:1; min-width:max-content; display:flex; align-items:center; gap:6px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; color:var(--text); font-size:14px; }
+  .flow a b { color:var(--muted); }
   @media (max-width:600px) { .order .nums { gap:8px; } .hide-sm { display:none; } }
 </style>{% endblock %}
 {% block content %}
@@ -29,8 +33,24 @@
 {% if open_picks %}<div class="card"><b>Picks in progress:</b>
   {% for s in open_picks %}<a class="btn soft" style="margin:4px" href="{% url 'sales:pick' s.pk %}">{{ s }}</a>{% endfor %}</div>{% endif %}
 
+<nav class="flow">{% for key, label in stages %}<a href="#{{ key }}"><b>{{ forloop.counter }}</b> {{ label }} <span class="count">{{ groups|get_item:key|length }}</span></a>{% endfor %}</nav>
+
+<h2 id="waiting">1. Waiting for payment <span class="count">{{ groups.waiting|length }}</span></h2>
+{% for c in groups.waiting %}<a class="card order" data-ch="{{ c.order.channel }}" data-s="{{ c.order.number }} {{ c.order.channel_order_ref }} {{ c.order.buyer_name }} {{ c.order.shipping_address.country_id }}" href="{% url 'sales:order' c.order.pk %}"><div class="who"><b>{{ c.order.channel }} {{ c.order.channel_order_ref }}</b>
+  <span class="muted">#{{ c.order.number }} · {% if c.order.buyer_name %}{{ c.order.buyer_name }} · {% endif %}{{ c.order.ordered_at|date:"d/m" }}</span></div>
+  <span class="muted small">{{ c.value|floatformat:2 }} {{ c.order.currency }}</span></a>
+{% empty %}<p class="muted small">None.</p>{% endfor %}
+
+<h2 id="on_hold">2. On hold, pre-orders <span class="count">{{ groups.on_hold|length }}</span></h2>
+{% for c in groups.on_hold %}<a class="card order" data-ch="{{ c.order.channel }}" data-s="{{ c.order.number }} {{ c.order.channel_order_ref }} {{ c.order.buyer_name }} {{ c.order.shipping_address.country_id }}" href="{% url 'sales:order' c.order.pk %}"><div class="who"><b>{{ c.order.channel }} {{ c.order.channel_order_ref }}</b>
+  <span class="muted">#{{ c.order.number }} · {{ c.order.buyer_name }}</span><br>
+  <span class="badge warn">{{ c.order.hold_reason }}{% if c.order.hold_until %}, expected {{ c.order.hold_until|date:"d/m/Y" }}{% endif %}</span>
+  {% if c.missing %}<span class="badge bad">Stock short</span>{% endif %}</div>
+  <span class="muted small">{{ c.value|floatformat:2 }} {{ c.order.currency }}</span></a>
+{% empty %}<p class="muted small">None.</p>{% endfor %}
+
 <form method="post">{% csrf_token %}
-<h2>To be picked <span class="count">{{ groups.to_pick|length }}</span></h2>
+<h2 id="to_pick">3. To be picked <span class="count">{{ groups.to_pick|length }}</span></h2>
 {% for c in groups.to_pick %}
   <label class="card order" data-ch="{{ c.order.channel }}" data-s="{{ c.order.number }} {{ c.order.channel_order_ref }} {{ c.order.buyer_name }} {{ c.order.shipping_address.country_id }}">
     <input type="checkbox" name="order" value="{{ c.order.pk }}" data-lots="{{ c.lots }}" data-units="{{ c.to_pick }}" data-sec="{{ c.seconds }}">
@@ -48,20 +68,14 @@
   <button class="btn primary" id="go" disabled>Pick</button></div>{% endif %}
 </form>
 
-<h2>Picked, to pack <span class="count">{{ groups.to_pack|length }}</span></h2>
+<h2 id="to_pack">4. Picked, to pack <span class="count">{{ groups.to_pack|length }}</span></h2>
 {% for c in groups.to_pack %}<a class="card order" data-ch="{{ c.order.channel }}" data-s="{{ c.order.number }} {{ c.order.channel_order_ref }} {{ c.order.buyer_name }} {{ c.order.shipping_address.country_id }}" href="{% url 'sales:order' c.order.pk %}"><div class="who"><b>{{ c.order.channel }} {{ c.order.channel_order_ref }}</b>
   <span class="muted">#{{ c.order.number }} · {{ c.order.buyer_name }}</span></div><span class="badge ok">Picked</span></a>
 {% empty %}<p class="muted small">None.</p>{% endfor %}
 
-<h2>Packed, to ship <span class="count">{{ groups.packed|length }}</span></h2>
+<h2 id="packed">5. Packed, to ship <span class="count">{{ groups.packed|length }}</span></h2>
 {% for c in groups.packed %}<a class="card order" data-ch="{{ c.order.channel }}" data-s="{{ c.order.number }} {{ c.order.channel_order_ref }} {{ c.order.buyer_name }} {{ c.order.shipping_address.country_id }}" href="{% url 'sales:order' c.order.pk %}"><div class="who"><b>{{ c.order.channel }} {{ c.order.channel_order_ref }}</b>
   <span class="muted">#{{ c.order.number }} · {{ c.order.buyer_name }}{% if c.order.shipping_method %} · {{ c.order.shipping_method }}{% endif %}</span></div><span class="badge">Packed</span></a>
-{% empty %}<p class="muted small">None.</p>{% endfor %}
-
-<h2>Waiting for payment <span class="count">{{ groups.waiting|length }}</span></h2>
-{% for c in groups.waiting %}<a class="card order" data-ch="{{ c.order.channel }}" data-s="{{ c.order.number }} {{ c.order.channel_order_ref }} {{ c.order.buyer_name }} {{ c.order.shipping_address.country_id }}" href="{% url 'sales:order' c.order.pk %}"><div class="who"><b>{{ c.order.channel }} {{ c.order.channel_order_ref }}</b>
-  <span class="muted">#{{ c.order.number }} · {% if c.order.buyer_name %}{{ c.order.buyer_name }} · {% endif %}{{ c.order.ordered_at|date:"d/m" }}</span></div>
-  <span class="muted small">{{ c.value|floatformat:2 }} {{ c.order.currency }}</span></a>
 {% empty %}<p class="muted small">None.</p>{% endfor %}
 
 <script>

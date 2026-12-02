@@ -18,6 +18,10 @@ def _int(value):
         return None
 
 
+STAGES = [("waiting", "Waiting for payment"), ("on_hold", "On hold"), ("to_pick", "To be picked"),
+          ("to_pack", "To pack"), ("packed", "To ship")]
+
+
 @staff_member_required
 def orders(request):
     if request.method == "POST":
@@ -30,7 +34,7 @@ def orders(request):
     open_picks = PickSession.objects.filter(finished_at=None).order_by("-started_at")[:5]
     channels = sorted({str(c.order.channel) for cards in groups.values() for c in cards})
     return render(request, "sales/orders.html", {
-        "groups": groups, "open_picks": open_picks, "channels": channels,
+        "groups": groups, "open_picks": open_picks, "channels": channels, "stages": STAGES,
         "missing": sorted(picker.missing_stock().values(), key=lambda m: (m[0].item.number, m[0].pk)),
         "stats": _month_stats() if request.user.is_superuser else None})
 
@@ -167,13 +171,23 @@ def order_action(request, pk):
         session = picker.start([order.pk], request.user)
         if session:
             return redirect("sales:pick", pk=session.pk)
-        messages.warning(request, "Nothing left to pick, or the order isn't paid.")
+        messages.warning(request, "Nothing left to pick, the order isn't paid, or it is on hold.")
     elif action == "paid":
         if order.status == SalesOrder.Status.AWAITING_PAYMENT:
             order.status = SalesOrder.Status.TO_PICK
             order.paid_at = order.paid_at or timezone.now()
             order.save(update_fields=["status", "paid_at", "updated_at"])
             messages.success(request, f"Order #{order.number} marked as paid.")
+    elif action == "hold":
+        reason = request.POST.get("reason", "").strip()[:200] or "Pre-order"
+        order.hold_reason = reason
+        order.hold_until = request.POST.get("until") or None
+        order.save(update_fields=["hold_reason", "hold_until", "updated_at"])
+        messages.success(request, f"Order #{order.number} is on hold: {reason}.")
+    elif action == "release":
+        order.hold_reason, order.hold_until = "", None
+        order.save(update_fields=["hold_reason", "hold_until", "updated_at"])
+        messages.success(request, f"Order #{order.number} released: it can be picked.")
     elif action == "pack":
         if picking.mark_packed([order]):
             messages.success(request, f"Order #{order.number} packed.")
