@@ -1,0 +1,126 @@
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.channels.models import MarketInfo, SyncOutbox
+from apps.inventory import repricing
+from apps.inventory.models import Lot, LotPriceHistory, PricingFormula
+from apps.inventory.repricing import percent_for
+
+
+def guide(lot, *, sold_qty, stock_qty, avg, times=50, market="eu", color=None):
+    color = lot.color_id if color is None else color
+    now = timezone.now()
+    MarketInfo.objects.create(item=lot.item, color_id=color, condition=lot.condition, kind="sold", market=market,
+                              data={"unit_quantity": times, "total_quantity": sold_qty, "qty_avg_price": avg},
+                              fetched_at=now)
+    MarketInfo.objects.create(item=lot.item, color_id=color, condition=lot.condition, kind="stock", market=market,
+                              data={"unit_quantity": 10, "total_quantity": stock_qty}, fetched_at=now)
+
+
+def test_percent_follows_the_points_smoothly():
+    pts = [(6, 15), (12, 10), (24, 0), (48, -15), (120, -30)]
+    assert percent_for(2, pts) == 15 and percent_for(500, pts) == -30
+    assert percent_for(24, pts) == 0
+    assert percent_for(12 * 2 ** 0.5, pts) == pytest.approx(5)  # halfway on a log scale between 12 and 24
+    assert percent_for(23.9, pts) > 0 > percent_for(24.1, pts)  # no jump around a point
+
+
+def test_part_overstocked_goes_below_market_set_selling_fast_goes_above(db, stock):
+    part, set_lot = stock["part"], stock["set"]
+    guide(part, sold_qty=600, stock_qty=12000, avg="0.10")  # 100 sold/month, 120 months of stock -> -30%
+    guide(set_lot, sold_qty=60, stock_qty=30, avg="600", color=0)  # 3 months -> +20%
+    run = repricing.run()
+    by_lot = {s.lot.pk: s for s in run.suggestions}
+    assert by_lot[part.pk].months == 120 and by_lot[part.pk].price == Decimal("0.07")
+    assert by_lot[set_lot.pk].price == Decimal("720.00")
+
+
+def test_floors_and_locked_lots(db, stock):
+    part, set_lot = stock["part"], stock["set"]
+    guide(part, sold_qty=600, stock_qty=12000, avg="0.02")  # -30% -> 0.014, below cost 0.02 + 21% VAT
+    guide(set_lot, sold_qty=60, stock_qty=30, avg="600", color=0)
+    set_lot.price_locked = True
+    set_lot.save()
+    by_lot = {s.lot.pk: s for s in repricing.run().suggestions}
+    assert (by_lot[part.pk].price, by_lot[part.pk].floor) == (Decimal("0.03"), "cost")
+    assert by_lot[set_lot.pk].price is None and by_lot[set_lot.pk].skipped == "locked"
+    part.min_price = Decimal("0.05")
+    part.save()
+    s = repricing.run().suggestions
+    assert {x.lot.pk: x for x in s}[part.pk].floor == "min price"
+
+
+def test_too_few_sales_falls_back_to_worldwide(db, stock):
+    part = stock["part"]
+    guide(part, sold_qty=3, stock_qty=100, avg="0.50", times=2)
+    s = {x.lot.pk: x for x in repricing.run().suggestions}[part.pk]
+    assert s.skipped == "too few sales"
+    guide(part, sold_qty=600, stock_qty=2400, avg="0.10", market="")  # 24 months -> market price
+    s = {x.lot.pk: x for x in repricing.run().suggestions}[part.pk]
+    assert s.guide.market == "" and s.price == Decimal("0.10")
+
+
+def test_apply_changes_only_lots_besync_manages(db, stock, bl_channel):
+    part, set_lot = stock["part"], stock["set"]
+    guide(part, sold_qty=600, stock_qty=12000, avg="0.10")
+    guide(set_lot, sold_qty=60, stock_qty=30, avg="600", color=0)
+    set_lot.managed_by = Lot.ManagedBy.BRICQER
+    set_lot.save()
+    run = repricing.run()
+    assert repricing.apply(run.changes) == 1
+    part.refresh_from_db()
+    set_lot.refresh_from_db()
+    assert part.price == Decimal("0.07") and set_lot.price == Decimal("499.99")
+    assert LotPriceHistory.objects.get(lot=part).source == "price formula"
+
+
+class FakeBL:
+    def __init__(self):
+        self.calls = []
+
+    def _call(self, method, path, params=None, label=None):
+        self.calls.append((path, params))
+        sold = params["guide_type"] == "sold"
+        return {"unit_quantity": 3 if sold else 9, "total_quantity": 30 if sold else 90, "qty_avg_price": "0.08"}
+
+
+def test_nightly_refresh_fetches_missing_first_within_the_call_limit(db, stock):
+    part, set_lot = stock["part"], stock["set"]
+    old = timezone.now() - timedelta(days=30)
+    guide(set_lot, sold_qty=60, stock_qty=30, avg="600", color=0)
+    MarketInfo.objects.filter(item=set_lot.item).update(fetched_at=old)
+    formula = PricingFormula.current()
+    assert [k[0] for k in repricing.refresh_queue(formula)] == [part.item, set_lot.item]
+    bl = FakeBL()
+    r = repricing.refresh_guides(formula, max_calls=4, adapter=bl)
+    # the part (missing) first: 2 EU calls, then 2 worldwide because it had only 3 sales; the set waits
+    assert (r.fetched, r.world, r.calls, r.left, r.stopped) == (1, 1, 4, 1, "call limit")
+    assert bl.calls[0][1]["region"] == "eu" and "region" not in bl.calls[2][1]
+    assert MarketInfo.objects.filter(item=part.item, market="eu", kind="sold").exists()
+
+
+def test_pricing_page_saves_the_formula_and_exports_bricqer_prices(client, django_user_model, stock):
+    user = django_user_model.objects.create_user("yves", password="x", is_staff=True, is_superuser=True)
+    client.force_login(user)
+    part = stock["part"]
+    part.managed_by, part.bricqer_definition_no = Lot.ManagedBy.BRICQER, 1257
+    part.save()
+    guide(part, sold_qty=600, stock_qty=12000, avg="0.10")
+    url = reverse("inventory:pricing")
+    page = client.get(url)
+    assert page.status_code == 200 and page.context["n_changes"] == 1 and page.context["bricqer"] == 1
+    csv = client.get(url, {"export": "bricqer"}).content.decode()
+    assert "1257,Part,3001,11,U,0.05,0.06" in csv  # 0.07 incl. Bricqer's 10% -> 0.06 in Bricqer
+    post = {"action": "formula", "market": "eu", "min_sales": "5", "min_markup_pct": "10", "min_piece_price": "0,02",
+            "daily_refresh_calls": "1500", "parts_m0": "6", "parts_p0": "+15", "parts_m1": "24", "parts_p1": "0",
+            "parts_m2": "120", "parts_p2": "-20", "figs_m0": "3", "figs_p0": "20", "figs_m1": "120", "figs_p1": "-10"}
+    client.post(url, post)
+    f = PricingFormula.current()
+    assert f.parts_points == [[6, 15], [24, 0], [120, -20]] and f.min_markup_pct == 10
+    client.post(url, {**post, "parts_m1": "", "parts_p1": "", "parts_m2": "", "parts_p2": ""})
+    assert PricingFormula.current().parts_points == [[6, 15], [24, 0], [120, -20]]  # one point is refused
+    assert not SyncOutbox.objects.exists()

@@ -46,8 +46,11 @@ def is_stale(rows: dict) -> bool:
     return len(rows) < len(KINDS) or any(timezone.now() - r.fetched_at > MAX_AGE for r in rows.values())
 
 
-def refresh(item: CatalogItem, color_id: int, condition: str, adapter=None, market: str = "") -> dict:
-    """Fetch the four BrickLink answers and store them. Raises MarketUnavailable without a BrickLink channel."""
+def refresh(item: CatalogItem, color_id: int, condition: str, adapter=None, market: str = "",
+            kinds=KINDS) -> dict:
+    """Fetch the BrickLink answers (all four, or only `kinds`) and store them.
+
+    Raises MarketUnavailable without a BrickLink channel."""
     if adapter is None:
         from .adapters import adapter_for
 
@@ -63,14 +66,16 @@ def refresh(item: CatalogItem, color_id: int, condition: str, adapter=None, mark
         guide["region"] = market
     elif market:
         guide["country_code"] = market
-    answers = {
-        "sold": adapter._call("GET", path + "/price", {**guide, "guide_type": "sold"}, label="price_guide"),
-        "stock": adapter._call("GET", path + "/price", {**guide, "guide_type": "stock"}, label="price_guide"),
-        "supersets": adapter._call("GET", path + "/supersets", {"color_id": color} if color else None,
-                                   label="supersets"),
-        "subsets": (adapter._call("GET", path + "/subsets", label="subsets")
-                    if item.item_type in (ItemType.SET, ItemType.MINIFIG, ItemType.GEAR) else []),
+    calls = {
+        "sold": lambda: adapter._call("GET", path + "/price", {**guide, "guide_type": "sold"}, label="price_guide"),
+        "stock": lambda: adapter._call("GET", path + "/price", {**guide, "guide_type": "stock"},
+                                       label="price_guide"),
+        "supersets": lambda: adapter._call("GET", path + "/supersets", {"color_id": color} if color else None,
+                                           label="supersets"),
+        "subsets": lambda: (adapter._call("GET", path + "/subsets", label="subsets")
+                            if item.item_type in (ItemType.SET, ItemType.MINIFIG, ItemType.GEAR) else []),
     }
+    answers = {kind: calls[kind]() for kind in KINDS if kind in kinds}
     now = timezone.now()
     for kind, data in answers.items():
         MarketInfo.objects.update_or_create(**_key(item, color_id, condition, kind, market),

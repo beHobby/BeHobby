@@ -1,0 +1,98 @@
+{% extends "sales/base.html" %}
+{% load sales_tags %}
+{% block title %}Price formula · Inventory{% endblock %}
+{% block header %}{% endblock %}
+{% block head %}{% include "inventory/_style.html" %}<style>
+  .ttabs { display:flex; gap:4px; margin:6px 0 12px; padding:5px; background:#fff; border:2px solid var(--ink); border-radius:var(--brick-sm); overflow-x:auto; box-shadow:3px 3px 0 rgba(26,26,34,.12); }
+  .ttabs a { flex:1; text-align:center; padding:8px 14px; border-radius:8px; color:var(--ink); font-family:var(--title); font-weight:500; font-size:16px; white-space:nowrap; }
+  .ttabs a:hover { background:var(--pale); text-decoration:none; } .ttabs a.on { background:var(--yellow); font-weight:700; box-shadow:inset 0 0 0 2px var(--ink); }
+  .ttabs span { color:var(--muted); font-weight:500; } .ttabs a.on span { color:var(--ink); }
+  .stats .card { padding:14px 16px; } .stats .card span { color:var(--muted); font-size:13px; }
+  .stats b.up { color:var(--ok); } .stats b.down { color:var(--bad); }
+  .fcard { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:22px; }
+  @media (max-width:980px) { .fcard { grid-template-columns:1fr; } }
+  .fcard h3 { margin:0 0 4px; font-family:var(--title); font-size:18px; }
+  .pts { width:100%; border-collapse:collapse; margin:8px 0; } .pts th { font-size:12px; color:var(--muted); font-weight:600; text-align:left; padding:0 4px 4px; }
+  .pts td { padding:3px 4px; } .pts input { width:100%; text-align:right; }
+  .fcard .field { padding:7px 10px; } .fcard label.f { margin-top:10px; }
+  .prow { display:grid; grid-template-columns:52px minmax(180px,2fr) 40px 60px 84px 84px 72px 84px minmax(120px,1fr); gap:10px; align-items:center; padding:8px 14px; border-top:1px solid var(--line); color:var(--text); }
+  .prow.head { border-top:2px solid var(--ink); background:#FAF8F3; font-family:var(--title); font-size:14px; color:var(--muted); }
+  .prow.head .vat { display:block; width:max-content; margin:2px 0 0 auto; font-size:9px; line-height:14px; }
+  .prow:not(.head):hover { background:#FFFAEA; text-decoration:none; }
+  .prow .nm { display:block; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .prow .it { min-width:0; } .prow .sub { color:var(--muted); font-size:12px; }
+  .prow .new { font-weight:800; color:var(--ink); }
+  .note { font-size:12px; color:var(--muted); }
+  .actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 14px; }
+  @media (max-width:860px) {
+    .prow { grid-template-columns:52px 1fr auto; } .prow.head { display:none; }
+    .prow > .cd, .prow > .q, .prow > .mo, .prow > .cur { display:none; }
+  }
+</style>{% endblock %}
+{% block content %}
+<div class="phead"><div class="t"><h2>Price formula</h2>
+  <p class="muted">BrickLink {{ market_label }} sales of the last 6 months, adjusted to the months of stock on the market: overstock goes below the market, fast sellers above it.</p></div>
+  <a class="btn" href="#formula">Edit the formula ↓</a></div>
+{% include "inventory/_subnav.html" %}
+
+<div class="stats">
+  <div class="card"><b>{{ n_changes|floatformat:"g" }}</b><span>lots get a new price</span></div>
+  <div class="card"><b class="up">{{ n_up|floatformat:"g" }}</b><span>go up</span></div>
+  <div class="card"><b class="down">{{ n_down|floatformat:"g" }}</b><span>go down</span></div>
+  <div class="card"><b>€{{ value_new|floatformat:"2g" }}</b><span>stock value of those lots, now €{{ value_now|floatformat:"2g" }} <span class="vat">incl. VAT</span></span></div>
+  <div class="card"><b>{{ waiting|floatformat:"g" }}</b><span>waiting for BrickLink data{% if todo %} · about {{ nights }} night{{ nights|pluralize }} to fetch{% endif %}</span></div>
+</div>
+
+<div class="actions">
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="apply">
+    <button class="btn primary" {% if not own %}disabled title="No lot BeSync manages has a new price"{% endif %}>Apply to {{ own|floatformat:"g" }} BeSync lot{{ own|pluralize }}</button></form>
+  {% if bricqer %}<a class="btn" href="?export=bricqer">Download {{ bricqer|floatformat:"g" }} new prices for Bricqer (CSV)</a>{% endif %}
+  <span class="small muted">{% if bricqer %}Bricqer still prices {{ bricqer|floatformat:"g" }} of these lots until the switch-over, so BeSync leaves them alone. The CSV has their new Bricqer price (before Bricqer's 10%).{% endif %}</span>
+</div>
+
+<nav class="ttabs">{% for k, label, n in tabs %}<a href="?tab={{ k }}{% if kind %}&type={{ kind }}{% endif %}" {% if k == tab %}class="on"{% endif %}>{{ label }} <span>({{ n|floatformat:"g" }})</span></a>{% endfor %}</nav>
+<form method="get" class="tools"><input type="hidden" name="tab" value="{{ tab }}">
+  <select name="type" onchange="this.form.submit()" {% if kind %}class="on"{% endif %}>{% for v, l in types %}<option value="{{ v }}" {% if v == kind %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
+
+<div class="tablecard">
+  <div class="prow head"><span></span><span>Item</span><span>Cond.</span><span class="num">Qty</span>
+    <span class="num">Now <span class="vat">incl. VAT</span></span><span class="num">Formula <span class="vat">incl. VAT</span></span><span class="num">Change</span>
+    <span class="num">Stock</span><span>Based on</span></div>
+  {% for s in page %}<a class="prow" href="{% url 'inventory:lot' s.lot.pk %}">
+    <span class="img">{% if s.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ s.image }}" alt="" loading="lazy">{% endif %}</span>
+    <span class="it"><span class="nm">{{ s.lot.item.name|default:"–" }}</span><span class="sub">{{ s.lot.item.item_type }} {{ s.lot.item.number }}{% if s.lot.item.item_type == "P" %} · {{ s.lot.color.name }}{% endif %}{% if s.lot.managed_by == "bricqer" %} · <span class="tag">Bricqer</span>{% endif %}</span></span>
+    <span class="cd"><span class="cond {{ s.lot.condition }}">{{ s.lot.condition }}</span></span>
+    <span class="q num">{{ s.lot.qty|floatformat:"g" }}</span>
+    <span class="cur num">€{{ s.lot.price|floatformat:2 }}</span>
+    <span class="num new">{% if s.price is not None %}€{{ s.price|floatformat:2 }}{% else %}–{% endif %}</span>
+    <span class="num {% if s.change_pct is not None and s.change_pct < 0 %}neg{% elif s.change_pct %}pos{% endif %}">{% if s.change_pct is not None %}{% if s.change_pct > 0 %}+{% endif %}{{ s.change_pct|floatformat:0 }}%{% else %}–{% endif %}</span>
+    <span class="mo num">{% if s.months is not None %}{{ s.months|floatformat:0 }} mo{% else %}–{% endif %}</span>
+    <span class="note">{% if s.skipped %}{{ s.skipped|capfirst }}{% if s.guide %} ({{ s.guide.times_sold }} sale{{ s.guide.times_sold|pluralize }}){% endif %}{% else %}€{{ s.base|floatformat:2 }} avg × {% if s.percent >= 0 %}+{% endif %}{{ s.percent|floatformat:0 }}% · {{ s.guide.times_sold }} sales{% if not s.guide.market %} · worldwide{% endif %}{% if s.floor %} · <b>floor: {{ s.floor }}</b>{% endif %}{% endif %}</span>
+  </a>{% empty %}<p class="muted" style="padding:20px;text-align:center">{% if waiting and not n_changes %}No suggestions yet: the formula needs BrickLink price guide data, which is fetched each night.{% else %}Nothing here.{% endif %}</p>{% endfor %}
+</div>
+{% if page.paginator.num_pages > 1 %}<div class="pager">
+  {% if page.has_previous %}<a class="btn" href="?tab={{ tab }}&type={{ kind }}&page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
+  <span class="muted small">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn" href="?tab={{ tab }}&type={{ kind }}&page={{ page.next_page_number }}">Next ›</a>{% endif %}</div>{% endif %}
+
+<form method="post" class="card" id="formula">{% csrf_token %}<input type="hidden" name="action" value="formula">
+  <h2 style="margin-top:0">The formula</h2>
+  <p class="small muted">Price = BrickLink average sold price of the last 6 months (quantity-weighted, same condition) × the % for its months of stock. Months of stock = pieces for sale now ÷ pieces sold per month. Between two rows the % changes gradually.</p>
+  <div class="fcard">
+    <div><h3>Parts</h3><span class="small muted">Also gear, books, instructions and boxes.</span>
+      <table class="pts"><tr><th>Months of stock</th><th>% vs market</th></tr>
+        {% for m, p in parts_rows %}<tr><td><input class="field" name="parts_m{{ forloop.counter0 }}" value="{{ m }}" inputmode="decimal"></td><td><input class="field" name="parts_p{{ forloop.counter0 }}" value="{{ p }}" inputmode="decimal"></td></tr>{% endfor %}</table></div>
+    <div><h3>Minifigs and sets</h3><span class="small muted">Sets with a locked price keep it.</span>
+      <table class="pts"><tr><th>Months of stock</th><th>% vs market</th></tr>
+        {% for m, p in figs_rows %}<tr><td><input class="field" name="figs_m{{ forloop.counter0 }}" value="{{ m }}" inputmode="decimal"></td><td><input class="field" name="figs_p{{ forloop.counter0 }}" value="{{ p }}" inputmode="decimal"></td></tr>{% endfor %}</table></div>
+    <div><h3>Market and safety</h3>
+      <label class="f">BrickLink market</label><select class="field" name="market">{% for v, l in markets %}<option value="{{ v }}" {% if v == formula.market %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+      <label class="f">Minimum sales in that market (else worldwide)</label><input class="field" name="min_sales" value="{{ formula.min_sales }}" inputmode="numeric">
+      <label class="f">Never below cost + (%, VAT added)</label><input class="field" name="min_markup_pct" value="{{ formula.min_markup_pct|floatformat:'-2' }}" inputmode="decimal">
+      <label class="f">Never below per piece (€ incl. VAT)</label><input class="field" name="min_piece_price" value="{{ formula.min_piece_price|floatformat:2 }}" inputmode="decimal">
+      <label class="f">BrickLink calls per night for price guides</label><input class="field" name="daily_refresh_calls" value="{{ formula.daily_refresh_calls }}" inputmode="numeric">
+      <p class="small muted">Each lot costs 2 calls (4 when the market has too few sales). Data is refreshed every {{ formula.max_age_days }} days. A lot's own min price always wins.</p></div>
+  </div>
+  <button class="btn primary">Save formula</button>
+</form>
+{% endblock %}
