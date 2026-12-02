@@ -246,9 +246,9 @@ def test_pre_order_on_hold_is_not_pickable_until_released(staff, orders):
     assert [c.order for c in groups["on_hold"]] == [first] and first not in [c.order for c in groups["to_pick"]]
     assert picker.start([first.pk]) is None
     page = staff.get("/orders/").content.decode()
-    assert page.index("1. Waiting for payment") < page.index("2. On hold") < page.index("3. To be picked") \
-        < page.index("4. Picked, to pack") < page.index("5. Packed, to ship")
-    assert "expected 15/01/2027" in page
+    assert page.index('id="waiting"') < page.index('id="on_hold"') < page.index('id="to_pick"') \
+        < page.index('id="to_pack"') < page.index('id="packed"')
+    assert "Pre-order · 15/01" in page
     assert b"Release: ready to pick" in staff.get(url).content
     staff.post(url + "action/", {"action": "release"})
     first.refresh_from_db()

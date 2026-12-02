@@ -77,6 +77,7 @@ class SalesOrder(TimeStamped):
         Address, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     shipping_method = models.CharField(max_length=200, blank=True)
+    payment_method = models.CharField(max_length=100, blank=True)
     pickup_code = models.CharField(max_length=12, blank=True)
 
     currency = models.CharField(max_length=3, default="EUR")

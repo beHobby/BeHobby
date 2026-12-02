@@ -184,6 +184,9 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
         new_status = _merged_status(order.status, remote_status)
         changed = order.status != new_status or order.paid_at != r.paid_at
         was_cancelled = order.status == SalesOrder.Status.CANCELLED
+        if r.payment_method and not order.payment_method:
+            order.payment_method = r.payment_method[:100]
+            changed = True
         if _relink_lines(order, r, matcher):
             changed = True
         becomes_paid = order.status == SalesOrder.Status.AWAITING_PAYMENT and new_status == SalesOrder.Status.TO_PICK
@@ -225,6 +228,7 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
         ordered_at=r.ordered_at or timezone.now(), paid_at=r.paid_at, status=remote_status,
         hold_reason=r.hold_reason[:200], hold_until=r.hold_until,
         shipping_address=shipping, billing_address=billing, shipping_method=r.shipping_method[:200],
+        payment_method=(r.payment_method or "")[:100],
         currency=r.currency or channel.currency, subtotal=r.subtotal, shipping=r.shipping, insurance=r.insurance,
         surcharge=r.surcharge, discount=r.discount, vat_amount=r.vat_amount, grand_total=r.grand_total,
         channel_fee=r.channel_fee,
