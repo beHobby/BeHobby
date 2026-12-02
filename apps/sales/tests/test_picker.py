@@ -534,3 +534,17 @@ def test_leave_pauses_the_clock_and_stop_ends_the_session(staff, orders):
     session.refresh_from_db()
     assert session.finished_at is not None
     assert b"Resume previous session" not in staff.get("/orders/picker/").content
+
+
+def test_carrier_shown_as_badge(staff, orders):
+    from apps.sales.templatetags.sales_tags import carrier_badge, carrier_of
+
+    assert carrier_of("Mondial Relay pick-up point")[0] == "mondialrelay"
+    assert carrier_of("Groups shipping") is None  # "ups" only as a word
+    order = orders[0]
+    order.shipping_method = "Mondial Relay pick-up point"
+    order.save()
+    html = str(carrier_badge(order))
+    assert "Mondial Relay" in html and "Pick-up point" in html
+    page = staff.get("/orders/picker/").content.decode()
+    assert 'class="cbadge"' in page and 'title="Mondial Relay pick-up point"' in page
