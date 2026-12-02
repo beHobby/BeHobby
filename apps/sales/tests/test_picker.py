@@ -301,3 +301,10 @@ def test_order_menu_cancel_archive_label_and_pull(staff, orders, monkeypatch):
     assert second.archived_at is not None and not any(picker.order_groups().values())
 
 
+
+
+def test_unlinked_line_shows_platform_picture(staff, orders):
+    OrderLine.objects.create(order=orders[0], quantity=1, unit_price=Decimal("89.99"), description="Daily Bugle",
+                             remote={"item_type": "S", "number": "76342-1", "condition": "N"})
+    page = staff.get(f"/orders/order/{orders[0].pk}/").content.decode()
+    assert "https://img.bricklink.com/ItemImage/SN/0/76342-1.png" in page

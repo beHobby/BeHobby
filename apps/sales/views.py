@@ -148,6 +148,18 @@ def pick_print(request, pk):
         "orders": orders, "lines": lines, "total_qty": sum(l.quantity for l in lines), "now": timezone.now()})
 
 
+def _describe_line(line, bins) -> dict:
+    """Like picking._describe, but lines not linked to a lot still get the platform's picture."""
+    from types import SimpleNamespace
+
+    d = picking._describe(line, bins)
+    rd = line.remote or {}
+    if not line.lot_id and rd.get("item_type") and rd.get("number"):
+        d["image"] = picking.image_url(SimpleNamespace(item_type=rd["item_type"], number=rd["number"]),
+                                       rd.get("color_id") or 0)
+    return d
+
+
 @staff_member_required
 def order(request, pk):
     from apps.inventory.models import Lot
@@ -159,7 +171,7 @@ def order(request, pk):
     bins = picking.bins_for({l.lot_id for l in lines if l.lot_id})
     stock = dict(Lot.objects.filter(pk__in={l.lot_id for l in lines if l.lot_id}).annotate(
         q=Sum("batches__quantity_remaining")).values_list("pk", "q"))
-    rows = [(l, picking._describe(l, bins), stock.get(l.lot_id)) for l in lines]
+    rows = [(l, _describe_line(l, bins), stock.get(l.lot_id)) for l in lines]
     weight = sum((l.lot.item.weight_g or 0) * l.quantity for l in lines if l.lot_id)
     last_pick = order.pick_sessions.exclude(user=None).select_related("user").order_by("-started_at").first()
     username = ""
