@@ -170,6 +170,41 @@ def _relink_lines(order: SalesOrder, r: RemoteOrder | None, matcher: LotMatcher)
     return linked
 
 
+AMOUNTS = ["subtotal", "shipping", "insurance", "surcharge", "discount", "vat_amount", "grand_total"]
+
+
+def _sync_payments(order: SalesOrder, r: RemoteOrder) -> bool:
+    """Record what the platform says is paid. An order can be paid in parts (a batch added and paid later,
+    or several payment methods): when the platform reports it paid and the total grew, the difference is
+    recorded as a new payment on the latest payment date."""
+    from .models import Payment
+
+    if not r.paid_at or not order.pk:
+        return False
+    paid = sum((p.amount for p in order.payments.all()), 0)
+    due = (r.grand_total or 0) - paid
+    if due <= 0:
+        return False
+    Payment.objects.create(order=order, provider=order.channel.kind[:20], method=(r.payment_method or "")[:30],
+                           provider_ref=r.ref[:100], currency=order.currency, amount=due, paid_at=r.paid_at)
+    return True
+
+
+def _add_new_batches(order: SalesOrder, r: RemoteOrder, matcher: LotMatcher, flags: list) -> bool:
+    """The buyer added a batch on the platform: create its lines (earlier lines are never rewritten)."""
+    known = set(order.lines.values_list("batch", flat=True))
+    new = [rl for rl in r.lines if rl.batch not in known]
+    for rl in new:
+        lot_id, _how = matcher.match(rl.external_lot_id, rl.item_type, rl.number, rl.color_id, rl.condition,
+                                     rl.completeness)
+        if lot_id is None and "unmatched_lines" not in flags:
+            flags.append("unmatched_lines")
+        OrderLine.objects.create(order=order, lot_id=lot_id, quantity=rl.quantity, unit_price=rl.unit_price,
+                                 remote=_remote(rl), batch=rl.batch,
+                                 description=rl.description or f"{rl.item_type or ''}{rl.number or rl.sku}")
+    return bool(new)
+
+
 def relink_order(order: SalesOrder) -> int:
     """Match lines without a lot again (button on the order page). Returns how many lines are linked now."""
     before = order.lines.filter(lot__isnull=False).count()
@@ -213,6 +248,12 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
         if r.payment_method and not order.payment_method:
             order.payment_method = r.payment_method[:100]
             changed = True
+        for f in AMOUNTS:
+            if getattr(r, f, None) is not None and getattr(order, f) != getattr(r, f):
+                setattr(order, f, getattr(r, f))  # e.g. a batch added: the platform's totals grow
+                changed = True
+        if _add_new_batches(order, r, matcher, flags):
+            changed = True
         if _relink_lines(order, r, matcher):
             changed = True
         becomes_paid = order.status == SalesOrder.Status.AWAITING_PAYMENT and new_status == SalesOrder.Status.TO_PICK
@@ -234,6 +275,8 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
             order.hold_reason = NOT_IN_STOCK
             changed = True
         order.status, order.paid_at = new_status, r.paid_at
+        if _sync_payments(order, r):
+            changed = True
         if "fx_rate_missing" in flags or changed:
             _fx(order, flags)
         if new_status == SalesOrder.Status.CANCELLED and not was_cancelled and _put_back(order):
@@ -272,11 +315,13 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
             lots[lot_id] = Lot.objects.get(pk=lot_id)
         line = OrderLine.objects.create(
             order=order, lot=lots.get(lot_id), quantity=rl.quantity, unit_price=rl.unit_price, remote=_remote(rl),
+            batch=rl.batch,
             description=rl.description or f"{rl.item_type or ''}{rl.number or rl.sku}",
         )
         if remote_status in TAKES_STOCK and _takes_stock(channel, line.lot) and _consume(order, line, flags):
             result.stock_taken_lines += 1
 
+    _sync_payments(order, r)
     if flags:
         order.risk_flags = flags
         if "unmatched_lines" in flags and remote_status == SalesOrder.Status.TO_PICK and not order.hold_reason:

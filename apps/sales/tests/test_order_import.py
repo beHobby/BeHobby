@@ -215,3 +215,34 @@ def test_refresh_order_reads_one_order_again(woo_channel, stock):
     refresh_order(order, adapter)
     order.refresh_from_db()
     assert order.status == "to_pick"
+
+
+def test_bricklink_second_batch_added_later_and_paid_in_two_parts(bl_channel, stock):
+    from apps.sales.models import Payment
+
+    import_orders(bl_channel, BrickLinkAdapter(bl_channel, session=bl_orders()))
+    order = SalesOrder.objects.get()
+    assert set(order.lines.values_list("batch", flat=True)) == {1}
+    assert [p.amount for p in Payment.objects.filter(order=order)] == [Decimal("5.5")]
+
+    later = (FakeSession()
+             .add("GET", r"/orders$", {"meta": {"code": 200}, "data": [
+                 {"order_id": 777, "date_ordered": "2026-11-20T10:00:00.000Z",
+                  "date_status_changed": "2026-11-22T11:00:00.000Z"}]})
+             .add("GET", r"/orders/777$", {"meta": {"code": 200}, "data": {
+                 "order_id": 777, "date_ordered": "2026-11-20T10:00:00.000Z", "status": "PAID",
+                 "buyer_name": "brickfan", "payment": {"method": "PayPal", "date_paid": "2026-11-22T10:30:00.000Z"},
+                 "shipping": {"method": "Mondial Relay"},
+                 "cost": {"currency_code": "EUR", "subtotal": "2.5000", "shipping": "4.0000", "grand_total": "6.5000"}}})
+             .add("GET", r"/orders/777/items$", {"meta": {"code": 200}, "data": [
+                 [{"inventory_id": 502, "item": {"no": "3001", "type": "PART", "name": "Brick 2 x 4"},
+                   "color_id": 11, "quantity": 30, "new_or_used": "U", "unit_price_final": "0.0500"}],
+                 [{"inventory_id": 502, "item": {"no": "3001", "type": "PART", "name": "Brick 2 x 4"},
+                   "color_id": 11, "quantity": 20, "new_or_used": "U", "unit_price_final": "0.0500"}]]}))
+    bl_channel.order_cursor = ""  # (in real life the status-change date moves past the cursor)
+    import_orders(bl_channel, BrickLinkAdapter(bl_channel, session=later))
+    order.refresh_from_db()
+    assert sorted(order.lines.values_list("batch", "quantity")) == [(1, 30), (2, 20)]
+    assert order.grand_total == Decimal("6.5")
+    assert sorted(p.amount for p in Payment.objects.filter(order=order)) == [Decimal("1"), Decimal("5.5")]
+    assert order.payment_state == "paid"

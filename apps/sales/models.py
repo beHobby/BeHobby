@@ -105,6 +105,22 @@ class SalesOrder(TimeStamped):
         ]
 
     @property
+    def paid_amount(self):
+        return sum((p.amount for p in self.payments.all()), 0)
+
+    @property
+    def outstanding(self):
+        return max(self.grand_total - self.paid_amount, 0)
+
+    @property
+    def payment_state(self) -> str:
+        """unpaid / partial / paid, from the payments recorded against the order total."""
+        paid = self.paid_amount
+        if paid <= 0:
+            return "paid" if self.paid_at and not self.grand_total else "unpaid"
+        return "paid" if paid >= self.grand_total else "partial"
+
+    @property
     def buyer_name(self):
         if self.customer_id and self.customer.name:
             return self.customer.name
@@ -123,6 +139,7 @@ class OrderLine(models.Model):
     vat_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     picked_quantity = models.PositiveIntegerField(default=0)
     short_picked = models.BooleanField(default=False, help_text="Fewer found than ordered at the last pick")
+    batch = models.PositiveSmallIntegerField(default=1, help_text="Batch within the order (BrickLink, or items added later)")
     remote = models.JSONField(default=dict, blank=True,
                               help_text="The item as the platform sent it (lot id, type, number, colour, condition)")
 

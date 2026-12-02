@@ -75,7 +75,7 @@
       {% elif key == "to_pack" %}<span class="act">Pack order →</span>{% else %}<span class="act">Mark as shipped →</span>{% endif %}</span>
     <span class="cty">🌐 {{ c.order.shipping_address.country_id|default:"–" }}</span>
     <span class="pay" title="{{ c.order.payment_method }}">{{ c.order.payment_method|default:"–" }}</span>
-    <span class="pill-c">{% if key == "waiting" %}<span class="pill muted">Unpaid</span>
+    <span class="pill-c">{% if c.order.payment_state == "partial" %}<span class="pill warn">Part paid</span>{% elif key == "waiting" %}<span class="pill muted">Unpaid</span>
       {% elif key == "on_hold" %}<span class="pill warn">On hold</span>
       {% elif key == "to_pick" %}{% if c.missing %}<span class="pill bad">Stock short</span>{% elif c.incomplete %}<span class="pill warn">Incomplete</span>{% else %}<span class="pill ready">Ready</span>{% endif %}
       {% elif key == "to_pack" %}<span class="pill ok">Picked</span>{% else %}<span class="pill ok">Packed</span>{% endif %}</span>

@@ -315,3 +315,34 @@ def test_order_summary_counts_lots_and_items_by_condition(staff, orders):
     assert "Order summary" in page and "Administration" not in page
     assert "<td>Lots:</td><td>0</td><td>2</td><td>2</td>" in page  # set + part, both used
     assert "<td>Items:</td><td>0</td><td>31</td><td>31</td>" in page
+
+
+def test_payments_in_parts_and_outstanding(staff, orders):
+    from apps.sales.models import Payment
+
+    first = orders[0]
+    SalesOrder.objects.filter(pk=first.pk).update(grand_total=Decimal("20.00"))
+    url = f"/orders/order/{first.pk}/"
+    staff.post(url + "action/", {"action": "payment", "amount": "12,50", "method": "PayPal", "date": "2026-12-01"})
+    first.refresh_from_db()
+    assert first.payment_state == "partial" and first.outstanding == Decimal("7.50")
+    page = staff.get(url).content.decode()
+    assert "Partially paid" in page and "Outstanding" in page and "7.50" in page
+    assert "Part paid" in staff.get("/orders/").content.decode()
+    staff.post(url + "action/", {"action": "payment", "amount": "7.50", "method": "Bank transfer"})
+    first.refresh_from_db()
+    assert first.payment_state == "paid" and Payment.objects.filter(order=first).count() == 2
+
+
+def test_add_item_to_order_as_new_batch(staff, orders, stock):
+    first = orders[0]
+    url = f"/orders/order/{first.pk}/"
+    page = staff.get(url + "?find=3001").content.decode()
+    assert "New batch 2" in page and "100 in stock" in page
+    staff.post(url + "action/", {"action": "add_item", "lot": stock["part"].pk, "quantity": "4", "price": "0.06",
+                                 "batch": "2"})
+    line = first.lines.get(batch=2)
+    assert (line.lot, line.quantity, str(line.unit_price)) == (stock["part"], 4, "0.0600")
+    page = staff.get(url).content.decode()
+    assert "Batch 1" in page and "Batch 2" in page and "added by yves" in page
+    assert picker._card(SalesOrder.objects.get(pk=first.pk)).to_pick == 35
