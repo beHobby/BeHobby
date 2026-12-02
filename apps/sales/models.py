@@ -3,6 +3,7 @@
 Amounts on orders are stored in the order's own currency, plus fx_rate to EUR taken on
 the day the order was paid. Costs, margins and statistics are always EUR.
 """
+from decimal import Decimal
 
 from django.db import models
 
@@ -111,6 +112,29 @@ class SalesOrder(TimeStamped):
     @property
     def outstanding(self):
         return max(self.grand_total - self.paid_amount, 0)
+
+    def batch_parts(self) -> list[dict]:
+        """What each batch (BrickLink "invoice" .1, .2…) costs, what is paid on it and what is left.
+        Order-level charges (shipping, fees, rounding) belong to batch 1. Payments recorded
+        without a batch fill the batches in order."""
+        lines = list(self.lines.all())
+        numbers = sorted({l.batch for l in lines}) or [1]
+        due = {n: sum((l.line_total for l in lines if l.batch == n), Decimal(0)) for n in numbers}
+        due[numbers[0]] += self.grand_total - sum(due.values())
+        paid = {n: Decimal(0) for n in numbers}
+        loose = Decimal(0)
+        for p in self.payments.all():
+            if p.batch in paid:
+                paid[p.batch] += p.amount
+            else:
+                loose += p.amount
+        parts = []
+        for n in numbers:
+            take = min(loose, max(due[n] - paid[n], Decimal(0)))
+            loose -= take
+            paid[n] += take
+            parts.append({"n": n, "due": due[n], "paid": paid[n], "outstanding": max(due[n] - paid[n], Decimal(0))})
+        return parts
 
     @property
     def payment_state(self) -> str:
@@ -228,6 +252,7 @@ class Payment(TimeStamped):
     amount = money_field()
     fee = money_field(default=0)
     paid_at = models.DateTimeField()
+    batch = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Which batch this pays; empty = the order")
 
 
 class Shipment(TimeStamped):

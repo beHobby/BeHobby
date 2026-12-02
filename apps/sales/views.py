@@ -19,6 +19,7 @@ def _int(value):
         return None
 
 
+PAYMENT_METHODS = ["Bank transfer", "PayPal", "Credit card", "Bancontact", "iDeal", "PIN", "Cash"]
 STAGES = [("waiting", "Waiting for payment"), ("on_hold", "On hold"), ("to_pick", "To be picked"),
           ("to_pack", "To pack"), ("packed", "To ship")]
 
@@ -185,10 +186,13 @@ def order(request, pk):
         q=Sum("batches__quantity_remaining")).values_list("pk", "q"))
     rows = [(l, _describe_line(l, bins), stock.get(l.lot_id)) for l in lines]
     summary = _summary(lines)
+    parts = order.batch_parts()
+    part_of = {p["n"]: p for p in parts}
     batches = []
     for n in sorted({l.batch for l in lines}):
         brows = [row for row in rows if row[0].batch == n]
-        batches.append({"n": n, "rows": brows, "summary": _summary([r[0] for r in brows])})
+        batches.append({"n": n, "rows": brows, "summary": _summary([r[0] for r in brows]),
+                        "part": part_of.get(n)})
     found = []
     find = request.GET.get("find", "").strip()
     if find:
@@ -202,7 +206,7 @@ def order(request, pk):
         username = (order.customer.channel_usernames or {}).get(order.channel.kind, "")
     return render(request, "sales/order.html", {
         "order": order, "rows": rows, "card": picker._card(order), "shipments": order.shipments.all(),
-        "S": SalesOrder.Status, "weight": weight, "summary": summary, "batches": batches,
+        "S": SalesOrder.Status, "weight": weight, "summary": summary, "batches": batches, "parts": parts, "methods": PAYMENT_METHODS,
         "find": find, "found": found, "next_batch": max((l.batch for l in lines), default=0) + 1, "groups": picker.order_groups(request.user), "stages": STAGES, "picked_by": last_pick.user if last_pick else None,
         "username": username,
         "phone": next((a.phone for a in (order.shipping_address, order.billing_address) if a and a.phone), ""),
@@ -228,8 +232,16 @@ def order_action(request, pk):
 
         from .models import Payment
 
+        parts = {p["n"]: p for p in order.batch_parts()}
         try:
-            amount = Decimal((request.POST.get("amount") or str(order.outstanding)).replace(",", "."))
+            batch = int(request.POST.get("batch") or 0) or None
+        except ValueError:
+            batch = None
+        if batch not in parts:
+            batch = None
+        left = parts[batch]["outstanding"] if batch else order.outstanding
+        try:
+            amount = Decimal((request.POST.get("amount") or str(left)).replace(",", "."))
         except InvalidOperation:
             amount = Decimal("-1")
         method = (request.POST.get("method") or order.payment_method or "Manual").strip()[:30]
@@ -243,7 +255,7 @@ def order_action(request, pk):
         else:
             if amount > 0:
                 Payment.objects.create(order=order, provider="manual", method=method, currency=order.currency,
-                                       amount=amount, paid_at=when)
+                                       amount=amount, paid_at=when, batch=batch)
             fields = ["updated_at"]
             if order.status == SalesOrder.Status.AWAITING_PAYMENT and order.outstanding <= 0:
                 order.status = SalesOrder.Status.TO_PICK
@@ -253,7 +265,8 @@ def order_action(request, pk):
                 fields.append("paid_at")
             order.save(update_fields=fields)
             messages.success(request, f"Order #{order.number} marked as paid." if amount <= 0 else
-                             f"Payment of {amount:.2f} {order.currency} recorded" + (
+                             f"Payment of {amount:.2f} {order.currency} ({method}) recorded"
+                             + (f" for batch {batch}" if batch else "") + (
                 f"; {order.outstanding:.2f} still outstanding." if order.outstanding > 0 else ": fully paid."))
     elif action == "hold":
         reason = request.POST.get("reason", "").strip()[:200] or "Pre-order"

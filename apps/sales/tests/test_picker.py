@@ -334,6 +334,38 @@ def test_payments_in_parts_and_outstanding(staff, orders):
     assert first.payment_state == "paid" and Payment.objects.filter(order=first).count() == 2
 
 
+def test_mark_batch_paid_with_method(staff, orders, stock):
+    from apps.sales.models import Payment
+
+    first = orders[0]
+    url = f"/orders/order/{first.pk}/"
+    staff.post(url + "action/", {"action": "add_item", "lot": stock["part"].pk, "quantity": "10", "price": "0.50",
+                                 "batch": "2"})
+    first.refresh_from_db()
+    batch1 = sum(l.line_total for l in first.lines.filter(batch=1))
+    SalesOrder.objects.filter(pk=first.pk).update(grand_total=batch1 + Decimal("3.00") + Decimal("5.00"))
+    first.refresh_from_db()
+    parts = first.batch_parts()
+    assert [p["due"] for p in parts] == [batch1 + Decimal("3.00"), Decimal("5.00")]  # shipping sits on batch 1
+    page = staff.get(url).content.decode()
+    assert 'id="paydlg"' in page and "Which part:" in page and "PayPal" in page and "Bancontact" in page
+    # batch 2 paid on its own, by PayPal
+    staff.post(url + "action/", {"action": "paid", "batch": "2", "method": "PayPal"})
+    p = Payment.objects.get(order=first)
+    assert (p.batch, p.amount, p.method) == (2, Decimal("5.00"), "PayPal")
+    first = SalesOrder.objects.get(pk=first.pk)
+    assert [x["outstanding"] for x in first.batch_parts()] == [batch1 + Decimal("3.00"), 0]
+    assert first.payment_state == "partial"
+    # part of batch 1 in cash, then the rest without choosing a part
+    staff.post(url + "action/", {"action": "paid", "batch": "1", "amount": "2", "method": "Cash"})
+    first = SalesOrder.objects.get(pk=first.pk)
+    assert first.batch_parts()[0]["outstanding"] == batch1 + Decimal("1.00")
+    staff.post(url + "action/", {"action": "paid", "method": "Bank transfer"})
+    first = SalesOrder.objects.get(pk=first.pk)
+    assert first.payment_state == "paid" and all(x["outstanding"] == 0 for x in first.batch_parts())
+    assert sorted(Payment.objects.filter(order=first).values_list("method", flat=True)) == ["Bank transfer", "Cash", "PayPal"]
+
+
 def test_add_item_to_order_as_new_batch(staff, orders, stock):
     first = orders[0]
     url = f"/orders/order/{first.pk}/"
