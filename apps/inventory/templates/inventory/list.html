@@ -66,7 +66,7 @@
     <a href="?{{ sort_query }}sort=location" {% if s == "location" %}class="on"{% endif %}>Location{% if s == "location" %} ↑{% endif %}</a>
     <a class="num" href="?{{ sort_query }}sort=qty" {% if s == "qty" %}class="on"{% endif %}>{% if s == "qty" %}↓ {% endif %}Your qty</a>
     <a class="num" href="?{{ sort_query }}sort=price" {% if s == "price" %}class="on"{% endif %}>{% if s == "price" %}↓ {% endif %}Price</a>{% endwith %}
-    <span class="num">Avg cost</span><span class="num">Margin</span><span></span></div>
+    <span class="num">Avg cost</span><span class="num">On cost</span><span></span></div>
   {% for lot in rows %}
   <a class="lot{% if not lot.qty %} zero{% endif %}" href="{% url 'inventory:lot' lot.pk %}">
     <span class="img">{% if lot.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ lot.image }}" alt="" loading="lazy">{% endif %}</span>
@@ -77,7 +77,7 @@
     <span class="q num">{{ lot.qty|floatformat:"g" }}</span>
     <span class="pr num">€{{ lot.price|floatformat:2 }}</span>
     <span class="cost num muted">{% if lot.avg_cost is not None %}€{{ lot.avg_cost|floatformat:3 }}{% else %}–{% endif %}</span>
-    <span class="mg num {% if lot.margin is not None and lot.margin < 0 %}neg{% endif %}">{% if lot.margin is not None %}{{ lot.margin|floatformat:0 }}%{% else %}<span class="muted">–</span>{% endif %}</span>
+    <span class="mg num {% if lot.markup is not None and lot.markup < 0 %}neg{% endif %}">{% if lot.markup is not None %}{{ lot.markup|floatformat:0 }}%{% else %}<span class="muted">–</span>{% endif %}</span>
     <span class="go">›</span>
   </a>
   {% empty %}<p class="muted" style="padding:20px;text-align:center">No lots match.</p>{% endfor %}
@@ -87,7 +87,7 @@
   <span class="muted small">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
   {% if page.has_next %}<a class="btn" href="?{{ query }}{% if query %}&{% endif %}page={{ page.next_page_number }}">Next ›</a>{% endif %}
 </div>{% endif %}
-<p class="muted small">Margin is on the base price excl. 21% VAT, against the FIFO cost of the pieces still in stock.</p>
+<p class="muted small">"On cost" is the profit on the price excl. 21% VAT, as a % of the FIFO cost of the pieces still in stock.</p>
 <script>
   const form = document.getElementById('filters');
   form.querySelectorAll('select').forEach(s => s.addEventListener('change', () => form.submit()));
