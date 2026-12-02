@@ -1,0 +1,149 @@
+"""BrickLink market data for the lot page: price guide (last 6 months sold, now for sale), where an item
+appears (sets, minifigs) and what a set contains. Fetched on demand and cached, so opening a lot costs no
+API calls; a refresh costs 4 calls of the daily 5,000.
+"""
+
+from collections import OrderedDict
+from datetime import timedelta
+from decimal import Decimal
+
+from django.utils import timezone
+
+from apps.catalog.models import CatalogItem, ItemType
+
+from .adapters.bricklink import TYPE_TO_BL
+from .models import Channel, MarketInfo
+
+MAX_AGE = timedelta(days=7)
+KINDS = ("sold", "stock", "supersets", "subsets")
+
+
+class MarketUnavailable(Exception):
+    pass
+
+
+def _key(item: CatalogItem, color_id: int, condition: str, kind: str) -> dict:
+    is_guide = kind in ("sold", "stock")
+    color = color_id if item.item_type == ItemType.PART else 0
+    return {"item": item, "color_id": color, "condition": condition if is_guide else "", "kind": kind}
+
+
+def cached(item: CatalogItem, color_id: int, condition: str) -> dict:
+    out = {}
+    for kind in KINDS:
+        row = MarketInfo.objects.filter(**_key(item, color_id, condition, kind)).first()
+        if row:
+            out[kind] = row
+    return out
+
+
+def is_stale(rows: dict) -> bool:
+    return len(rows) < len(KINDS) or any(timezone.now() - r.fetched_at > MAX_AGE for r in rows.values())
+
+
+def refresh(item: CatalogItem, color_id: int, condition: str, adapter=None) -> dict:
+    """Fetch the four BrickLink answers and store them. Raises MarketUnavailable without a BrickLink channel."""
+    if adapter is None:
+        from .adapters import adapter_for
+
+        channel = Channel.objects.filter(kind=Channel.Kind.BRICKLINK).first()
+        if channel is None:
+            raise MarketUnavailable("No BrickLink channel set up")
+        adapter = adapter_for(channel)
+    bl_type = TYPE_TO_BL[item.item_type]
+    path = f"/items/{bl_type}/{item.number}"
+    color = color_id if item.item_type == ItemType.PART else 0
+    guide = {"new_or_used": condition, "currency_code": "EUR", "color_id": color}
+    answers = {
+        "sold": adapter._call("GET", path + "/price", {**guide, "guide_type": "sold"}, label="price_guide"),
+        "stock": adapter._call("GET", path + "/price", {**guide, "guide_type": "stock"}, label="price_guide"),
+        "supersets": adapter._call("GET", path + "/supersets", {"color_id": color} if color else None,
+                                   label="supersets"),
+        "subsets": (adapter._call("GET", path + "/subsets", label="subsets")
+                    if item.item_type in (ItemType.SET, ItemType.MINIFIG, ItemType.GEAR) else []),
+    }
+    now = timezone.now()
+    for kind, data in answers.items():
+        MarketInfo.objects.update_or_create(**_key(item, color_id, condition, kind),
+                                            defaults={"data": data or {}, "fetched_at": now})
+    return cached(item, color_id, condition)
+
+
+def _d(value) -> Decimal | None:
+    try:
+        return Decimal(str(value)) if value not in (None, "") else None
+    except Exception:
+        return None
+
+
+def guide_summary(data: dict) -> dict | None:
+    if not data:
+        return None
+    return {"lots": data.get("unit_quantity") or 0, "qty": data.get("total_quantity") or 0,
+            "min": _d(data.get("min_price")), "max": _d(data.get("max_price")),
+            "avg": _d(data.get("avg_price")), "qty_avg": _d(data.get("qty_avg_price"))}
+
+
+def monthly_sales(data: dict) -> list[dict]:
+    """Sold price guide detail -> per month: pieces sold and their average price (quantity-weighted)."""
+    months: OrderedDict = OrderedDict()
+    rows = sorted((data or {}).get("price_detail") or [], key=lambda r: r.get("date_ordered") or "")
+    for r in rows:
+        month = (r.get("date_ordered") or "")[:7]
+        price = _d(r.get("unit_price"))
+        if not month or price is None:
+            continue
+        m = months.setdefault(month, {"month": month, "qty": 0, "value": Decimal(0)})
+        m["qty"] += int(r.get("quantity") or 0)
+        m["value"] += price * int(r.get("quantity") or 0)
+    out = []
+    for m in months.values():
+        m["avg"] = (m["value"] / m["qty"]).quantize(Decimal("0.01")) if m["qty"] else None
+        out.append(m)
+    return out
+
+
+def appears_in(data) -> dict:
+    """Supersets answer -> {'sets': n, 'minifigs': n, 'other': n}."""
+    counts = {"sets": 0, "minifigs": 0, "other": 0}
+    for group in data or []:
+        for entry in group.get("entries", []):
+            t = (entry.get("item") or {}).get("type")
+            counts["sets" if t == "SET" else "minifigs" if t == "MINIFIG" else "other"] += 1
+    return counts
+
+
+def contains(data) -> int:
+    """Subsets answer -> number of pieces in the item's inventory (counterparts and extras left out)."""
+    total = 0
+    for group in data or []:
+        for entry in group.get("entries", []):
+            if not entry.get("is_counterpart") and not entry.get("is_alternate"):
+                total += int(entry.get("quantity") or 0)
+    return total
+
+
+def panel(item: CatalogItem, color_id: int, condition: str, price: Decimal) -> dict:
+    """Everything the lot page's market panel shows, from the cache."""
+    rows = cached(item, color_id, condition)
+    sold = rows.get("sold")
+    stock = rows.get("stock")
+    sold_sum = guide_summary(sold.data) if sold else None
+    sell_through = None
+    if sold_sum and stock and stock.data.get("total_quantity"):
+        sell_through = round(100 * sold_sum["qty"] / (sold_sum["qty"] + stock.data["total_quantity"]))
+    sup = appears_in(rows["supersets"].data) if "supersets" in rows else None
+    months = monthly_sales(sold.data) if sold else []
+    top_qty = max((m["qty"] for m in months), default=0)
+    top_price = max([m["avg"] for m in months if m["avg"] is not None] + [price], default=price)
+    for m in months:
+        m["qty_pct"] = round(100 * m["qty"] / top_qty) if top_qty else 0
+        m["avg_pct"] = round(100 * m["avg"] / top_price) if m["avg"] and top_price else 0
+    return {
+        "has_data": bool(rows), "stale": is_stale(rows),
+        "fetched_at": min((r.fetched_at for r in rows.values()), default=None),
+        "sold": sold_sum, "stock": guide_summary(stock.data) if stock else None,
+        "sell_through": sell_through, "appears": sup,
+        "contains": contains(rows["subsets"].data) if "subsets" in rows else None,
+        "months": months, "price_pct": round(100 * price / top_price) if top_price else 0,
+    }

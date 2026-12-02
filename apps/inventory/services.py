@@ -146,3 +146,19 @@ def set_locations(lot: Lot, codes: list[str], *, user=None) -> bool:
     for n, code in enumerate(wanted):
         LotLocation.objects.filter(lot=lot, location__code=code).update(is_primary=n == 0)
     return bool(removed or added) or bool(wanted)
+
+
+@transaction.atomic
+def set_batch_quantity(batch: StockBatch, remaining: int, *, user=None, reason="") -> int:
+    """Set what is left of one batch (Bricqer's 'batch-level quantities'). Returns the change."""
+    if remaining < 0:
+        raise ValueError("quantity can't be negative")
+    batch = StockBatch.objects.select_for_update().get(pk=batch.pk)
+    change = remaining - batch.quantity_remaining
+    if change:
+        batch.quantity_remaining = remaining
+        batch.quantity_received = max(batch.quantity_received, remaining)
+        batch.save(update_fields=["quantity_remaining", "quantity_received", "updated_at"])
+        StockMovement.objects.create(lot=batch.lot, batch=batch, kind=StockMovement.Kind.CORRECTION, quantity=change,
+                                     unit_cost=batch.unit_cost, reference="inventory:batch", user=user, reason=reason)
+    return change
