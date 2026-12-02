@@ -554,3 +554,14 @@ def test_order_page_shows_total_and_unique_items_with_stats_popover(staff, order
     page = staff.get(f"/orders/order/{orders[0].pk}/").content.decode()
     assert "Total items" in page and "Unique items" in page and 'title="Statistics"' in page
     assert "<th>New</th><th>Used</th><th>Total</th>" in page.replace("\n", "")
+
+
+def test_unpaid_badge_colour_by_age(orders):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    order = orders[0]
+    for days, tone in [(2, "muted"), (7, "warn"), (13, "warn"), (14, "bad"), (30, "bad")]:
+        order.ordered_at = timezone.now() - timedelta(days=days, hours=1)
+        assert order.unpaid_tone == tone, days

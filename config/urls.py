@@ -11,4 +11,5 @@ urlpatterns = [
     path("health", lambda request: HttpResponse("ok", content_type="text/plain")),
     path("admin/", admin.site.urls),
     path("orders/", include("apps.sales.urls")),
+    path("inventory/", include("apps.inventory.urls")),
 ]

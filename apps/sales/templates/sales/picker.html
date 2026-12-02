@@ -81,7 +81,7 @@
     <span class="sub"> · {{ c.order.buyer_name|default:"–" }} · {{ c.order.country_code|default:"–" }}{% with nn=c.order.notes_for_picking %}{% if nn %} · <span title="{{ nn|join:" / " }}">📝 note</span>{% endif %}{% endwith %}</span><br>
     <span class="ship">{% carrier_badge c.order %}{% if c.order.needs_pickup_point %} · 📍 point not known yet{% endif %}</span></span>
   <span class="right">
-    {% if held %}<span class="pill warn" title="{{ held }}">On hold</span>{% elif unpaid == "unpaid" %}<span class="pill muted">Unpaid</span>{% elif unpaid == "partial" %}<span class="pill warn">Part paid</span>{% elif c.missing %}<span class="pill bad">Stock short</span>{% elif c.incomplete %}<span class="pill warn">Incomplete</span>{% else %}<span class="pill">Ready</span>{% endif %}
+    {% if held %}<span class="pill warn" title="{{ held }}">On hold</span>{% elif unpaid == "unpaid" %}<span class="pill {{ c.order.unpaid_tone }}" title="Unpaid for {{ c.order.unpaid_days }} day{{ c.order.unpaid_days|pluralize }}">Unpaid</span>{% elif unpaid == "partial" %}<span class="pill warn">Part paid</span>{% elif c.missing %}<span class="pill bad">Stock short</span>{% elif c.incomplete %}<span class="pill warn">Incomplete</span>{% else %}<span class="pill">Ready</span>{% endif %}
     <span class="facts"><span title="Weight">⚖<b>{{ c.weight|floatformat:0 }} g</b></span><span title="Estimated pick time">⏱<b>{{ c.minutes }}m</b></span><span title="Lots to pick{% if prefs.filtered %} in your route{% endif %}">▤<b>{{ c.route_lots }}</b></span>
       {% if c.to_pick %}<span class="tick">✓</span>{% endif %}</span></span>
 </label>

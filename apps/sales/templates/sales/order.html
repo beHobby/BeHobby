@@ -98,7 +98,7 @@
     <div class="sub">
       {% if order.payment_state == "partial" %}<span class="pill warn">Partially paid</span>{% endif %}
       {% if order.hold_reason %}<span class="pill warn">On hold</span>
-      {% elif order.status == S.AWAITING_PAYMENT %}<span class="pill muted">Unpaid</span>
+      {% elif order.status == S.AWAITING_PAYMENT %}<span class="pill {{ order.unpaid_tone }}" title="Unpaid for {{ order.unpaid_days }} day{{ order.unpaid_days|pluralize }}">Unpaid</span>
       {% elif order.status == S.TO_PICK %}{% if card.to_pick == 0 %}<span class="pill ok">Picked</span>{% elif card.incomplete %}<span class="pill warn">Incomplete</span>{% else %}<span class="pill">Ready</span>{% endif %}
       {% elif order.status == S.PACKED %}<span class="pill ok">Packed</span>
       {% else %}<span class="pill muted">{{ order.get_status_display }}</span>{% endif %}
