@@ -19,7 +19,7 @@
     /* brand */
     --ink:#1A1A22; --yellow:#FFC21A; --race:#E63B2E; --red-bright:#FF5A4C; --red-web:#C8281D; --cream:#FFF6E0; --pale:#FFF1C2;
     /* roles used by every page */
-    --bg:#F4F2EC; --card:#fff; --text:#1A1A22; --muted:#6B6A73; --line:#E4DFD2; --accent:#C8281D; --accent-soft:#FFF1C2;
+    --bg:#fff; --card:#fff; --text:#1A1A22; --muted:#6B6A73; --line:#E4DFD2; --accent:#C8281D; --accent-soft:#FFF1C2;
     --ok:#2E9C5A; --warn:#D98A00; --bad:#C8281D;
     --brick:0 16px 16px 16px; --brick-sm:0 10px 10px 10px;
     --title:Fredoka, "Nunito", system-ui, sans-serif;
@@ -28,7 +28,7 @@
   html { color-scheme:light; }
   body { margin:0; font:16px/1.45 Nunito, system-ui, -apple-system, "Segoe UI", sans-serif; font-weight:600; color:var(--text);
          background-color:var(--bg); display:flex; flex-direction:column; min-height:100vh;
-         background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%23ffffff' fill-opacity='.4'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%231A1A22' stroke-opacity='.035' stroke-width='1.5'/%3E%3C/svg%3E"); }
+         background-image:url("{% static 'besync/baseplate.webp' %}"); }
   a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
   b, strong { font-weight:800; }
   h1, h2, h3, .title { font-family:var(--title); font-weight:700; letter-spacing:-.2px; }
