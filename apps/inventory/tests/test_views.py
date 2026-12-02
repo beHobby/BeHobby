@@ -264,3 +264,18 @@ def test_old_sales_are_left_out_of_the_chart():
     data = {"price_detail": [{"quantity": 1, "unit_price": "30", "date_ordered": "2023-08-01T00:00:00Z"},
                              {"quantity": 2, "unit_price": "40", "date_ordered": "2026-07-01T00:00:00Z"}]}
     assert [m["month"] for m in monthly_sales(data, "2026-06")] == ["2026-07"]
+
+
+def test_markup_is_on_cost_excl_vat():
+    from apps.inventory.views import markup_on_cost
+
+    assert round(markup_on_cost(Decimal("114.54"), Decimal("81.66")), 1) == Decimal("15.9")
+    assert markup_on_cost(Decimal("1"), None) is None and markup_on_cost(Decimal("1"), Decimal(0)) is None
+
+
+def test_lot_page_shows_profit_per_unit(staff, stock):
+    page = staff.get(reverse("inventory:lot", args=[stock["set"].pk]))
+    # 499.99 incl. VAT = 413.21 excl.; FIFO avg cost of the 3 units (300 + 2 x 320) / 3 = 313.33
+    assert round(page.context["profit"], 2) == Decimal("99.88")
+    assert round(page.context["markup"]) == 32
+    assert "% on cost" in page.content.decode()

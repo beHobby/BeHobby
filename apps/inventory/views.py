@@ -85,8 +85,7 @@ def inventory(request):
         lot.image = image_url(lot.item, lot.color_id)
         lot.codes = locs.get(lot.pk, [])
         lot.avg_cost = lot.cost_value / lot.qty if lot.qty and lot.cost_value is not None else None
-        lot.margin = (lot.price / Decimal("1.21") - lot.avg_cost) / (lot.price / Decimal("1.21")) * 100 \
-            if lot.avg_cost is not None and lot.price else None
+        lot.markup = markup_on_cost(lot.price, lot.avg_cost)
     params = request.GET.copy()
     params.pop("page", None)
     by_type = browse.type_counts(f)
@@ -98,6 +97,16 @@ def inventory(request):
         "query": params.urlencode(), "drafts": _drafts(),
         "base_query": _without(request.GET, "page", "type"), "sort_query": _without(request.GET, "page", "sort"),
     })
+
+
+VAT = Decimal("1.21")
+
+
+def markup_on_cost(price, cost) -> Decimal | None:
+    """Profit excl. 21% VAT as a % of the cost: price 114.54 incl. VAT (94.66 excl.), cost 81.66 -> 15.9%."""
+    if cost is None or not cost:
+        return None
+    return (price / VAT - cost) / cost * 100
 
 
 def _without(get, *names) -> str:
@@ -207,9 +216,10 @@ def lot_detail(request, pk):
         "lot": lot, "image": image_url(lot.item, lot.color_id), "batches": batches, "quantity": quantity,
         "avg_cost": avg_cost, "cost_value": cost_value, "ordered": ordered, "sell_value": quantity * lot.price,
         "drafts": _drafts(),
-        "net_price": lot.price / Decimal("1.21"),
-        "margin": (lot.price / Decimal("1.21") - avg_cost) / (lot.price / Decimal("1.21")) * 100
-        if avg_cost is not None and lot.price else None,
+        "net_price": lot.price / VAT,
+        "markup": markup_on_cost(lot.price, avg_cost),
+        "profit": lot.price / VAT - avg_cost if avg_cost is not None else None,
+        "stock_profit": quantity * lot.price / VAT - cost_value if avg_cost is not None else None,
         "location_list": location_list,
         "movements": lot.movements.select_related("from_location", "to_location", "user").order_by("-at", "-id")[:40],
         "listings": lot.listings.select_related("channel").order_by("channel__name"),

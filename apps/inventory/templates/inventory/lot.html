@@ -92,7 +92,7 @@
   <div class="kpis">
     <div><span>In stock</span><b>{{ quantity|floatformat:"g" }}</b>{% if ordered %}<em>{{ ordered }} reserved</em>{% endif %}</div>
     <div><span>Your price</span><b>€{{ lot.price|floatformat:2 }}</b>{% if market.sold.qty_avg is not None %}<em>market €{{ market.sold.qty_avg|floatformat:2 }}</em>{% endif %}</div>
-    <div><span>Avg cost · margin</span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %}</b><em class="{% if margin is not None and margin < 0 %}neg{% endif %}">{% if margin is not None %}{{ margin|floatformat:0 }}% margin{% else %}no cost{% endif %}</em></div>
+    <div><span>Avg cost · on cost</span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %}</b><em class="{% if markup is not None and markup < 0 %}neg{% endif %}">{% if markup is not None %}{{ markup|floatformat:0 }}% on cost · €{{ profit|floatformat:2 }} profit{% else %}no cost{% endif %}</em></div>
     <div><span>Sell-through</span><b>{% if market.sell_through is not None %}{{ market.sell_through }}%{% else %}–{% endif %}</b><em>last 6 months</em></div>
   </div></div>
 
@@ -143,8 +143,8 @@
   {% if batches %}<div class="inl" style="display:flex;gap:8px"><input class="field" name="reason" placeholder="Reason (wrong invoice, counted, damaged…)" style="flex:1"><button class="btn">Update batches</button></div>{% endif %}</form>
 
 <div class="stats" style="grid-template-columns:repeat(2,1fr)">
-  <div class="card"><span class="muted small">Avg cost (FIFO) · margin</span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %} <span class="{% if margin is not None and margin < 0 %}neg{% endif %}" style="font-size:16px">{% if margin is not None %}{{ margin|floatformat:0 }}%{% endif %}</span></b><span class="small muted">margin on your price excl. VAT: €{{ net_price|floatformat:2 }}</span></div>
-  <div class="card"><span class="muted small">Stock value</span><b>€{{ sell_value|floatformat:2 }}</b><span class="small muted">cost €{{ cost_value|floatformat:2 }}</span></div>
+  <div class="card"><span class="muted small">Profit per unit, excl. VAT</span><b class="{% if profit is not None and profit < 0 %}neg{% endif %}">{% if profit is not None %}€{{ profit|floatformat:2 }} <span style="font-size:16px">{{ markup|floatformat:0 }}% on cost</span>{% else %}–{% endif %}</b><span class="small muted">€{{ net_price|floatformat:2 }} excl. VAT − €{% if avg_cost is not None %}{{ avg_cost|floatformat:3 }}{% else %}?{% endif %} avg cost (FIFO)</span></div>
+  <div class="card"><span class="muted small">Stock value</span><b>€{{ sell_value|floatformat:2 }}</b><span class="small muted">cost €{{ cost_value|floatformat:2 }}{% if stock_profit is not None %} · profit €{{ stock_profit|floatformat:2 }} excl. VAT{% endif %}</span></div>
 </div>
 
 </div></div>
