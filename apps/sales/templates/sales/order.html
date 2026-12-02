@@ -52,6 +52,17 @@
   @media (max-width:1100px) { .layout { grid-template-columns:1fr; } .side { display:none; } }
   @media print { .side, header.top, .acts, .warnbox form { display:none !important; } .layout { grid-template-columns:1fr; } }
   @media (max-width:760px) { .items .hide-sm { display:none; } .kv { grid-template-columns: 100px minmax(0,1fr); } }
+  #paydlg { border:0; border-radius:14px; padding:0; width:min(520px, calc(100vw - 32px)); background:var(--card); color:var(--text); box-shadow:0 20px 60px rgba(0,0,0,.3); }
+  #paydlg::backdrop { background:rgba(20,23,28,.45); }
+  #paydlg .dhead, #paydlg .dfoot { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; }
+  #paydlg .dhead { border-bottom:1px solid var(--line); } #paydlg .dhead h3 { margin:0; font-size:20px; font-weight:500; }
+  #paydlg .dfoot { justify-content:flex-end; gap:10px; }
+  #paydlg .x { background:none; border:0; font-size:20px; cursor:pointer; color:var(--text); }
+  #paydlg .dbody { padding:20px; } #paydlg .center { text-align:center; margin-bottom:18px; }
+  #paydlg .big { font-size:48px; font-weight:500; line-height:1.2; }
+  #paydlg .box { border:1px solid var(--line); border-radius:10px; padding:16px; display:grid; grid-template-columns:auto 1fr; gap:10px 14px; align-items:center; }
+  #paydlg .box label { font-weight:600; } #paydlg .box input, #paydlg .box select { width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; background:var(--card); color:var(--text); }
+  @media (max-width:520px) { #paydlg .box { grid-template-columns:1fr; } #paydlg .big { font-size:38px; } }
 </style>{% endblock %}
 {% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1></h1>{% endblock %}
 {% block content %}
@@ -83,14 +94,14 @@
       <a href="javascript:window.print()">Print order details</a></div></details>
     <form method="post" action="{% url 'sales:order_action' order.pk %}" style="display:flex">{% csrf_token %}
       {% if order.hold_reason %}<button class="btn primary" name="action" value="release">Release: ready to pick</button>
-      {% elif order.status == S.AWAITING_PAYMENT %}<button class="btn primary" name="action" value="paid">Mark as paid</button>
+      {% elif order.status == S.AWAITING_PAYMENT %}<button type="button" class="btn primary" onclick="openPay()">Mark as paid</button>
       {% elif order.status == S.TO_PICK and card.to_pick %}<button class="btn primary" name="action" value="pick">Open order in picker</button>
       {% elif order.status == S.TO_PICK %}<button class="btn primary" name="action" value="pack" >Mark as packed</button>
       {% endif %}</form>
     <details class="menu"><summary class="btn">More ▾</summary><div class="pop">
       <form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}
         <div class="small muted" style="padding:6px 12px">WORKFLOW</div>
-        {% if order.status == S.AWAITING_PAYMENT %}<button name="action" value="paid">Mark as paid</button>{% endif %}
+        {% if order.payment_state != "paid" %}<button type="button" onclick="this.closest('details').open=false;openPay()">Mark as paid</button>{% endif %}
         {% if order.status == S.TO_PICK and not order.hold_reason and card.to_pick %}<button name="action" value="pick">Open order in picker</button>{% endif %}
         {% if order.status == S.TO_PICK %}<button name="action" value="pack" {% if card.to_pick %}onclick="return confirm('Not everything is picked. Pack anyway?')"{% endif %}>Pack</button>{% endif %}
         {% if order.status == S.PACKED %}<button type="button" onclick="document.getElementById('shipform').scrollIntoView();document.querySelector('#shipform input').focus();this.closest('details').open=false">Mark as shipped</button>{% endif %}
@@ -158,25 +169,21 @@
       {% if order.discount %}<span class="k">Discount:</span><span>−{{ order.discount|floatformat:2 }}</span>{% endif %}
       {% if order.vat_amount %}<span class="k">VAT:</span><span>{{ order.vat_amount|floatformat:2 }}</span>{% endif %}
       <span class="k"><b>Total:</b></span><span><b>{% if order.currency == "EUR" %}€{% endif %}{{ order.grand_total|floatformat:2 }}{% if order.currency != "EUR" %} {{ order.currency }}{% endif %}</b></span>
-      {% for p in order.payments.all %}<span class="k">{% if forloop.first %}Payments:{% endif %}</span><span>{{ p.amount|floatformat:2 }} · {{ p.method|default:p.provider }} · {{ p.paid_at|date:"d/m/Y" }}</span>{% endfor %}
+      {% for p in order.payments.all %}<span class="k">{% if forloop.first %}Payments:{% endif %}</span><span>{{ p.amount|floatformat:2 }} · {{ p.method|default:p.provider }} · {{ p.paid_at|date:"d/m/Y" }}{% if p.batch and batches|length > 1 %} · batch {{ p.batch }}{% endif %}</span>{% endfor %}
       {% if order.payment_state == "partial" %}<span class="k" style="color:var(--warn)"><b>Outstanding:</b></span><span style="color:var(--warn)"><b>{{ order.outstanding|floatformat:2 }}</b></span>{% endif %}
     </div>
     <table class="stat"><tr><th></th><th>New</th><th>Used</th><th>Total</th></tr>
       <tr><td>Lots:</td>{% for n in summary.lots %}<td>{{ n }}</td>{% endfor %}</tr>
       <tr><td>Items:</td>{% for n in summary.items %}<td>{{ n }}</td>{% endfor %}</tr></table>
-    {% if order.payment_state != "paid" %}
-    <details style="margin-top:12px"><summary class="small" style="cursor:pointer">Record a payment</summary>
-    <form method="post" action="{% url 'sales:order_action' order.pk %}" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">{% csrf_token %}
-      <input type="text" name="amount" inputmode="decimal" value="{{ order.outstanding|floatformat:2 }}" aria-label="Amount">
-      <input type="text" name="method" value="{{ order.payment_method }}" placeholder="Method (PayPal, bank…)" aria-label="Method">
-      <input type="date" name="date" aria-label="Date">
-      <button class="btn" name="action" value="payment">Record payment</button></form></details>{% endif %}
+    {% if order.payment_state != "paid" %}<button type="button" class="btn" style="margin-top:12px" onclick="openPay()">Mark as paid…</button>{% endif %}
   </div>
 </div>
 
 {% for bt in batches %}
 <details class="card batch" open><summary><h3 style="display:inline">Batch {{ bt.n }}</h3> <span class="count">{{ bt.rows|length }}</span>
-  <span class="small muted">{{ bt.summary.items.2 }} item{{ bt.summary.items.2|pluralize }} · new {{ bt.summary.items.0 }} · used {{ bt.summary.items.1 }}</span></summary>
+  <span class="small muted">{{ bt.summary.items.2 }} item{{ bt.summary.items.2|pluralize }} · new {{ bt.summary.items.0 }} · used {{ bt.summary.items.1 }}</span>
+  {% if batches|length > 1 and bt.part %}{% if bt.part.outstanding > 0 %}<span class="tag" style="background:{% if bt.part.paid > 0 %}var(--warn){% else %}var(--line);color:var(--text){% endif %}">{% if bt.part.paid > 0 %}{{ bt.part.outstanding|floatformat:2 }} outstanding{% else %}Unpaid {{ bt.part.due|floatformat:2 }}{% endif %}</span>
+    <button type="button" class="btn soft" style="padding:2px 10px" onclick="event.preventDefault();openPay({{ bt.n }})">Mark as paid</button>{% else %}<span class="tag">Paid</span>{% endif %}{% endif %}</summary>
 <div style="overflow-x:auto"><table class="items">
   <tr><th></th><th>Item</th><th class="hide-sm">Colour</th><th>Condition</th><th class="num">P / Q</th><th class="num hide-sm">Qty left</th><th class="hide-sm">Bin</th><th class="num">Price</th></tr>
   {% for l, d, left in bt.rows %}<tr>
@@ -216,4 +223,51 @@
   <p class="small muted">Adding here only changes BeSync: add the items on {{ order.channel }} too so the buyer is charged.</p>
 </details>
 </div></div>
+<dialog id="paydlg"><form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}
+  <div class="dhead"><h3>Mark as paid</h3><button type="button" class="x" onclick="paydlg.close()" aria-label="Close">✕</button></div>
+  <div class="dbody">
+    <div class="center"><div id="payref">Order #{{ order.channel_order_ref|default:order.number }}</div>
+      <div class="big"><span>{% if order.currency == "EUR" %}€{% endif %}</span><span id="paybig">{{ order.outstanding|floatformat:2 }}</span>{% if order.currency != "EUR" %} {{ order.currency }}{% endif %}</div>
+      <div class="small muted" id="payof"></div></div>
+    <div class="box">
+      {% if parts|length > 1 %}<label>Which part:</label>
+      <select name="batch" id="paybatch" onchange="pickPart()">
+        <option value="" data-left="{{ order.outstanding|floatformat:'2u' }}" data-due="{{ order.grand_total|floatformat:'2u' }}" data-ref="Order #{{ order.channel_order_ref|default:order.number }}">Whole order · {{ order.outstanding|floatformat:2 }} left</option>
+        {% for p in parts %}<option value="{{ p.n }}" data-left="{{ p.outstanding|floatformat:'2u' }}" data-due="{{ p.due|floatformat:'2u' }}" data-ref="Batch {{ p.n }} · #{{ order.channel_order_ref|default:order.number }}.{{ p.n }}" {% if not p.outstanding %}disabled{% endif %}>Batch {{ p.n }} · {% if p.outstanding %}{{ p.outstanding|floatformat:2 }} left{% else %}paid{% endif %}</option>{% endfor %}
+      </select>{% endif %}
+      <label for="payamt">Amount paid:</label>
+      <input type="text" name="amount" id="payamt" inputmode="decimal" value="{{ order.outstanding|floatformat:'2u' }}" oninput="showLeft()">
+      <label for="paymethod">Payment method:</label>
+      <select name="method" id="paymethod">
+        {% if order.payment_method and order.payment_method not in methods %}<option selected>{{ order.payment_method }}</option>{% endif %}
+        {% for m in methods %}<option {% if m == order.payment_method %}selected{% endif %}>{{ m }}</option>{% endfor %}
+      </select>
+      <label for="paydate">Date:</label>
+      <input type="date" name="date" id="paydate" value="{% now 'Y-m-d' %}">
+    </div>
+  </div>
+  <div class="dfoot"><button type="button" class="btn" onclick="paydlg.close()">Cancel</button>
+    <button class="btn primary" name="action" value="paid">Save</button></div>
+</form></dialog>
+<script>
+const paydlg = document.getElementById("paydlg"), paybatch = document.getElementById("paybatch");
+const payamt = document.getElementById("payamt"), paymethod = document.getElementById("paymethod");
+let payLeft = parseFloat(payamt.value) || 0;
+function showLeft() {
+  const v = parseFloat(payamt.value.replace(",", ".")) || 0, rest = payLeft - v;
+  document.getElementById("payof").textContent = rest > 0.004 ? `Partly paid: ${rest.toFixed(2)} stays outstanding` : "";
+}
+function pickPart() {
+  const o = paybatch.selectedOptions[0];
+  payLeft = parseFloat(o.dataset.left);
+  payamt.value = o.dataset.left;
+  document.getElementById("paybig").textContent = o.dataset.left;
+  document.getElementById("payref").textContent = o.dataset.ref;
+  showLeft();
+}
+function openPay(n) {
+  if (paybatch) { paybatch.value = n ? String(n) : ""; pickPart(); }
+  paydlg.showModal(); payamt.select();
+}
+</script>
 {% endblock %}
