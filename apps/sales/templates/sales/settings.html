@@ -13,8 +13,8 @@
       <option value="" {% if not prefs.condition %}selected{% endif %}>New and used</option>
       <option value="N" {% if prefs.condition == "N" %}selected{% endif %}>New only</option>
       <option value="U" {% if prefs.condition == "U" %}selected{% endif %}>Used only</option></select></label></p>
-  <p><label>Bins starting with <input type="text" name="bins" value="{{ prefs.bins }}" placeholder="e.g. A, B (empty = all)"></label></p>
-  <p><label><input type="checkbox" name="reverse_route" value="1" {% if prefs.reverse_route %}checked{% endif %}> Reverse route (walk the bins from last to first)</label></p>
+  <p><label>Locations starting with <input type="text" name="bins" value="{{ prefs.bins }}" placeholder="e.g. A, B (empty = all)"></label></p>
+  <p><label><input type="checkbox" name="reverse_route" value="1" {% if prefs.reverse_route %}checked{% endif %}> Reverse route (walk the locations from last to first)</label></p>
   <p class="small muted">Lots outside these filters are left out of your pick and stay to be picked later; they don't make an order incomplete.</p>
   <p class="small muted">With "Typing the quantity", the field starts empty and the row confirms itself once you type the full quantity. For fewer, press Enter. On a phone you can always tap ✓.</p>
   <button class="btn primary">Save</button>

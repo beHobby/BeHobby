@@ -127,7 +127,7 @@
 </div>
 
 {% if order.hold_reason %}<div class="card warnbox"><b>On hold: {{ order.hold_reason }}</b>{% if order.hold_until %}, expected {{ order.hold_until|date:"d/m/Y" }}{% endif %}. This order can't be picked until it is released.</div>{% endif %}
-{% if unlinked %}<div class="card warnbox">{{ unlinked }} line{{ unlinked|pluralize }} {% if unlinked == 1 %}isn't{% else %}aren't{% endif %} linked to a lot in our stock, so {% if unlinked == 1 %}it has{% else %}they have{% endif %} no bin and can't be picked.
+{% if unlinked %}<div class="card warnbox">{{ unlinked }} line{{ unlinked|pluralize }} {% if unlinked == 1 %}isn't{% else %}aren't{% endif %} linked to a lot in our stock, so {% if unlinked == 1 %}it has{% else %}they have{% endif %} no location and can't be picked.
   <form method="post" action="{% url 'sales:order_action' order.pk %}" style="display:inline">{% csrf_token %}<button class="btn soft" name="action" value="relink">Link to stock again</button></form></div>{% endif %}
 
 <div class="grid3">
@@ -197,7 +197,7 @@
   {% if batches|length > 1 and bt.part %}{% if bt.part.outstanding > 0 %}<span class="tag" style="background:{% if bt.part.paid > 0 %}var(--warn){% else %}var(--line);color:var(--text){% endif %}">{% if bt.part.paid > 0 %}{{ bt.part.outstanding|floatformat:2 }} outstanding{% else %}Unpaid {{ bt.part.due|floatformat:2 }}{% endif %}</span>
     <button type="button" class="btn soft" style="padding:2px 10px" onclick="event.preventDefault();openPay({{ bt.n }})">Mark as paid</button>{% else %}<span class="tag">Paid</span>{% endif %}{% endif %}</summary>
 <div style="overflow-x:auto"><table class="items">
-  <tr><th></th><th>Item</th><th class="hide-sm">Colour</th><th>Condition</th><th class="num">P / Q</th><th class="num hide-sm">Qty left</th><th class="hide-sm">Bin</th><th class="num">Price</th></tr>
+  <tr><th></th><th>Item</th><th class="hide-sm">Colour</th><th>Condition</th><th class="num">P / Q</th><th class="num hide-sm">Qty left</th><th class="hide-sm">Location</th><th class="num">Price</th></tr>
   {% for l, d, left in bt.rows %}<tr>
     <td>{% if d.image %}<img src="{{ d.image }}" alt="" loading="lazy">{% endif %}</td>
     <td>{% if l.lot_id %}{{ l.lot.item.get_item_type_display }} {{ d.item }}<div class="nm">{{ d.name }}{% if l.remote.added_by %} · <span style="color:var(--accent)">added by {{ l.remote.added_by }}</span>{% endif %}</div>
@@ -215,7 +215,7 @@
   <tr><td>Items:</td>{% for n in bt.summary.items %}<td>{{ n }}</td>{% endfor %}</tr></table>
 </details>
 {% endfor %}
-<p class="small muted">P / Q: picked / ordered. Qty left: units of that lot in stock. Bin: where the lot is stored.</p>
+<p class="small muted">P / Q: picked / ordered. Qty left: units of that lot in stock. Location: where the lot is stored.</p>
 
 <details class="card" id="add" {% if find %}open{% endif %}><summary><h3 style="display:inline">Add items</h3> <span class="small muted">e.g. extra parts the buyer asked for by email</span></summary>
   <form method="get" action="#add" class="inline" style="display:flex;gap:8px;margin:12px 0">

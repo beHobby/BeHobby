@@ -43,7 +43,7 @@
 {% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1>Pick {{ position }} / {{ steps|length }}</h1>
   <a class="small" href="{% url 'sales:pick_print' session.pk %}" target="_blank">Print</a>{% endblock %}
 {% block content %}
-{% if hidden %}<p class="card small">Your filter{% if prefs.condition %} ({% if prefs.condition == "N" %}new only{% else %}used only{% endif %}){% endif %}{% if prefs.bins %} (bins {{ prefs.bins }}){% endif %} leaves {{ hidden }} lot{{ hidden|pluralize }} for a later pick. <a href="{% url 'sales:settings' %}?next={{ request.path|urlencode }}">Change</a></p>{% endif %}
+{% if hidden %}<p class="card small">Your filter{% if prefs.condition %} ({% if prefs.condition == "N" %}new only{% else %}used only{% endif %}){% endif %}{% if prefs.bins %} (locations {{ prefs.bins }}){% endif %} leaves {{ hidden }} lot{{ hidden|pluralize }} for a later pick. <a href="{% url 'sales:settings' %}?next={{ request.path|urlencode }}">Change</a></p>{% endif %}
 <div class="legend">{% for o, letter, colour, card in cards %}
   <a class="o" href="{% url 'sales:order' o.pk %}"><span class="letter" style="background:{{ colour }}">{{ letter }}</span>
     <span><b>{{ o.buyer_name }}</b><br><span class="small muted">{{ o.channel }} {{ o.channel_order_ref }} · {{ card.picked }}/{{ card.units }}</span></span></a>
@@ -61,8 +61,8 @@
 <div class="cur-step" id="current"><div class="rhead"><span class="loc">{{ s.bins|default:"—" }}</span> <span class="small muted">Item {{ position }} of {{ steps|length }}</span></div>
 <div class="step">
   <div class="card">
-    <div class="muted small">Bin</div>
-    <div class="bin">{{ step.bins|default:"no bin" }}</div>
+    <div class="muted small">Location</div>
+    <div class="bin">{{ step.bins|default:"no location" }}</div>
     <div class="part">{% if step.image %}<img src="{{ step.image }}" alt="">{% endif %}
       <div><div class="nm">{{ step.name }}</div>
         <div>{% if step.color %}<span class="badge">{{ step.color }}</span>{% endif %} <span class="badge">{{ step.condition }}</span></div>
@@ -71,17 +71,17 @@
     <details class="opt"><summary>Options: stock, audit, log, links</summary><div class="opts">
       <div class="box"><h3>Stock</h3><div class="stock3">
         <div><span>{{ stock }}</span>total</div><div><span>{{ in_trays }}</span>picked, not shipped</div>
-        <div><span>{{ on_shelf }}</span>should be in the bin</div></div></div>
+        <div><span>{{ on_shelf }}</span>should be in the location</div></div></div>
       <form class="box" method="post">{% csrf_token %}<h3>Change quantity</h3>
         <input type="hidden" name="lot" value="{{ step.lot.pk }}">
         <div class="inline">
-          <label><input type="radio" name="mode" value="left" checked> Left in the bin after picking</label>
+          <label><input type="radio" name="mode" value="left" checked> Left in the location after picking</label>
           <label><input type="radio" name="mode" value="total"> Total</label></div>
         <div class="inline" style="margin-top:8px"><input type="number" name="value" min="0" inputmode="numeric" required style="width:110px">
           <button class="btn" name="action" value="set_qty">Save quantity</button></div></form>
-      <div class="box"><h3>Audit a bin</h3><div class="inline">
-        {% for loc in bin_locations %}<a class="btn soft" href="{% url 'sales:audit' session.pk loc.pk %}">Count bin {{ loc.code }}</a>
-        {% empty %}<span class="muted small">This lot has no bin.</span>{% endfor %}</div></div>
+      <div class="box"><h3>Audit a location</h3><div class="inline">
+        {% for loc in bin_locations %}<a class="btn soft" href="{% url 'sales:audit' session.pk loc.pk %}">Count location {{ loc.code }}</a>
+        {% empty %}<span class="muted small">This lot has no location.</span>{% endfor %}</div></div>
       <div class="box"><h3>Look up</h3><div class="inline">{% for label, url in links %}<a class="btn soft" href="{{ url }}" target="_blank" rel="noopener">{{ label }}</a>{% endfor %}</div></div>
       <div class="box"><h3>Log</h3>
         {% if holding %}<div class="small"><b>Open orders:</b> {% for l in holding %}#{{ l.order.number }} ({{ l.order.channel }}) {{ l.picked_quantity }}/{{ l.quantity }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
