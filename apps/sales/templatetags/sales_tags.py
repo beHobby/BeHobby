@@ -37,3 +37,13 @@ def ago(value):
     if days < 7:
         return f"{days} days ago"
     return f"{local:%d/%m}"
+
+
+@register.filter
+def is_dark(rgb):
+    """True when white text reads better on this colour (hex like '05131D')."""
+    try:
+        r, g, b = (int(str(rgb)[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return False
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 140

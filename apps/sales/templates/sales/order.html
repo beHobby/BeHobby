@@ -1,69 +1,174 @@
 {% extends "sales/base.html" %}
+{% load sales_tags %}
 {% block title %}Order #{{ order.number }}{% endblock %}
 {% block head %}<style>
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; }
-  table { width:100%; border-collapse:collapse; } td, th { padding:8px 6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
-  td img { width:48px; height:48px; object-fit:contain; background:#fff; border-radius:6px; }
-  .num { text-align:right; white-space:nowrap; }
-  .acts { display:flex; flex-wrap:wrap; gap:8px; }
-  .ship { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px; margin-top:8px; }
-  @media (max-width:600px) { .hide-sm { display:none; } }
+  .ohead { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin-bottom:16px; }
+  .ohead .mk { width:40px; height:40px; border-radius:10px; font-size:14px; }
+  .ohead h1 { font-size:26px; margin:0; } .ohead .sub { display:flex; flex-wrap:wrap; gap:14px; align-items:center; color:var(--muted); font-size:14px; margin-top:4px; }
+  .ohead .grow { flex:1; min-width:240px; }
+  .ohead .acts { display:flex; flex-wrap:wrap; gap:8px; }
+  .mk { display:inline-flex; align-items:center; justify-content:center; font-weight:800; color:#fff; border-radius:7px; width:26px; height:26px; font-size:11px; }
+  .mk.bricklink { background:#f2b705; color:#1d2430; } .mk.brickowl { background:#2f6fd1; } .mk.woocommerce { background:#7f54b3; } .mk.other { background:#6b7280; }
+  .pill { padding:3px 10px; border-radius:6px; font-size:11px; font-weight:800; letter-spacing:.5px; text-transform:uppercase; background:#3d4a5c; color:#fff; }
+  .pill.warn { background:var(--warn); } .pill.bad { background:var(--bad); } .pill.ok { background:var(--ok); } .pill.muted { background:var(--line); color:var(--text); }
+  .letter.sm { width:22px; height:22px; border-radius:50%; font-size:12px; background:var(--bad); }
+  .menu { position:relative; } .menu > summary { list-style:none; } .menu > summary::-webkit-details-marker { display:none; }
+  .menu .pop { position:absolute; right:0; top:calc(100% + 6px); z-index:10; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px; min-width:240px; box-shadow:0 8px 24px rgba(0,0,0,.15); }
+  .menu .pop button, .menu .pop a { display:block; width:100%; text-align:left; background:none; border:0; padding:10px 12px; border-radius:8px; font:inherit; color:var(--text); cursor:pointer; }
+  .menu .pop button:hover, .menu .pop a:hover { background:var(--accent-soft); }
+  .menu .pop form { margin:0; }
+  .grid3 { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; margin-bottom:16px; }
+  .grid3 .card { margin:0; } .card h3 { margin:0 0 14px; font-size:18px; font-weight:500; }
+  .kv { display:grid; grid-template-columns: 105px minmax(0,1fr); gap:10px 12px; align-items:center; }
+  .kv .k { color:var(--muted); }
+  .tag { font-size:11px; font-weight:700; padding:2px 8px; border-radius:6px; background:var(--ok); color:#fff; white-space:nowrap; }
+  .addr { line-height:1.5; margin-bottom:12px; }
+  .contact { display:grid; gap:8px; }
+  .items { width:100%; border-collapse:collapse; }
+  .items th { text-align:left; font-weight:600; padding:10px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .items td { padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  .items img { width:48px; height:48px; object-fit:contain; background:#fff; border-radius:6px; }
+  .items .nm { color:var(--muted); font-size:14px; }
+  .items .num { text-align:right; white-space:nowrap; }
+  .colp { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; }
+  .cond-N { color:var(--bad); } .cond-U { color:var(--accent); }
+  .pq { display:inline-block; min-width:72px; text-align:center; padding:3px 10px; border-radius:999px; background:#6b7280; color:#fff; font-weight:700; font-size:13px; }
+  .pq.done { background:var(--ok); } .pq.short { background:var(--warn); }
+  .warnbox { border-color:var(--warn); }
+  main { max-width:1500px; }
+  .layout { display:grid; grid-template-columns: 250px minmax(0,1fr); gap:20px; align-items:start; }
+  .side { position:sticky; top:70px; max-height:calc(100vh - 90px); overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:6px 0; }
+  .sidehead { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; padding:10px 14px 4px; }
+  .sideitem { display:block; padding:8px 14px; color:var(--text); border-left:3px solid transparent; }
+  .sideitem:hover { background:var(--accent-soft); } .sideitem.cur { background:var(--accent); color:#fff; border-left-color:var(--accent); } .sideitem.cur .small { color:#fff; }
+  .sideitem .small { color:var(--muted); }
+  @media (max-width:1100px) { .layout { grid-template-columns:1fr; } .side { display:none; } }
+  @media print { .side, header.top, .acts, .warnbox form { display:none !important; } .layout { grid-template-columns:1fr; } }
+  @media (max-width:760px) { .items .hide-sm { display:none; } .kv { grid-template-columns: 100px minmax(0,1fr); } }
 </style>{% endblock %}
-{% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1>#{{ order.number }} · {{ order.channel }} {{ order.channel_order_ref }}</h1>{% endblock %}
+{% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1></h1>{% endblock %}
 {% block content %}
-<div class="grid">
-  <div class="card"><div class="muted small">Status</div>
-    <b>{{ order.get_status_display }}</b>{% if order.hold_reason %} <span class="badge warn">On hold: {{ order.hold_reason }}{% if order.hold_until %}, expected {{ order.hold_until|date:"d/m/Y" }}{% endif %}</span>{% endif %}{% if card.incomplete %} <span class="badge warn">Incomplete</span>{% endif %}
-    <div class="small muted">Ordered {{ order.ordered_at|date:"d/m/Y H:i" }}{% if order.paid_at %} · paid {{ order.paid_at|date:"d/m/Y" }}{% endif %}</div>
-    <div>{{ card.picked }} of {{ card.units }} items picked · {{ card.value|floatformat:2 }} {{ order.currency }}</div></div>
-  <div class="card"><div class="muted small">Customer</div>
-    <b>{{ order.customer.name|default:"" }}</b><br><span class="small">{{ order.customer.email }}</span>
-    {% if order.shipping_address.phone %}<br><span class="small">{{ order.shipping_address.phone }}</span>{% endif %}
-    {% if order.customer_id %}<br><span class="small muted">{% if earlier_orders %}{{ earlier_orders }} earlier order{{ earlier_orders|pluralize }}{% else %}First order{% endif %}</span>{% endif %}</div>
-  <div class="card"><div class="muted small">Ship to · {{ order.shipping_method|default:"no method" }}</div>
-    {% with a=order.shipping_address %}{% if a %}{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}<br>{{ a.country.name|default:a.country_id }}{% endif %}{% endwith %}
-    {% if order.pickup_point_address %}<br><span class="small muted">Pickup point {{ order.pickup_point_id }}: {{ order.pickup_point_address }}</span>{% endif %}</div>
+<div class="layout"><aside class="side">
+  {% for key, label in stages %}{% with cards=groups|get_item:key %}{% if cards %}
+  <div class="sidehead">{{ label }}</div>
+  {% for c in cards %}<a class="sideitem {% if c.order.pk == order.pk %}cur{% endif %}" href="{% url 'sales:order' c.order.pk %}">
+    <span><b>{{ c.order.channel }} #{{ c.order.channel_order_ref|default:c.order.number }}</b><br><span class="small">{{ c.order.buyer_name }}</span></span></a>{% endfor %}
+  {% endif %}{% endwith %}{% endfor %}
+</aside><div class="maincol">
+<div class="ohead">
+  <span class="mk {{ order.channel.kind|mk_class }}">{{ order.channel.kind|mk_label }}</span>
+  <div class="grow"><h1>{{ order.channel }} #{{ order.channel_order_ref|default:order.number }}</h1>
+    <div class="sub">
+      {% if order.hold_reason %}<span class="pill warn">On hold</span>
+      {% elif order.status == S.AWAITING_PAYMENT %}<span class="pill muted">Unpaid</span>
+      {% elif order.status == S.TO_PICK %}{% if card.to_pick == 0 %}<span class="pill ok">Picked</span>{% elif card.incomplete %}<span class="pill warn">Incomplete</span>{% else %}<span class="pill">Ready</span>{% endif %}
+      {% elif order.status == S.PACKED %}<span class="pill ok">Packed</span>
+      {% else %}<span class="pill muted">{{ order.get_status_display }}</span>{% endif %}
+      <span title="{{ order.ordered_at|date:'d/m/Y H:i' }}">🕓 Created {{ order.ordered_at|ago }}{% if "today" not in order.ordered_at|ago %} {{ order.ordered_at|date:"H:i" }}{% endif %}</span>
+      <span>Our no. #{{ order.number }}</span>
+      {% if picked_by %}<span><span class="letter sm">{{ picked_by.username|first|upper }}</span> Picked by {{ picked_by.username }}</span>{% endif %}
+    </div></div>
+  <div class="acts">
+    <details class="menu"><summary class="btn">🖨 Printing ▾</summary><div class="pop">
+      <a href="{% url 'sales:packing_list' order.pk %}" target="_blank">Print packing slip</a>
+      <a href="{% url 'sales:address_label' order.pk %}" target="_blank">Print address label</a>
+      <a href="javascript:window.print()">Print order details</a></div></details>
+    <form method="post" action="{% url 'sales:order_action' order.pk %}" style="display:flex">{% csrf_token %}
+      {% if order.hold_reason %}<button class="btn primary" name="action" value="release">Release: ready to pick</button>
+      {% elif order.status == S.AWAITING_PAYMENT %}<button class="btn primary" name="action" value="paid">Mark as paid</button>
+      {% elif order.status == S.TO_PICK and card.to_pick %}<button class="btn primary" name="action" value="pick">Open order in picker</button>
+      {% elif order.status == S.TO_PICK %}<button class="btn primary" name="action" value="pack" >Mark as packed</button>
+      {% endif %}</form>
+    <details class="menu"><summary class="btn">More ▾</summary><div class="pop">
+      <form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}
+        <div class="small muted" style="padding:6px 12px">WORKFLOW</div>
+        {% if order.status == S.AWAITING_PAYMENT %}<button name="action" value="paid">Mark as paid</button>{% endif %}
+        {% if order.status == S.TO_PICK and not order.hold_reason and card.to_pick %}<button name="action" value="pick">Open order in picker</button>{% endif %}
+        {% if order.status == S.TO_PICK %}<button name="action" value="pack" {% if card.to_pick %}onclick="return confirm('Not everything is picked. Pack anyway?')"{% endif %}>Pack</button>{% endif %}
+        {% if order.status == S.PACKED %}<button type="button" onclick="document.getElementById('shipform').scrollIntoView();document.querySelector('#shipform input').focus();this.closest('details').open=false">Mark as shipped</button>{% endif %}
+        {% if order.status == S.TO_PICK and card.picked %}<button name="action" value="unpick" onclick="return confirm('Set this order back to nothing picked?')">Reset picking</button>{% endif %}
+        {% if order.hold_reason %}<button name="action" value="release">Release from hold</button>{% endif %}
+        <div class="small muted" style="padding:6px 12px">DETAILS</div>
+        {% if unlinked %}<button name="action" value="relink">Link items to stock again ({{ unlinked }})</button>{% endif %}
+        <button name="action" value="pull">Pull changes from {{ order.channel }}</button>
+        <div class="small muted" style="padding:6px 12px">OTHER</div>
+        <button name="action" value="archive" onclick="return confirm('Archive this order? It leaves the order lists.')">Move to archive</button>
+        {% if order.status != S.CANCELLED and order.status != S.SHIPPED and order.status != S.COMPLETED %}
+        <button name="action" value="cancel" style="color:var(--bad)" onclick="return confirm('Cancel this order here and put any stock taken for it back? This does not cancel it on {{ order.channel }}.')">Cancel order and restore stock</button>{% endif %}
+      </form>
+      {% if not order.hold_reason and order.status == S.AWAITING_PAYMENT or not order.hold_reason and order.status == S.TO_PICK %}
+      <form method="post" action="{% url 'sales:order_action' order.pk %}" style="padding:6px 12px;border-top:1px solid var(--line)">{% csrf_token %}
+        <div class="small muted">Put on hold (pre-order, waiting for stock)</div>
+        <input type="text" name="reason" value="Pre-order" maxlength="200" style="width:100%;margin:6px 0">
+        <input type="date" name="until" style="width:100%;margin-bottom:6px">
+        <button class="btn" name="action" value="hold" style="width:100%">Put on hold</button></form>{% endif %}
+    </div></details>
+  </div>
 </div>
 
-<div class="card"><div class="acts">
-  {% if order.status == S.AWAITING_PAYMENT %}
-    <form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}<button class="btn" name="action" value="paid">Mark as paid</button></form>
-  {% endif %}
-  {% if order.hold_reason %}
-    <form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}<button class="btn primary" name="action" value="release">Release: ready to pick</button></form>
-  {% elif order.status == S.TO_PICK and card.to_pick %}
-    <form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}<button class="btn primary" name="action" value="pick">Open in picker</button></form>
-  {% endif %}
-  {% if order.status == S.TO_PICK %}
-    <form method="post" action="{% url 'sales:order_action' order.pk %}" {% if card.to_pick %}onsubmit="return confirm('Not everything is picked. Pack anyway?')"{% endif %}>{% csrf_token %}<button class="btn {% if not card.to_pick %}primary{% endif %}" name="action" value="pack">Mark as packed</button></form>
-    {% if card.picked %}<form method="post" action="{% url 'sales:order_action' order.pk %}" onsubmit="return confirm('Set this order back to nothing picked?')">{% csrf_token %}<button class="btn" name="action" value="unpick">Reset picking</button></form>{% endif %}
-  {% endif %}
-  <a class="btn soft" href="{% url 'sales:packing_list' order.pk %}" target="_blank">Packing list</a>
-</div>
-{% if order.status == S.AWAITING_PAYMENT or order.status == S.TO_PICK %}{% if not order.hold_reason %}
-<details style="margin-top:10px"><summary class="small">Put on hold (pre-order, waiting for stock)</summary>
-<form method="post" action="{% url 'sales:order_action' order.pk %}" class="ship">{% csrf_token %}
-  <input type="text" name="reason" value="Pre-order" maxlength="200">
-  <label class="small muted">Expected <input type="date" name="until"></label>
-  <button class="btn" name="action" value="hold">Put on hold</button></form></details>{% endif %}{% endif %}
-{% if order.status == S.PACKED %}
-<form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}
-  <div class="ship"><input type="text" name="carrier" placeholder="Carrier (bpost, PostNL…)">
-    <input type="text" name="tracking" placeholder="Track & trace">
-    <input type="number" name="weight_g" placeholder="Weight (g)" inputmode="numeric" min="0">
-    <button class="btn primary" name="action" value="ship">Mark as shipped</button></div></form>
-{% endif %}
-{% for s in shipments %}<p class="small muted">Shipped {{ s.shipped_at|date:"d/m/Y" }} · {{ s.carrier }} {{ s.tracking_number }}{% if s.weight_g %} · {{ s.weight_g }} g{% endif %}</p>{% endfor %}
+{% if order.hold_reason %}<div class="card warnbox"><b>On hold: {{ order.hold_reason }}</b>{% if order.hold_until %}, expected {{ order.hold_until|date:"d/m/Y" }}{% endif %}. This order can't be picked until it is released.</div>{% endif %}
+{% if unlinked %}<div class="card warnbox">{{ unlinked }} line{{ unlinked|pluralize }} {% if unlinked == 1 %}isn't{% else %}aren't{% endif %} linked to a lot in our stock, so {% if unlinked == 1 %}it has{% else %}they have{% endif %} no bin and can't be picked.
+  <form method="post" action="{% url 'sales:order_action' order.pk %}" style="display:inline">{% csrf_token %}<button class="btn soft" name="action" value="relink">Link to stock again</button></form></div>{% endif %}
+
+<div class="grid3">
+  <div class="card"><h3>Customer details</h3>
+    <div class="small muted">Billing address</div>
+    {% with a=order.billing_address %}
+    <div class="addr">{% if a %}<b>{{ a.name|default:order.buyer_name }}</b>{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}{% if a.region %}, {{ a.region }}{% endif %}<br>{{ a.country.name|default:a.country_id }}
+      {% else %}<b>{{ order.buyer_name }}</b><br><span class="muted small">{% if order.channel.kind == "woocommerce" %}Same as shipping{% else %}{{ order.channel }} doesn't give a separate billing address{% endif %}</span>{% endif %}</div>{% endwith %}
+    <div class="contact">
+      {% if username %}<span><span class="mk {{ order.channel.kind|mk_class }}" style="width:20px;height:20px;font-size:9px">{{ order.channel.kind|mk_label }}</span> {{ username }}</span>{% endif %}
+      {% if order.customer.email %}<a href="mailto:{{ order.customer.email }}">✉ {{ order.customer.email }}</a>{% endif %}
+      {% if phone %}<a href="tel:{{ phone }}">☎ {{ phone }}</a>{% endif %}
+      {% if order.customer_id %}<span class="muted">↺ {% if earlier_orders %}{{ earlier_orders }} previous order{{ earlier_orders|pluralize }}{% else %}First order{% endif %}</span>{% endif %}
+    </div></div>
+
+  <div class="card"><h3>Shipping</h3>
+    <div class="kv">
+      <span class="k">Method:</span><span>{{ order.shipping_method|default:"–" }}</span>
+      <span class="k">Ship to:</span><span>{% with a=order.shipping_address %}{% if a %}{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}<br>{{ a.country.name|default:a.country_id }}{% else %}–{% endif %}{% endwith %}
+        {% if order.pickup_point_address %}<br><span class="small muted">Pickup point {{ order.pickup_point_id }}: {{ order.pickup_point_address }}</span>{% endif %}</span>
+      <span class="k">Insured:</span><span>{% if order.insurance %}✓ €{{ order.insurance|floatformat:2 }} <span class="tag">Customer requested</span>{% else %}–{% endif %}</span>
+      <span class="k">Weight:</span><span>{% if weight %}{{ weight|floatformat:2 }} g{% else %}–{% endif %}</span>
+      <span class="k">Track & trace:</span><span>{% for s in shipments %}{{ s.carrier }} {{ s.tracking_number|default:"–" }}{% if s.weight_g %} · {{ s.weight_g }} g{% endif %}{% if s.shipped_at %} · {{ s.shipped_at|date:"d/m" }}{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</span>
+    </div>
+    {% if order.status == S.PACKED %}
+    <form id="shipform" method="post" action="{% url 'sales:order_action' order.pk %}" style="display:grid;gap:8px;margin-top:14px">{% csrf_token %}
+      <input type="text" name="carrier" placeholder="Carrier (bpost, PostNL, Mondial Relay…)">
+      <input type="text" name="tracking" placeholder="Track & trace">
+      <input type="number" name="weight_g" placeholder="Weight (g)" inputmode="numeric" min="0" value="{{ weight|floatformat:0 }}">
+      <button class="btn primary" name="action" value="ship">Mark as shipped</button></form>{% endif %}
+  </div>
+
+  <div class="card"><h3>Administration</h3>
+    <div class="kv">
+      <span class="k">Method:</span><span>{{ order.payment_method|default:"–" }} {% if order.paid_at %}<span class="tag" title="{{ order.paid_at|date:'d/m/Y H:i' }}">Paid</span>{% else %}<span class="tag" style="background:var(--line);color:var(--text)">Unpaid</span>{% endif %}</span>
+      <span class="k">Subtotal:</span><span>{{ order.subtotal|floatformat:2 }}</span>
+      {% if order.shipping %}<span class="k">Shipping:</span><span>{{ order.shipping|floatformat:2 }}</span>{% endif %}
+      {% if order.insurance %}<span class="k">Insurance:</span><span>{{ order.insurance|floatformat:2 }}</span>{% endif %}
+      {% if order.surcharge %}<span class="k">Extra:</span><span>{{ order.surcharge|floatformat:2 }}</span>{% endif %}
+      {% if order.discount %}<span class="k">Discount:</span><span>−{{ order.discount|floatformat:2 }}</span>{% endif %}
+      {% if order.vat_amount %}<span class="k">VAT:</span><span>{{ order.vat_amount|floatformat:2 }}</span>{% endif %}
+      <span class="k"><b>Total:</b></span><span><b>{% if order.currency == "EUR" %}€{% endif %}{{ order.grand_total|floatformat:2 }}{% if order.currency != "EUR" %} {{ order.currency }}{% endif %}</b></span>
+      {% if order.paid_at %}<span class="k">Paid on:</span><span>{{ order.paid_at|date:"d/m/Y H:i" }}</span>{% endif %}
+    </div></div>
 </div>
 
-<div class="card"><table>
-  <tr><th></th><th>Item</th><th class="hide-sm">Bin</th><th class="num">Picked</th><th class="num hide-sm">Price</th></tr>
-  {% for l, d in rows %}<tr>
-    <td>{% if d.image %}<img src="{{ d.image }}" alt="">{% endif %}</td>
-    <td><b>{{ d.name|default:l.description }}</b><br><span class="small muted">{{ d.item }}{% if d.color %} · {{ d.color }}{% endif %} · {{ d.condition }}</span>
-    <td class="hide-sm">{{ d.bins }}</td>
-    <td class="num">{% if l.lot_id %}{{ l.picked_quantity }} / {{ l.quantity }}{% if l.picked_quantity >= l.quantity %} ✓{% elif l.short_picked %} <span class="badge warn">short</span>{% endif %}{% else %}{{ l.quantity }}{% endif %}</td>
-    <td class="num hide-sm">{{ l.line_total|floatformat:2 }}</td></tr>
+<div class="card"><h3>Items <span class="count">{{ rows|length }}</span> <span class="small muted">{{ card.picked }} of {{ card.units }} picked</span></h3>
+<div style="overflow-x:auto"><table class="items">
+  <tr><th></th><th>Item</th><th class="hide-sm">Colour</th><th>Condition</th><th class="num">P / Q</th><th class="num hide-sm">Qty left</th><th class="hide-sm">Bin</th><th class="num">Price</th></tr>
+  {% for l, d, left in rows %}<tr>
+    <td>{% if d.image %}<img src="{{ d.image }}" alt="" loading="lazy">{% endif %}</td>
+    <td>{% if l.lot_id %}{{ l.lot.item.get_item_type_display }} {{ d.item }}<div class="nm">{{ d.name }}</div>
+        {% else %}<b>{{ l.description }}</b><div class="nm">{% if l.remote_label %}{{ l.remote_label }} · {% endif %}<span style="color:var(--warn)">not linked to our stock</span></div>{% endif %}</td>
+    <td class="hide-sm">{% if l.lot_id and l.lot.color_id %}<span class="colp" style="background:#{{ l.lot.color.rgb|default:'cccccc' }};color:{% if l.lot.color.rgb|is_dark %}#fff{% else %}#1d2430{% endif %}">{{ l.lot.color.name }}</span>{% endif %}</td>
+    <td class="cond-{% if l.lot_id %}{{ l.lot.condition }}{% else %}{{ l.remote.condition }}{% endif %}">{{ d.condition|default:"" }}{% if not l.lot_id and l.remote.condition %}{% if l.remote.condition == "N" %}New{% else %}Used{% endif %}{% endif %}</td>
+    <td class="num">{% if l.lot_id %}<span class="pq {% if l.picked_quantity >= l.quantity %}done{% elif l.short_picked %}short{% endif %}">{{ l.picked_quantity }} / {{ l.quantity }}</span>{% else %}{{ l.quantity }}{% endif %}</td>
+    <td class="num hide-sm">{{ left|default_if_none:"–" }}</td>
+    <td class="hide-sm">{% if l.lot_id %}{{ d.bins }}{% else %}–{% endif %}</td>
+    <td class="num">{{ l.unit_price|floatformat:2 }}</td></tr>
   {% endfor %}
 </table></div>
+<p class="small muted">P / Q: picked / ordered. Qty left: units of that lot in stock. Bin: where the lot is stored.</p></div>
+</div></div>
 {% endblock %}

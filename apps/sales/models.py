@@ -123,6 +123,19 @@ class OrderLine(models.Model):
     vat_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     picked_quantity = models.PositiveIntegerField(default=0)
     short_picked = models.BooleanField(default=False, help_text="Fewer found than ordered at the last pick")
+    remote = models.JSONField(default=dict, blank=True,
+                              help_text="The item as the platform sent it (lot id, type, number, colour, condition)")
+
+    @property
+    def remote_label(self) -> str:
+        """e.g. 'P 3008 · colour 11 · N' for lines not linked to a lot."""
+        r = self.remote or {}
+        bits = [" ".join(filter(None, [r.get("item_type") or "", r.get("number") or r.get("sku") or ""]))]
+        if r.get("color_id"):
+            bits.append(f"colour {r['color_id']}")
+        if r.get("condition"):
+            bits.append(r["condition"])
+        return " · ".join(b for b in bits if b)
 
     @property
     def to_pick(self) -> int:

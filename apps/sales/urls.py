@@ -11,5 +11,6 @@ urlpatterns = [
     path("pick/<int:pk>/print/", views.pick_print, name="pick_print"),
     path("order/<int:pk>/", views.order, name="order"),
     path("order/<int:pk>/action/", views.order_action, name="order_action"),
+    path("order/<int:pk>/label/", views.address_label, name="address_label"),
     path("order/<int:pk>/packing-list/", views.packing_list, name="packing_list"),
 ]

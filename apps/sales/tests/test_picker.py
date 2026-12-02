@@ -232,7 +232,7 @@ def test_settings_save_filters_and_order_page_shows_history(staff, orders):
     c = Customer.objects.create(name="Jan")
     SalesOrder.objects.filter(pk__in=[o.pk for o in orders]).update(customer=c)
     SalesOrder.objects.filter(pk=orders[1].pk).update(ordered_at=datetime(2026, 11, 22, tzinfo=timezone.utc))
-    assert b"1 earlier order" in staff.get(f"/orders/order/{orders[1].pk}/").content
+    assert b"1 previous order" in staff.get(f"/orders/order/{orders[1].pk}/").content
     assert b"First order" in staff.get(f"/orders/order/{orders[0].pk}/").content
 
 
@@ -254,3 +254,50 @@ def test_pre_order_on_hold_is_not_pickable_until_released(staff, orders):
     first.refresh_from_db()
     assert first.hold_reason == "" and first.hold_until is None
     assert first in [c.order for c in picker.order_groups()["to_pick"]]
+
+
+def test_order_page_unlinked_line_can_be_linked_again_and_billing_shown(staff, orders, stock):
+    from apps.sales.models import Address
+
+    first = orders[0]
+    line = first.lines.get(lot=stock["part"])
+    OrderLine.objects.filter(pk=line.pk).update(lot=None, description="Brick 2 x 4", remote={
+        "external_lot_id": "999", "item_type": "P", "number": "3001", "color_id": 11, "condition": "U"})
+    SalesOrder.objects.filter(pk=first.pk).update(risk_flags=["unmatched_lines"], hold_reason="Item not in stock")
+    bill = Address.objects.create(name="Buyer Billing", line1="Veldstraat 5", postal_code="9000", city="Gent",
+                                  country=first.shipping_address.country)
+    SalesOrder.objects.filter(pk=first.pk).update(billing_address=bill)
+    url = f"/orders/order/{first.pk}/"
+    page = staff.get(url).content.decode()
+    assert "not linked to our stock" in page and "P 3001 · colour 11 · U" in page
+    assert "Billing address" in page and "Veldstraat 5" in page and "Kerkstraat 1" in page
+    staff.post(url + "action/", {"action": "relink"})
+    line.refresh_from_db(), first.refresh_from_db()
+    assert line.lot == stock["part"] and first.risk_flags == [] and first.hold_reason == ""
+    page = staff.get(url).content.decode()
+    assert "not linked" not in page and "A01" in page and "Ready" in page
+
+
+def test_order_menu_cancel_archive_label_and_pull(staff, orders, monkeypatch):
+    from apps.sales import order_import
+
+    first, second = orders
+    url = f"/orders/order/{first.pk}/"
+    page = staff.get(url).content.decode()
+    assert "Pull changes from BrickLink" in page and "Cancel order and restore stock" in page
+    assert "Print address label" in page and f"/orders/order/{second.pk}/" in page  # sidebar
+    assert b"Kerkstraat 1" in staff.get(url + "label/").content
+
+    calls = []
+    monkeypatch.setattr(order_import, "refresh_order", lambda o: calls.append(o.channel_order_ref))
+    staff.post(url + "action/", {"action": "pull"})
+    assert calls == ["1001"]
+
+    staff.post(url + "action/", {"action": "cancel"})
+    first.refresh_from_db()
+    assert first.status == "cancelled"
+    staff.post(f"/orders/order/{second.pk}/action/", {"action": "archive"})
+    second.refresh_from_db()
+    assert second.archived_at is not None and not any(picker.order_groups().values())
+
+

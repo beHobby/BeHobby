@@ -141,21 +141,47 @@ NOT_IN_STOCK = "Item not in stock"
 PRE_ORDER = "Pre-order"
 
 
-def _relink_lines(order: SalesOrder, r: RemoteOrder, matcher: LotMatcher) -> bool:
-    """Lines that had no lot (e.g. a pre-ordered set not in stock yet) are matched again; others stay as they are."""
+def _remote(rl) -> dict:
+    return {"external_lot_id": rl.external_lot_id, "item_type": rl.item_type, "number": rl.number,
+            "color_id": rl.color_id, "condition": rl.condition, "completeness": rl.completeness, "sku": rl.sku}
+
+
+def _relink_lines(order: SalesOrder, r: RemoteOrder | None, matcher: LotMatcher) -> bool:
+    """Lines that had no lot (e.g. a pre-ordered set not in stock yet) are matched again; others stay as they are.
+
+    Uses the platform's data from this import when given, else what was stored on the line.
+    """
     linked = False
     lines = list(order.lines.order_by("id"))
-    if len(lines) != len(r.lines):
-        return False
-    for line, rl in zip(lines, r.lines):
-        if line.lot_id is None and (rl.number or rl.external_lot_id):
-            lot_id, _how = matcher.match(rl.external_lot_id, rl.item_type, rl.number, rl.color_id, rl.condition,
-                                         rl.completeness)
+    if r is not None and len(lines) == len(r.lines):
+        for line, rl in zip(lines, r.lines):
+            if not line.remote:
+                line.remote = _remote(rl)
+                line.save(update_fields=["remote"])
+    for line in lines:
+        rd = line.remote or {}
+        if line.lot_id is None and (rd.get("number") or rd.get("external_lot_id")):
+            lot_id, _how = matcher.match(rd.get("external_lot_id") or "", rd.get("item_type"), rd.get("number"),
+                                         rd.get("color_id"), rd.get("condition") or "U", rd.get("completeness") or "")
             if lot_id is not None:
                 line.lot_id = lot_id
                 line.save(update_fields=["lot"])
                 linked = True
     return linked
+
+
+def relink_order(order: SalesOrder) -> int:
+    """Match lines without a lot again (button on the order page). Returns how many lines are linked now."""
+    before = order.lines.filter(lot__isnull=False).count()
+    _relink_lines(order, None, LotMatcher(order.channel))
+    flags = list(order.risk_flags)
+    if "unmatched_lines" in flags and not order.lines.filter(lot__isnull=True).exists():
+        flags.remove("unmatched_lines")
+        order.risk_flags = flags
+        if order.hold_reason == NOT_IN_STOCK:
+            order.hold_reason = ""
+        order.save(update_fields=["risk_flags", "hold_reason", "updated_at"])
+    return order.lines.filter(lot__isnull=False).count() - before
 
 # Order of the steps; an import never moves an order back (e.g. packed here, still "processing" on the shop).
 FLOW = [SalesOrder.Status.AWAITING_PAYMENT, SalesOrder.Status.TO_PICK, SalesOrder.Status.PACKED,
@@ -245,7 +271,7 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
         if lot_id is not None and lot_id not in lots:
             lots[lot_id] = Lot.objects.get(pk=lot_id)
         line = OrderLine.objects.create(
-            order=order, lot=lots.get(lot_id), quantity=rl.quantity, unit_price=rl.unit_price,
+            order=order, lot=lots.get(lot_id), quantity=rl.quantity, unit_price=rl.unit_price, remote=_remote(rl),
             description=rl.description or f"{rl.item_type or ''}{rl.number or rl.sku}",
         )
         if remote_status in TAKES_STOCK and _takes_stock(channel, line.lot) and _consume(order, line, flags):
@@ -282,3 +308,24 @@ def import_orders(channel: Channel, adapter: ChannelAdapter) -> OrderImportResul
     job.summary = {k: v for k, v in result.__dict__.items() if k != "flagged"} | {"flagged": result.flagged[:200]}
     job.save()
     return result
+
+
+def refresh_order(order: SalesOrder, adapter: ChannelAdapter | None = None) -> OrderImportResult:
+    """Read one order again from its platform (status, payment, hold, unlinked lines)."""
+    from apps.channels.adapters import adapter_for
+
+    adapter = adapter or adapter_for(order.channel)
+    result = OrderImportResult(channel=order.channel.name)
+    _upsert(order.channel, adapter.fetch_order(order.channel_order_ref), LotMatcher(order.channel), result)
+    return result
+
+
+@transaction.atomic
+def cancel_order(order: SalesOrder) -> bool:
+    """Cancel here and put any stock taken for it back into its batches. Returns True if stock went back."""
+    returned = _put_back(order)
+    order.status = SalesOrder.Status.CANCELLED
+    order.hold_reason, order.hold_until = "", None
+    order.save(update_fields=["status", "hold_reason", "hold_until", "updated_at"])
+    order.lines.update(picked_quantity=0, short_picked=False)
+    return returned

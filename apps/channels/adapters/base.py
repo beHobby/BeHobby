@@ -94,6 +94,10 @@ class ChannelAdapter:
     def fetch_inventory(self) -> list[RemoteLot]:
         raise NotImplementedError
 
+    def fetch_order(self, ref: str) -> RemoteOrder:
+        """One order by the platform's order number (for "Pull changes" on the order page)."""
+        raise NotImplementedError
+
     def fetch_orders(self, since: datetime | None) -> list[RemoteOrder]:
         """Orders created or changed since `since` (all recent orders when None)."""
         raise NotImplementedError

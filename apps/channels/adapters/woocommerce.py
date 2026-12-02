@@ -237,6 +237,11 @@ class WooCommerceAdapter(ChannelAdapter):
             params["modified_after"] = since.isoformat()
         return [self._order(o) for o in self._get_all("/orders", "/orders", **params)]
 
+    def fetch_order(self, ref: str) -> RemoteOrder:
+        response = self.transport.request("GET", f"{self.api}/orders/{ref}", auth=self.auth,
+                                          endpoint_label="/orders/{id}")
+        return self._order(response.json())
+
     def _order(self, o: dict) -> RemoteOrder:
         lines, subtotal = [], Decimal("0")
         for li in o.get("line_items", []):
