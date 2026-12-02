@@ -548,3 +548,14 @@ def test_carrier_shown_as_badge(staff, orders):
     assert "Mondial Relay" in html and "Pick-up point" in html
     page = staff.get("/orders/picker/").content.decode()
     assert 'class="cbadge"' in page and 'title="Mondial Relay pick-up point"' in page
+
+
+def test_unpaid_badge_colour_by_age(orders):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    order = orders[0]
+    for days, tone in [(2, "muted"), (7, "warn"), (13, "warn"), (14, "bad"), (30, "bad")]:
+        order.ordered_at = timezone.now() - timedelta(days=days, hours=1)
+        assert order.unpaid_tone == tone, days

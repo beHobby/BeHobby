@@ -169,6 +169,19 @@ class SalesOrder(TimeStamped):
         return parts
 
     @property
+    def unpaid_days(self) -> int:
+        """Days since the order was placed (for the Unpaid badge colour)."""
+        from django.utils import timezone
+
+        return (timezone.now() - self.ordered_at).days if self.ordered_at else 0
+
+    @property
+    def unpaid_tone(self) -> str:
+        """Unpaid badge: grey under 7 days, orange from 7 days, red from 14 days."""
+        days = self.unpaid_days
+        return "bad" if days >= 14 else "warn" if days >= 7 else "muted"
+
+    @property
     def payment_state(self) -> str:
         """unpaid / partial / paid, from the payments recorded against the order total."""
         paid = self.paid_amount
