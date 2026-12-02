@@ -210,3 +210,11 @@ def test_respread_posted_purchase_by_price(staff, stock):
     from apps.inventory.models import StockBatch
     assert abs(sum(b.unit_cost * b.quantity_received for b in StockBatch.objects.filter(purchase_line__purchase=purchase))
                - Decimal("942")) < Decimal("0.01")
+
+
+def test_contains_counts_lots_and_pieces():
+    from apps.channels.market import contains
+
+    data = [{"match_no": 0, "entries": [{"quantity": 4}, {"quantity": 1, "is_counterpart": True}]},
+            {"match_no": 1, "entries": [{"quantity": 2}, {"quantity": 3, "is_alternate": True}]}]
+    assert contains(data) == {"lots": 2, "pieces": 6}

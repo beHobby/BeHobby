@@ -113,14 +113,15 @@ def appears_in(data) -> dict:
     return counts
 
 
-def contains(data) -> int:
-    """Subsets answer -> number of pieces in the item's inventory (counterparts and extras left out)."""
-    total = 0
+def contains(data) -> dict:
+    """Subsets answer -> {'lots': n, 'pieces': n} in the item's inventory (counterparts and alternates left out)."""
+    lots = pieces = 0
     for group in data or []:
         for entry in group.get("entries", []):
             if not entry.get("is_counterpart") and not entry.get("is_alternate"):
-                total += int(entry.get("quantity") or 0)
-    return total
+                lots += 1
+                pieces += int(entry.get("quantity") or 0)
+    return {"lots": lots, "pieces": pieces}
 
 
 def panel(item: CatalogItem, color_id: int, condition: str, price: Decimal) -> dict:
