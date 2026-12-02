@@ -124,7 +124,8 @@
         <button type="button" class="smartbtn" {% if smart.price is not None %}data-smart="{{ smart.price|amount }}" title="Smart price €{{ smart.price|floatformat:2 }} (price formula)"{% else %}disabled title="No smart price: {{ smart.skipped|default:'no data' }}"{% endif %} aria-label="Use the smart price">↻</button></div>
       <label class="toggle"><input type="checkbox" name="price_locked" value="1" {% if lot.price_locked %}checked{% endif %}> 🔒 Lock price</label>
       <span class="small muted" id="pricecalc" style="flex-basis:100%"></span></div>
-    <label for="min_price">Min price <span class="vat">incl. VAT</span></label><div class="inl"><div class="pre" style="max-width:180px"><span>€</span><input class="field" id="min_price" name="min_price" inputmode="decimal" value="{{ lot.min_price|amount }}" placeholder="none"></div><span class="small muted">repricing never goes lower</span></div>
+    <label for="min_price">Min price <span class="vat">incl. VAT</span></label><div class="inl"><div class="pre" style="max-width:220px"><span>€</span><input class="field" id="min_price" name="min_price" inputmode="decimal" value="{{ lot.min_price|amount }}" placeholder="none" style="border-radius:0">
+      <button type="button" class="smartbtn" id="costfill" {% if cost_floor %}data-cost="{{ cost_floor|amount }}" title="Cost + VAT: €{{ cost_floor|floatformat:2 }}"{% else %}disabled title="No cost known for this lot"{% endif %} aria-label="Set the min price to cost + VAT">↻</button></div><span class="small muted" id="minhint">repricing never goes lower{% if cost_floor %} · cost + VAT €{{ cost_floor|floatformat:2 }}{% endif %}</span></div>
     <label for="sale_percent">Sale</label><div class="inl"><div class="pre" style="max-width:140px"><input class="field" id="sale_percent" name="sale_percent" inputmode="decimal" value="{{ lot.sale_percent|floatformat:'-2' }}" style="border-radius:8px 0 0 8px"><span style="border-radius:0 8px 8px 0">%</span></div><span class="small muted">stored; sent to the platforms with repricing</span></div>
     <label for="comments">Comment</label><input class="field" id="comments" name="comments" value="{{ lot.comments }}" maxlength="500" placeholder="Shown to buyers (optional)">
     <label for="remarks">Private note</label><input class="field" id="remarks" name="remarks" value="{{ lot.remarks }}" maxlength="500" placeholder="Only you see this">
@@ -273,6 +274,17 @@
     calc.textContent = t;
   }
   priceIn.addEventListener('input', priceCalc); priceCalc();
+  // Min price: ↻ sets it to the average cost + VAT; warn when a typed min price is below that.
+  const minIn = document.getElementById('min_price'), minHint = document.getElementById('minhint'), costBtn = document.getElementById('costfill');
+  const costFloor = costBtn.dataset.cost ? parseFloat(costBtn.dataset.cost) : null, minText = minHint.textContent;
+  function minCheck() {
+    const v = parseFloat(minIn.value.replace(',', '.'));
+    const low = costFloor !== null && !isNaN(v) && v < costFloor;
+    minHint.textContent = low ? `below cost + VAT (€${costFloor.toFixed(2)}): you would sell at a loss` : minText;
+    minHint.style.color = low ? 'var(--bad)' : '';
+  }
+  minIn.addEventListener('input', minCheck); minCheck();
+  costBtn.addEventListener('click', () => { if (costBtn.dataset.cost) { minIn.value = costBtn.dataset.cost; minCheck(); } });
   // Smart price: put the price formula's suggestion in the price field (saved with Save, like any edit).
   document.querySelectorAll('[data-smart]').forEach(b => b.addEventListener('click', () => {
     priceIn.value = b.dataset.smart; priceCalc();
