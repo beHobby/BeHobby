@@ -462,3 +462,19 @@ def test_picker_page_keeps_the_place_chosen_when_selecting(staff, orders):
     s2 = picker.start([first.pk], slots={first.pk: 2})
     assert [letter for _, letter, _ in picker.session_orders(s2)] == ["C"]
     assert picker.parse_slots("5:0, x:1,7:2") == {5: 0, 7: 2}
+
+
+def test_picker_page_all_orders_can_pick_unpaid_and_on_hold(staff, orders):
+    from apps.sales.models import PickSession
+
+    first, second = orders
+    SalesOrder.objects.filter(pk=first.pk).update(status="awaiting_payment", paid_at=None)
+    SalesOrder.objects.filter(pk=second.pk).update(hold_reason="Pre-order")
+    assert staff.get("/orders/picker/").content.decode().count('name="order"') == 0  # pickable only: none
+    page = staff.get("/orders/picker/?show=all").content.decode()
+    assert page.count('name="order"') == 2 and "Unpaid" in page and "On hold" in page
+    # chosen on purpose from "all": e.g. collected and paid at the door
+    staff.post("/orders/picker/?show=all", {"order": [first.pk, second.pk], "show": "all"})
+    assert set(PickSession.objects.get().orders.values_list("pk", flat=True)) == {first.pk, second.pk}
+    # without "all", unpaid / on hold orders are still refused
+    assert picker.start([first.pk, second.pk]) is None

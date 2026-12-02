@@ -102,15 +102,19 @@ def order_groups(user=None) -> dict[str, list[OrderCard]]:
     return groups
 
 
-def pickable(order_ids) -> list[SalesOrder]:
-    orders = _orders(SalesOrder.objects.filter(pk__in=order_ids, status=SalesOrder.Status.TO_PICK, hold_reason=""))
-    return [o for o in orders if _card(o).to_pick > 0]
+def pickable(order_ids, any_open: bool = False) -> list[SalesOrder]:
+    """Paid orders, not on hold, with something left to pick. any_open: also unpaid and on hold orders, chosen
+    on purpose (e.g. a buyer who collects and pays at the door)."""
+    S = SalesOrder.Status
+    qs = SalesOrder.objects.filter(pk__in=order_ids)
+    qs = qs.filter(status__in=[S.AWAITING_PAYMENT, S.TO_PICK]) if any_open else qs.filter(status=S.TO_PICK, hold_reason="")
+    return [o for o in _orders(qs) if _card(o).to_pick > 0]
 
 
-def start(order_ids, user=None, slots: dict | None = None) -> PickSession | None:
+def start(order_ids, user=None, slots: dict | None = None, any_open: bool = False) -> PickSession | None:
     """slots: {order id: place on the picking table}, as the picker chose them by selecting orders one by one.
     Without it, orders get A, B, C… by order number."""
-    orders = pickable(order_ids)
+    orders = pickable(order_ids, any_open)
     if not orders:
         return None
     keep = {}
@@ -220,7 +224,7 @@ def picker_cards(user, prefs: PickerSettings, show: str = "pickable", country: s
     """The orders on the Picker page: paid orders with something to pick (and on hold ones with show=all),
     with weight, time and the lots in the user's route."""
     groups = order_groups(user)
-    cards = groups["to_pick"] + (groups["on_hold"] if show == "all" else [])
+    cards = groups["to_pick"] + (groups["waiting"] + groups["on_hold"] if show == "all" else [])
     if country:
         cards = [c for c in cards if c.order.country_code == country]
     if q:
@@ -238,7 +242,7 @@ def picker_cards(user, prefs: PickerSettings, show: str = "pickable", country: s
         c.weight = sum((l.lot.item.weight_g or 0) * l.to_pick for l in route)
         c.route_value = sum((l.unit_price * l.to_pick for l in route), 0)
         c.seconds = round(per_lot * len(route))
-        if route or show == "all":
+        if route or (show == "all" and not c.order.status == SalesOrder.Status.TO_PICK):
             kept.append(c)
     keys = {"date": lambda c: c.order.ordered_at, "date_desc": lambda c: c.order.ordered_at,
             "lots": lambda c: -c.route_lots, "platform": lambda c: (str(c.order.channel), c.order.ordered_at),
