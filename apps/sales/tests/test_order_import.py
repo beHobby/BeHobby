@@ -246,3 +246,52 @@ def test_bricklink_second_batch_added_later_and_paid_in_two_parts(bl_channel, st
     assert order.grand_total == Decimal("6.5")
     assert sorted(p.amount for p in Payment.objects.filter(order=order)) == [Decimal("1"), Decimal("5.5")]
     assert order.payment_state == "paid"
+
+
+def test_old_order_with_two_batches_is_not_duplicated_on_full_reimport(bl_channel, stock):
+    from apps.sales.models import OrderLine
+
+    two = (FakeSession()
+           .add("GET", r"/orders$", {"meta": {"code": 200}, "data": [
+               {"order_id": 778, "date_ordered": "2026-11-20T10:00:00.000Z",
+                "date_status_changed": "2026-11-20T11:00:00.000Z"}]})
+           .add("GET", r"/orders/778$", {"meta": {"code": 200}, "data": {
+               "order_id": 778, "date_ordered": "2026-11-20T10:00:00.000Z", "status": "PAID", "buyer_name": "x",
+               "payment": {"method": "PayPal", "date_paid": "2026-11-20T10:30:00.000Z"}, "shipping": {},
+               "cost": {"currency_code": "EUR", "subtotal": "2.5", "grand_total": "2.5"}}})
+           .add("GET", r"/orders/778/items$", {"meta": {"code": 200}, "data": [
+               [{"inventory_id": 502, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 30,
+                 "new_or_used": "U", "unit_price_final": "0.05"}],
+               [{"inventory_id": 502, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 20,
+                 "new_or_used": "U", "unit_price_final": "0.05"}]]}))
+    import_orders(bl_channel, BrickLinkAdapter(bl_channel, session=two))
+    order = SalesOrder.objects.get()
+    OrderLine.objects.filter(order=order).update(batch=1)  # as imported before batches were kept
+    bl_channel.order_cursor = ""
+    import_orders(bl_channel, BrickLinkAdapter(bl_channel, session=two))
+    assert sorted(order.lines.values_list("batch", "quantity")) == [(1, 30), (2, 20)]
+
+
+def test_fix_batch_duplicates_command(bl_channel, stock):
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    from apps.sales.models import OrderLine
+
+    import_orders(bl_channel, BrickLinkAdapter(bl_channel, session=bl_orders()))
+    order = SalesOrder.objects.get()
+    first = order.lines.get()
+    second_old = OrderLine.objects.create(order=order, lot=first.lot, quantity=20, unit_price=first.unit_price,
+                                          description=first.description)  # old import: batch 2 kept as batch 1
+    dup = OrderLine.objects.create(order=order, lot=first.lot, quantity=20, unit_price=first.unit_price,
+                                   description=first.description, batch=2, picked_quantity=5)  # the bug
+    out = StringIO()
+    call_command("fix_batch_duplicates", stdout=out)
+    assert "1 duplicated line(s)" in out.getvalue() and order.lines.count() == 3
+    call_command("fix_batch_duplicates", "--apply", stdout=out)
+    assert sorted(order.lines.values_list("id", "batch", "quantity", "picked_quantity")) == [
+        (first.id, 1, 30, 0), (second_old.id, 2, 20, 5)]
+    assert not OrderLine.objects.filter(pk=dup.pk).exists()
+    call_command("fix_batch_duplicates", stdout=out)
+    assert "No duplicated lines found." in out.getvalue()
