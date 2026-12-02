@@ -124,3 +124,14 @@ def test_pricing_page_saves_the_formula_and_exports_bricqer_prices(client, djang
     client.post(url, {**post, "parts_m1": "", "parts_p1": "", "parts_m2": "", "parts_p2": ""})
     assert PricingFormula.current().parts_points == [[6, 15], [24, 0], [120, -20]]  # one point is refused
     assert not SyncOutbox.objects.exists()
+
+
+def test_lot_page_shows_the_smart_price(client, django_user_model, stock):
+    user = django_user_model.objects.create_user("yves", password="x", is_staff=True, is_superuser=True)
+    client.force_login(user)
+    part = stock["part"]
+    page = client.get(reverse("inventory:lot", args=[part.pk]))
+    assert page.context["smart"].skipped == "no price guide yet" and "No smart price" in page.content.decode()
+    guide(part, sold_qty=600, stock_qty=12000, avg="0.10")
+    html = client.get(reverse("inventory:lot", args=[part.pk])).content.decode()
+    assert 'data-smart="0.07"' in html and "Smart price" in html and "120 months of stock" in html

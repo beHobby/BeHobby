@@ -41,6 +41,12 @@
   .form hr { grid-column:1/-1; border:0; border-top:1px solid var(--line); margin:4px 0; }
   .pre { display:flex; align-items:stretch; } .pre span { display:flex; align-items:center; padding:0 10px; background:var(--line); border:1px solid var(--line); border-radius:8px 0 0 8px; font-size:14px; }
   .pre .field { border-radius:0 8px 8px 0; }
+  .smartbtn { border:1px solid var(--line); border-left:0; background:#fff; border-radius:0 8px 8px 0; padding:0 12px; font-size:18px; font-weight:800; cursor:pointer; color:var(--ink); }
+  .smartbtn:hover:not(:disabled) { background:var(--yellow); } .smartbtn:disabled { color:#C9C4B8; cursor:not-allowed; }
+  .smart { display:grid; grid-template-columns:200px 1fr; gap:16px 24px; align-items:center; padding:14px 16px; margin:4px 0 16px; background:var(--pale); border:2px solid var(--ink); border-radius:var(--brick-sm); }
+  .smart .big { text-align:center; } .smart .big span { display:block; font-size:13px; color:var(--muted); }
+  .smart .big b { display:block; font-family:var(--title); font-size:34px; line-height:1.1; }
+  .smart p { margin:0 0 6px; font-size:14px; } @media (max-width:600px) { .smart { grid-template-columns:1fr; } }
   .toggle { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border:2px solid #CFC9BA; border-radius:10px; background:#fff; font-size:14px; cursor:pointer; white-space:nowrap; }
   .toggle:has(input:checked) { background:var(--pale); border-color:var(--ink); color:var(--ink); }
   .card h3 { margin:0 0 12px; font-size:18px; display:flex; align-items:center; gap:8px; }
@@ -114,7 +120,8 @@
     <label>Total quantity</label><div class="inl"><b style="font-size:18px">{{ quantity }}</b> <span class="muted small">({{ ordered }} reserved for orders) · change it under batch-level quantities</span></div>
     <label for="bulk">Bulk qty</label><div class="inl"><input class="field" id="bulk" name="bulk" type="number" min="1" value="{{ lot.bulk }}" style="max-width:120px"><span class="small muted">BrickLink minimum buy</span></div>
     {% if lot.item.item_type == "S" %}<label for="completeness">Completeness</label><select class="field" id="completeness" name="completeness" style="max-width:200px">{% for v, l in completeness_choices %}<option value="{{ v }}" {% if lot.completeness == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% endif %}
-    <label for="price">Price <span class="vat">incl. VAT</span></label><div class="inl"><div class="pre" style="flex:1;min-width:120px"><span>€</span><input class="field" id="price" name="price" inputmode="decimal" value="{{ lot.price|amount }}"></div>
+    <label for="price">Price <span class="vat">incl. VAT</span></label><div class="inl"><div class="pre" style="flex:1;min-width:120px"><span>€</span><input class="field" id="price" name="price" inputmode="decimal" value="{{ lot.price|amount }}" style="border-radius:0">
+        <button type="button" class="smartbtn" {% if smart.price is not None %}data-smart="{{ smart.price|amount }}" title="Smart price €{{ smart.price|floatformat:2 }} (price formula)"{% else %}disabled title="No smart price: {{ smart.skipped|default:'no data' }}"{% endif %} aria-label="Use the smart price">↻</button></div>
       <label class="toggle"><input type="checkbox" name="price_locked" value="1" {% if lot.price_locked %}checked{% endif %}> 🔒 Lock price</label>
       <span class="small muted" id="pricecalc" style="flex-basis:100%"></span></div>
     <label for="min_price">Min price <span class="vat">incl. VAT</span></label><div class="inl"><div class="pre" style="max-width:180px"><span>€</span><input class="field" id="min_price" name="min_price" inputmode="decimal" value="{{ lot.min_price|amount }}" placeholder="none"></div><span class="small muted">repricing never goes lower</span></div>
@@ -167,6 +174,14 @@
   <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="set_market"><input type="hidden" name="tab" value="price-guide">
     <select name="market" class="copy" onchange="this.form.submit()" aria-label="Market">{% for v, l in markets %}<option value="{{ v }}" {% if market.market == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
   <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="tab" value="price-guide"><button class="copy" name="action" value="market" title="Uses 4 of the 5,000 daily BrickLink calls">{% if market.has_data %}↻ Refresh{% else %}Load from BrickLink{% endif %}</button></form></h3>
+  <div class="smart"><div class="big"><span>Smart price</span><b>{% if smart.price is not None %}€{{ smart.price|floatformat:2 }}{% else %}–{% endif %}</b>
+      {% if smart.sell_through is not None %}<span>sell-through {{ smart.sell_through }}%</span>{% endif %}</div>
+    <div>{% if smart.price is not None %}
+      <p>{{ smart.market_label }} average sold price <b>€{{ smart.base|floatformat:2 }}</b> × <b>{% if smart.percent >= 0 %}+{% endif %}{{ smart.percent|floatformat:0 }}%</b> for {{ smart.months|floatformat:0 }} months of stock on the market ({{ smart.guide.times_sold }} sales){% if smart.floor %}, raised to the <b>{{ smart.floor }}</b> floor{% endif %}.</p>
+      <p class="small muted">Your price €{{ lot.price|floatformat:2 }}{% if smart.change_pct is not None %} · {% if smart.change_pct > 0 %}+{% endif %}{{ smart.change_pct|floatformat:0 }}% to the smart price{% endif %}.
+        <button type="button" class="copy smartbtn2" data-smart="{{ smart.price|amount }}">Use as price</button></p>
+    {% else %}<p>No smart price: {{ smart.skipped|default:"no data" }}.{% if smart.skipped == "no price guide yet" %} It needs the {{ smart.market_label }} price guide: the nightly refresh fetches it, or set this page's market to {{ smart.market_label }} and click Refresh.{% endif %}</p>{% endif %}
+      <p class="small muted"><a href="{% url 'inventory:pricing' %}#formula">Price formula</a> settings decide this price.</p></div></div>
   {% if market.has_data %}
   <div class="guide">
     <div><h4>Last 6 months sales</h4><dl>
@@ -258,6 +273,12 @@
     calc.textContent = t;
   }
   priceIn.addEventListener('input', priceCalc); priceCalc();
+  // Smart price: put the price formula's suggestion in the price field (saved with Save, like any edit).
+  document.querySelectorAll('[data-smart]').forEach(b => b.addEventListener('click', () => {
+    priceIn.value = b.dataset.smart; priceCalc();
+    if (location.hash !== '#stock') { history.replaceState(null, '', '#stock'); show('stock'); }
+    priceIn.focus(); priceIn.select();
+  }));
   document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => {
     navigator.clipboard?.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy id', 1500); });
   }));
