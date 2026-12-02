@@ -98,6 +98,9 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# A draft purchase page posts 4 fields per line; a big part-out has well over 250 lines.
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 40000
+
 # Home currency: costs, margins, statistics and stock value are always in EUR.
 BASE_CURRENCY = "EUR"
 

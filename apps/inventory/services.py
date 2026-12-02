@@ -70,11 +70,14 @@ def return_to_batches(lot: Lot, consumptions: list[Consumption], *, reference=""
 
 
 @transaction.atomic
-def move_lot(lot: Lot, to_location: Location, *, from_location: Location | None = None, user=None, reason=""):
-    """Change where a lot is stored. Quantity, batches and costs stay exactly as they are."""
+def move_lot(lot: Lot, to_location: Location | None, *, from_location: Location | None = None, user=None, reason=""):
+    """Change where a lot is stored. Quantity, batches and costs stay exactly as they are.
+
+    to_location None only takes the lot out of from_location."""
     if from_location is not None:
         LotLocation.objects.filter(lot=lot, location=from_location).delete()
-    LotLocation.objects.get_or_create(lot=lot, location=to_location)
+    if to_location is not None:
+        LotLocation.objects.get_or_create(lot=lot, location=to_location)
     StockMovement.objects.create(
         lot=lot, kind=StockMovement.Kind.MOVE, quantity=0,
         from_location=from_location, to_location=to_location, user=user, reason=reason,
@@ -105,3 +108,41 @@ def set_lot_quantity(lot: Lot, total: int, *, kind=StockMovement.Kind.STOCKTAKE,
         StockMovement.objects.create(lot=lot, batch=batch, kind=kind, quantity=change, unit_cost=batch.unit_cost,
                                      reference=reference, user=user, reason=reason)
     return change
+
+
+@transaction.atomic
+def update_lot(lot: Lot, *, price=None, user=None, **fields) -> list[str]:
+    """Save edits from the lot page. A new price is kept in the price history. Returns what changed."""
+    from .models import LotPriceHistory
+
+    changed = []
+    if price is not None and price != lot.price:
+        LotPriceHistory.objects.create(lot=lot, old_price=lot.price, new_price=price, source="manual")
+        lot.price = price
+        changed.append("price")
+    for name, value in fields.items():
+        if getattr(lot, name) != value:
+            setattr(lot, name, value)
+            changed.append(name)
+    if changed:
+        lot.save(update_fields=changed + ["updated_at"])
+    return changed
+
+
+@transaction.atomic
+def set_locations(lot: Lot, codes: list[str], *, user=None) -> bool:
+    """Make these the lot's locations (first one primary). Each change is a 'move' in the ledger."""
+    current = {ll.location.code: ll for ll in LotLocation.objects.filter(lot=lot).select_related("location")}
+    wanted = list(dict.fromkeys(c for c in codes if c))
+    if list(current) == wanted and (not wanted or current[wanted[0]].is_primary):
+        return False
+    removed = [code for code in current if code not in wanted]
+    added = [code for code in wanted if code not in current]
+    for code in removed:
+        move_lot(lot, None, from_location=current[code].location, user=user, reason="Location removed")
+    for code in added:
+        location, _ = Location.objects.get_or_create(code=code)
+        move_lot(lot, location, user=user, reason="Location added")
+    for n, code in enumerate(wanted):
+        LotLocation.objects.filter(lot=lot, location__code=code).update(is_primary=n == 0)
+    return bool(removed or added) or bool(wanted)
