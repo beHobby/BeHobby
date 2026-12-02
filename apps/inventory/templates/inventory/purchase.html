@@ -53,13 +53,24 @@
     <td class="num"><input class="cell{% if l.sell_price is None and not l.lot %} missing{% endif %}" name="p{{ l.pk }}" inputmode="decimal" value="{{ l.sell_price|amount }}" placeholder="{% if l.lot %}{{ l.lot.price|floatformat:2 }}{% else %}–{% endif %}" aria-label="Selling price"></td>
     <td><input class="cell loc" name="l{{ l.pk }}" value="{{ l.location_code }}" placeholder="{% if l.lot %}keep{% endif %}" aria-label="Location"></td>
     {% else %}
-    <td class="num">{% if l.unit_cost is not None %}€{{ l.unit_cost|floatformat:4 }}{% else %}–{% endif %}</td>
+    <td class="num">{% if l.has_batch %}<input class="cell" form="costs" name="c{{ l.pk }}" inputmode="decimal" value="{{ l.unit_cost|amount }}" placeholder="–" aria-label="Unit cost">{% elif l.unit_cost is not None %}€{{ l.unit_cost|floatformat:4 }}{% else %}–{% endif %}</td>
     <td class="num">{% if l.sell_price is not None %}€{{ l.sell_price|floatformat:2 }}{% else %}–{% endif %}</td>
     <td>{% if l.location_code %}<span class="loc">{{ l.location_code }}</span>{% endif %}</td>{% endif %}
     <td class="small">{% if l.lot %}<a href="{% url 'inventory:lot' l.lot.pk %}">lot {{ l.lot.pk }}</a>{% if is_draft %} <span class="muted">has {{ l.lot.qty|default:0 }} at €{{ l.lot.price|floatformat:2 }}</span>{% endif %}{% elif is_draft %}<span class="tag new">New lot</span>{% else %}–{% endif %}</td>
   </tr>{% endfor %}
 </table></div>
 
+{% if can_correct %}</form>
+<div class="card" style="margin-top:12px"><h3 style="margin:0 0 6px;font-size:17px;font-weight:600">Correct costs</h3>
+  <p class="small muted" style="margin-top:0">Bricqer gives every piece of a part-out the same cost. Spread the purchase total again by selling price, or type the right cost per line above. Each change is logged with your reason, and pieces already sold from these batches get the corrected cost too. Quantities don't change.</p>
+  <form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">{% csrf_token %}
+    <div class="pre" style="display:flex"><span style="display:flex;align-items:center;padding:0 10px;background:var(--line);border-radius:8px 0 0 8px">€</span><input class="field" name="total" inputmode="decimal" value="{{ batch_total|amount }}" style="width:130px;border-radius:0 8px 8px 0" aria-label="Purchase total excl. VAT"></div>
+    <input class="field" name="reason" placeholder="Reason (required)" style="flex:1;min-width:180px" required>
+    <button class="btn soft" name="action" value="respread">Spread total by selling price</button></form>
+  <form method="post" id="costs" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">{% csrf_token %}<input type="hidden" name="action" value="costs">
+    <input class="field" name="reason" placeholder="Reason for the line costs you changed above (required)" style="flex:1;min-width:180px" required>
+    <button class="btn primary">Save line costs</button></form></div>
+<form>{% endif %}
 {% if is_draft %}<div class="bar"><div class="sum"><b>{{ units }} pieces, €{{ total_cost|floatformat:2 }}</b><span class="small muted">Save keeps your changes; nothing goes in stock until you press the green button.</span></div>
   <button class="del" name="action" value="delete" formnovalidate onclick="return confirm('Delete this draft purchase?')">Delete draft</button>
   <button class="btn" name="action" value="save">Save</button>

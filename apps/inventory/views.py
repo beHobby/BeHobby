@@ -13,13 +13,15 @@ from django.shortcuts import get_object_or_404, redirect, render
 from apps.bricqer.importer import _split_locations
 from apps.catalog.models import ItemType
 from apps.purchasing.brickstore import BrickStoreError, draft_purchase_from_bsx, parse_bsx
-from apps.purchasing.models import Purchase, Supplier
+from apps.channels import market
+from apps.purchasing.models import Completeness, Purchase, Supplier
+from apps.purchasing.costs import CostError, correct_batch_cost, respread_purchase
 from apps.purchasing.posting import PostingError, allocate_by_price, post_purchase
 from apps.sales.picking import image_url
 
 from . import browse
-from .models import Lot, LotLocation, StockMovement
-from .services import InsufficientStock, set_locations, set_lot_quantity, update_lot
+from .models import CostAdjustment, Lot, LotLocation, StockBatch, StockMovement
+from .services import InsufficientStock, set_batch_quantity, set_locations, set_lot_quantity, update_lot
 
 PER_PAGE = 50
 
@@ -39,6 +41,23 @@ def _money(text) -> Decimal | None:
 
 def _drafts() -> int:
     return Purchase.objects.filter(status=Purchase.Status.DRAFT).count()
+
+
+def _whole(text, what) -> int:
+    try:
+        value = int(str(text or "").strip())
+    except ValueError:
+        raise ValueError(f"{what}: enter a whole number") from None
+    if value < 0:
+        raise ValueError(f"{what} can't be negative")
+    return value
+
+
+def _percent(text) -> Decimal:
+    value = _money(text) or Decimal(0)
+    if value > 100:
+        raise ValueError("Sale can't be more than 100%")
+    return value
 
 
 def _queue(lot):
@@ -78,17 +97,61 @@ def lot_detail(request, pk):
         action = request.POST.get("action")
         try:
             if action == "save":
-                changed = update_lot(
-                    lot, price=_money(request.POST.get("price")) or lot.price, user=request.user,
-                    comments=request.POST.get("comments", "").strip()[:500],
-                    remarks=request.POST.get("remarks", "").strip()[:500],
-                    is_listed=request.POST.get("is_listed") == "1",
-                    price_locked=request.POST.get("price_locked") == "1",
-                )
-                moved = set_locations(lot, _split_locations(request.POST.get("locations", "")), user=request.user)
+                fields = {
+                    "comments": request.POST.get("comments", "").strip()[:500],
+                    "remarks": request.POST.get("remarks", "").strip()[:500],
+                    "is_listed": request.POST.get("is_listed") == "1",
+                    "price_locked": request.POST.get("price_locked") == "1",
+                    "min_price": _money(request.POST.get("min_price")),
+                    "bulk": max(_whole(request.POST.get("bulk"), "Bulk"), 1),
+                    "sale_percent": _percent(request.POST.get("sale_percent")),
+                }
+                if lot.item.item_type == ItemType.SET and request.POST.get("completeness") in Completeness.values:
+                    fields["completeness"] = request.POST["completeness"]
+                changed = update_lot(lot, price=_money(request.POST.get("price")) or lot.price, user=request.user,
+                                     **fields)
+                ean = request.POST.get("ean", "").strip()[:20]
+                if "ean" in request.POST and ean != lot.item.ean:
+                    lot.item.ean = ean
+                    lot.item.save(update_fields=["ean", "updated_at"])
+                    changed.append("ean")
                 if changed:
                     _queue(lot)
-                messages.success(request, "Saved." if changed or moved else "Nothing changed.")
+                messages.success(request, "Saved." if changed else "Nothing changed.")
+            elif action == "move":
+                old = list(LotLocation.objects.filter(lot=lot).order_by("-is_primary", "location__code")
+                           .values_list("location__code", flat=True))
+                new = _split_locations(request.POST.get("new_location", ""))
+                if not new:
+                    raise ValueError("Enter the new location")
+                wanted = old + [c for c in new if c not in old] if request.POST.get("mode") == "add" else new
+                set_locations(lot, wanted, user=request.user)
+                messages.success(request, f"Location: {', '.join(old) or 'none'} → {', '.join(wanted)}.")
+            elif action == "batches":
+                reason = request.POST.get("reason", "").strip()[:300] or "Batch quantity corrected"
+                total = 0
+                for batch in lot.batches.all():
+                    raw = request.POST.get(f"b{batch.pk}")
+                    if raw is None or raw.strip() == "":
+                        continue
+                    total += set_batch_quantity(batch, _whole(raw, "Quantity"), user=request.user, reason=reason)
+                costs = 0
+                for batch in lot.batches.all():
+                    raw = request.POST.get(f"c{batch.pk}")
+                    if raw is not None and raw.strip() and _money(raw) != batch.unit_cost:
+                        costs += correct_batch_cost(batch, _money(raw), user=request.user,
+                                                    reason=request.POST.get("reason", "").strip())
+                if total:
+                    _queue(lot)
+                done = ([f"quantity {total:+d}, now {lot.quantity}"] if total else []) + (
+                    [f"{costs} cost{'s' if costs != 1 else ''} corrected"] if costs else [])
+                messages.success(request, ("Batches updated: " + ", ".join(done) + ".") if done else "Nothing changed.")
+            elif action == "market":
+                try:
+                    market.refresh(lot.item, lot.color_id, lot.condition)
+                    messages.success(request, "BrickLink price guide updated.")
+                except Exception as exc:  # no channel, no credentials, budget, BrickLink down: say so, change nothing
+                    messages.warning(request, f"Couldn't reach BrickLink: {exc}")
             elif action == "quantity":
                 value = int(request.POST.get("quantity", ""))
                 reason = request.POST.get("reason", "").strip()[:300] or "Counted"
@@ -99,7 +162,7 @@ def lot_detail(request, pk):
                 messages.success(request, f"Quantity {change:+d}, now {lot.quantity}." if change else "Quantity unchanged.")
         except ValueError as exc:
             messages.warning(request, str(exc) if "invalid literal" not in str(exc) else "Enter a whole number.")
-        except InsufficientStock as exc:
+        except (InsufficientStock, CostError) as exc:
             messages.warning(request, str(exc))
         return redirect("inventory:lot", pk=lot.pk)
 
@@ -114,6 +177,8 @@ def lot_detail(request, pk):
     avg_cost = cost_value / costed_units if costed_units else None
     ordered = (OrderLine.objects.filter(lot=lot, order__status__in=OPEN, costs__isnull=True)
                .aggregate(n=Sum(F("quantity") - F("picked_quantity")))["n"] or 0)
+    location_list = list(LotLocation.objects.filter(lot=lot).order_by("-is_primary", "location__code")
+                         .values_list("location__code", flat=True))
     return render(request, "inventory/lot.html", {
         "lot": lot, "image": image_url(lot.item, lot.color_id), "batches": batches, "quantity": quantity,
         "avg_cost": avg_cost, "cost_value": cost_value, "ordered": ordered, "sell_value": quantity * lot.price,
@@ -121,12 +186,56 @@ def lot_detail(request, pk):
         "net_price": lot.price / Decimal("1.21"),
         "margin": (lot.price / Decimal("1.21") - avg_cost) / (lot.price / Decimal("1.21")) * 100
         if avg_cost is not None and lot.price else None,
-        "locations": ", ".join(ll.location.code for ll in LotLocation.objects.filter(lot=lot)
-                               .select_related("location").order_by("-is_primary", "location__code")),
+        "location_list": location_list,
         "movements": lot.movements.select_related("from_location", "to_location", "user").order_by("-at", "-id")[:40],
         "listings": lot.listings.select_related("channel").order_by("channel__name"),
         "prices": lot.price_history.all()[:10],
+        "cost_changes": CostAdjustment.objects.filter(batch__lot=lot).select_related("user", "batch").order_by("-at")[:20],
+        "market": market.panel(lot.item, lot.color_id, lot.condition, lot.price),
+        "platforms": _platforms(lot), "links": catalog_links(lot.item, lot.color_id),
+        "completeness_choices": [c for c in Completeness.choices if c[0]],
     })
+
+
+def _platforms(lot):
+    """One row per marketplace: the listing id there and whether it is for sale now."""
+    from apps.channels.models import Channel
+
+    listings = {l.channel_id: l for l in lot.listings.all()}
+    rows = []
+    for channel in Channel.objects.filter(kind__in=["bricklink", "brickowl", "woocommerce"]).order_by("name"):
+        listing = listings.get(channel.pk)
+        if not lot.is_listed:
+            status, tone = "Stockroom", "warn"
+        elif listing is None or not listing.external_id:
+            status, tone = "Not listed", ""
+        elif listing.pushed_quantity == 0:
+            status, tone = "Sold out", "warn"
+        else:
+            status, tone = "Active", "ok"
+        rows.append({"channel": channel, "listing": listing, "status": status, "tone": tone})
+    return rows
+
+
+BL_TYPE = {"S": "S", "P": "P", "M": "M", "G": "G", "B": "B", "I": "I", "O": "O", "C": "C"}
+
+
+def catalog_links(item, color_id) -> list[tuple[str, str, str]]:
+    """(short label, title, url) for the item on the catalogue sites."""
+    from urllib.parse import quote
+
+    number = quote(item.number)
+    bl = f"https://www.bricklink.com/v2/catalog/catalogitem.page?{BL_TYPE.get(item.item_type, 'P')}={number}"
+    if item.item_type == ItemType.PART and color_id:
+        bl += f"#T=S&C={color_id}"
+    links = [("BL", "BrickLink catalogue", bl),
+             ("BO", "Search on BrickOwl", f"https://www.brickowl.com/search/catalog?query={number}")]
+    if item.item_type == ItemType.SET:
+        links.append(("RB", "Rebrickable", f"https://rebrickable.com/sets/{number}/"))
+        links.append(("BS", "Brickset", f"https://brickset.com/sets/{number}"))
+    elif item.item_type == ItemType.PART:
+        links.append(("RB", "Rebrickable", f"https://rebrickable.com/parts/{number}/"))
+    return links
 
 
 class AddStockForm(forms.Form):
@@ -199,6 +308,7 @@ def _line_rows(purchase):
     for line in lines:
         line.image = image_url(line.item, line.color_id)
         batch = getattr(line, "stock_batch", None)
+        line.has_batch = batch is not None
         line.lot = batch.lot if batch else existing.get((line.item_id, line.color_id, line.condition, line.completeness))
     return lines
 
@@ -208,10 +318,10 @@ def purchase_detail(request, pk):
     purchase = get_object_or_404(Purchase.objects.select_related("supplier"), pk=pk)
     is_draft = purchase.status == Purchase.Status.DRAFT
     if request.method == "POST":
-        if not is_draft:
-            messages.warning(request, "Only a draft can be changed.")
-            return redirect("inventory:purchase", pk=pk)
         action = request.POST.get("action")
+        if not is_draft:
+            _correct_costs(request, purchase, action)
+            return redirect("inventory:purchase", pk=pk)
         if action == "delete":
             number = purchase.number
             purchase.delete()
@@ -237,8 +347,10 @@ def purchase_detail(request, pk):
     total_cost = sum((l.unit_cost * l.quantity for l in included if l.unit_cost is not None), Decimal(0))
     sell = sum(((l.sell_price if l.sell_price is not None else (l.lot.price if l.lot else 0)) * l.quantity
                 for l in included), Decimal(0))
+    with_batch = [l for l in lines if l.has_batch and l.included]
     return render(request, "inventory/purchase.html", {
-        "purchase": purchase, "is_draft": is_draft, "lines": lines,
+        "purchase": purchase, "is_draft": is_draft, "lines": lines, "can_correct": bool(with_batch),
+        "batch_total": sum((l.stock_batch.quantity_received * (l.stock_batch.unit_cost or 0) for l in with_batch), Decimal(0)),
         "units": sum(l.quantity for l in included), "total_cost": total_cost, "sell_value": sell,
         "new_lots": sum(1 for l in included if l.lot is None),
         "no_cost": sum(1 for l in included if l.unit_cost is None),
@@ -246,6 +358,28 @@ def purchase_detail(request, pk):
         "difference": (purchase.invoice_total - total_cost) if purchase.invoice_total is not None else None,
         "suppliers": Supplier.objects.values_list("name", flat=True), "drafts": _drafts(),
     })
+
+
+def _correct_costs(request, purchase, action):
+    """A purchase in stock: correct line costs one by one, or spread a total again by selling price."""
+    reason = request.POST.get("reason", "").strip()
+    try:
+        if action == "respread":
+            n = respread_purchase(purchase, _money(request.POST.get("total")), reason=reason, user=request.user)
+            messages.success(request, f"Costs spread again by selling price: {n} batch{'es' if n != 1 else ''} changed.")
+        elif action == "costs":
+            batches = {b.purchase_line_id: b for b in StockBatch.objects.filter(purchase_line__purchase=purchase)}
+            n = 0
+            for line_id, batch in batches.items():
+                raw = request.POST.get(f"c{line_id}")
+                if raw is None or not raw.strip():
+                    continue
+                n += correct_batch_cost(batch, _money(raw), reason=reason, user=request.user)
+            messages.success(request, f"{n} cost{'s' if n != 1 else ''} corrected." if n else "No cost changed.")
+        else:
+            messages.warning(request, "This purchase is in stock; only its costs can be corrected.")
+    except (ValueError, CostError) as exc:
+        messages.warning(request, str(exc))
 
 
 def _save_draft(purchase: Purchase, data) -> None:

@@ -50,6 +50,7 @@ class Lot(TimeStamped):
     completeness = models.CharField(max_length=1, choices=Completeness.choices, blank=True, default="")
     price = money_field(help_text="Base selling price in EUR incl. VAT; channel rules add their markup")
     price_locked = models.BooleanField(default=False, help_text="Repricing skips locked lots")
+    min_price = money_field(null=True, blank=True, help_text="Repricing never goes below this (EUR incl. VAT)")
     sale_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     bulk = models.PositiveIntegerField(default=1, help_text="BrickLink minimum buy quantity")
     reorder_point = models.PositiveIntegerField(null=True, blank=True)

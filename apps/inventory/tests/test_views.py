@@ -45,14 +45,20 @@ def test_lot_page_edits_price_locations_and_quantity(staff, stock):
     url = reverse("inventory:lot", args=[lot.pk])
     page = staff.get(url)
     assert page.status_code == 200 and page.context["avg_cost"] == Decimal("940") / 3
-    staff.post(url, {"action": "save", "price": "479,99", "locations": "S1, S2", "comments": "Box dented",
-                     "is_listed": "1"})
+    staff.post(url, {"action": "save", "price": "479,99", "comments": "Box dented", "is_listed": "1", "bulk": "1",
+                     "min_price": "450", "sale_percent": "5", "completeness": "S", "ean": "5702016914177"})
     lot.refresh_from_db()
     assert (lot.price, lot.comments, lot.is_listed) == (Decimal("479.99"), "Box dented", True)
+    assert (lot.min_price, lot.sale_percent, lot.completeness, lot.item.ean) == (
+        Decimal("450"), Decimal("5"), "S", "5702016914177")
     assert LotPriceHistory.objects.get(lot=lot).old_price == Decimal("499.99")
+    staff.post(url, {"action": "move", "new_location": "S1", "mode": "replace"})
+    staff.post(url, {"action": "move", "new_location": "S2", "mode": "add"})
     assert list(LotLocation.objects.filter(lot=lot).order_by("-is_primary").values_list("location__code", flat=True)) == ["S1", "S2"]
-    staff.post(url, {"action": "save", "price": "479.99", "locations": "S2"})
+    staff.post(url, {"action": "move", "new_location": "S2", "mode": "replace"})
     assert list(LotLocation.objects.filter(lot=lot).values_list("location__code", "is_primary")) == [("S2", True)]
+    assert StockMovement.objects.filter(lot=lot, kind="move").count() == 3
+    staff.post(url, {"action": "save", "price": "479.99", "bulk": "1", "sale_percent": "0"})
     assert not Lot.objects.get(pk=lot.pk).is_listed  # unticked = stockroom
     staff.post(url, {"action": "quantity", "quantity": "2", "reason": "Damaged"})
     assert lot.quantity == 2
@@ -106,3 +112,100 @@ def test_purchases_list(staff, stock):
     page = staff.get(reverse("inventory:purchases"), {"tab": "posted"})
     assert page.status_code == 200 and len(page.context["page"]) == 1
     assert staff.get(reverse("inventory:purchases"), {"q": "#1", "tab": "all"}).context["page"].paginator.count == 1
+
+
+def test_batch_quantities(staff, stock):
+    lot = stock["set"]
+    old, new = lot.batches.order_by("received_at")
+    staff.post(reverse("inventory:lot", args=[lot.pk]), {"action": "batches", f"b{old.pk}": "0", f"b{new.pk}": "2",
+                                                         "reason": "Sold at fair"})
+    old.refresh_from_db()
+    assert (old.quantity_remaining, lot.quantity) == (0, 2)
+    assert StockMovement.objects.get(lot=lot, kind="correction").reason == "Sold at fair"
+
+
+class FakeBrickLink:
+    def __init__(self):
+        self.calls = []
+
+    def _call(self, method, path, params=None, label=None):
+        self.calls.append(path)
+        if path.endswith("/price") and params["guide_type"] == "sold":
+            return {"unit_quantity": 3, "total_quantity": 5, "min_price": "0.04", "max_price": "0.10",
+                    "avg_price": "0.07", "qty_avg_price": "0.06",
+                    "price_detail": [{"quantity": 2, "unit_price": "0.05", "date_ordered": "2026-10-03T10:00:00.000Z"},
+                                     {"quantity": 3, "unit_price": "0.07", "date_ordered": "2026-11-12T10:00:00.000Z"}]}
+        if path.endswith("/price"):
+            return {"unit_quantity": 40, "total_quantity": 495, "min_price": "0.03", "avg_price": "0.08"}
+        if path.endswith("/supersets"):
+            return [{"color_id": 11, "entries": [{"item": {"type": "SET"}}, {"item": {"type": "SET"}},
+                                                 {"item": {"type": "MINIFIG"}}]}]
+        return []
+
+
+def test_market_panel_from_cache(staff, stock, monkeypatch):
+    from apps.channels import market
+
+    fake = FakeBrickLink()
+    lot = stock["part"]
+    market.refresh(lot.item, lot.color_id, lot.condition, adapter=fake)
+    assert len(fake.calls) == 3  # a part has no subsets call
+    page = staff.get(reverse("inventory:lot", args=[lot.pk]))
+    m = page.context["market"]
+    assert (m["sold"]["qty"], m["stock"]["qty"], m["sell_through"]) == (5, 495, 1)
+    assert m["appears"] == {"sets": 2, "minifigs": 1, "other": 0}
+    assert [(x["month"], x["qty"], x["avg"]) for x in m["months"]] == [
+        ("2026-10", 2, Decimal("0.05")), ("2026-11", 3, Decimal("0.07"))]
+    assert "Sell-through 1%" in page.content.decode()
+
+
+def test_market_refresh_without_channel_says_so(staff, stock):
+    resp = staff.post(reverse("inventory:lot", args=[stock["part"].pk]), {"action": "market"}, follow=True)
+    assert "Couldn" in resp.content.decode()
+
+
+def test_correct_batch_cost_from_lot_page_fixes_sold_units_too(staff, stock):
+    from apps.inventory.models import CostAdjustment
+    from apps.sales.models import OrderLineCost
+
+    lot = stock["set"]
+    old, new = lot.batches.order_by("received_at")
+    sold = OrderLineCost.objects.create(order_line=_sold_line(lot), batch=old, quantity=1, unit_cost=old.unit_cost)
+    url = reverse("inventory:lot", args=[lot.pk])
+    staff.post(url, {"action": "batches", f"c{old.pk}": "250", f"b{old.pk}": "1", f"b{new.pk}": "2", "reason": ""})
+    assert lot.batches.get(pk=old.pk).unit_cost == Decimal("300")  # no reason, nothing changed
+    staff.post(url, {"action": "batches", f"c{old.pk}": "250", f"c{new.pk}": "320", f"b{old.pk}": "1",
+                     f"b{new.pk}": "2", "reason": "Invoice had shipping included"})
+    old.refresh_from_db()
+    sold.refresh_from_db()
+    assert (old.unit_cost, old.purchase_line.unit_cost, sold.unit_cost) == (Decimal("250"), Decimal("250"), Decimal("250"))
+    adj = CostAdjustment.objects.get()
+    assert (adj.old_unit_cost, adj.reason) == (Decimal("300"), "Invoice had shipping included")
+    assert lot.quantity == 3
+
+
+def _sold_line(lot):
+    from apps.channels.models import Channel
+    from apps.sales.models import OrderLine, SalesOrder
+
+    ch = Channel.objects.create(name="Shop", kind=Channel.Kind.WOOCOMMERCE)
+    from django.utils import timezone
+    order = SalesOrder.objects.create(channel=ch, number=1, channel_order_ref="1", status=SalesOrder.Status.SHIPPED,
+                                      ordered_at=timezone.now())
+    return OrderLine.objects.create(order=order, lot=lot, quantity=1, unit_price=Decimal("499.99"))
+
+
+def test_respread_posted_purchase_by_price(staff, stock):
+    purchase = Purchase.objects.get(number=1)  # set 300 + 2 x 320, part 100 x 0.02 -> total 942
+    url = reverse("inventory:purchase", args=[purchase.pk])
+    assert staff.get(url).context["batch_total"] == Decimal("942")
+    staff.post(url, {"action": "respread", "total": "942", "reason": "Spread by price"})
+    batches = {b.lot_id: b for b in stock["part"].batches.all()}
+    part = batches[stock["part"].pk]
+    # 100 parts at 0.05 = 5 against 3 sets at 499.99: the parts get 942 * 5 / 1504.97
+    assert part.unit_cost == Decimal("0.0313")
+    purchase.refresh_from_db()
+    assert purchase.invoice_total == Decimal("942")
+    from apps.inventory.models import StockBatch
+    assert abs(sum(b.unit_cost * b.quantity_received for b in StockBatch.objects.filter(purchase_line__purchase=purchase))
+               - Decimal("942")) < Decimal("0.01")

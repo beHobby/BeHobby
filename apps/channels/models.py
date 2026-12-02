@@ -156,3 +156,22 @@ class WebhookEvent(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["channel", "event_key"], name="webhook_event_unique")]
+
+
+class MarketInfo(TimeStamped):
+    """BrickLink catalogue data fetched on demand for the lot page, cached so a page view costs no API calls.
+
+    kind: "sold" (6-month sales price guide), "stock" (current-for-sale price guide),
+    "supersets" (the sets and minifigs it appears in), "subsets" (what a set or minifig contains).
+    """
+
+    item = models.ForeignKey("catalog.CatalogItem", on_delete=models.CASCADE, related_name="market_info")
+    color_id = models.PositiveIntegerField(default=0)
+    condition = models.CharField(max_length=1, blank=True, help_text="N/U for price guides, empty otherwise")
+    kind = models.CharField(max_length=10)
+    data = models.JSONField(default=dict)
+    fetched_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["item", "color_id", "condition", "kind"],
+                                               name="market_info_unique")]
