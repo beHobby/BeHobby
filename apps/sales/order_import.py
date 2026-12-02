@@ -192,8 +192,17 @@ def _sync_payments(order: SalesOrder, r: RemoteOrder) -> bool:
 
 def _add_new_batches(order: SalesOrder, r: RemoteOrder, matcher: LotMatcher, flags: list) -> bool:
     """The buyer added a batch on the platform: create its lines (earlier lines are never rewritten)."""
-    known = set(order.lines.values_list("batch", flat=True))
-    new = [rl for rl in r.lines if rl.batch not in known]
+    lines = list(order.lines.order_by("id"))
+    imported = [l for l in lines if not (l.remote or {}).get("added_by")]  # not the ones added by hand
+    if len(imported) >= len(r.lines):
+        # Same lines as before (orders imported before batches were kept): just set their batch numbers.
+        for line, rl in zip(imported, r.lines):
+            if line.batch != rl.batch:
+                line.batch = rl.batch
+                line.save(update_fields=["batch"])
+        return False
+    known = {l.batch for l in imported}
+    new = r.lines[len(imported):] if all(rl.batch not in known for rl in r.lines[len(imported):]) else []
     for rl in new:
         lot_id, _how = matcher.match(rl.external_lot_id, rl.item_type, rl.number, rl.color_id, rl.condition,
                                      rl.completeness)
