@@ -225,6 +225,7 @@ def lot_detail(request, pk):
         "prices": lot.price_history.all()[:10],
         "cost_changes": CostAdjustment.objects.filter(batch__lot=lot).select_related("user", "batch").order_by("-at")[:20],
         "market": market.panel(lot.item, lot.color_id, lot.condition, lot.price, _market_for(request.user)),
+        "smart": _smart_price(lot),
         **_related(lot),
         "markets": market.MARKETS,
         "platforms": _platforms(lot), "links": catalog_links(lot.item, lot.color_id),
@@ -493,6 +494,22 @@ def _points_from_post(post, prefix: str) -> list[list]:
 
 def _num(n):
     return int(n) if float(n).is_integer() else n
+
+
+def _smart_price(lot):
+    """The price formula's suggestion for this lot (the 'smart price'), with how it got there."""
+    from . import repricing
+    from .models import PricingFormula
+
+    formula = PricingFormula.current()
+    s = repricing.run(formula, lots=Lot.objects.filter(pk=lot.pk)).suggestions
+    if not s:
+        return None
+    s = s[0]
+    s.market_label = dict(market.MARKETS).get(s.guide.market if s.guide else formula.market, "")
+    s.sell_through = (round(100 * s.guide.sold_qty / (s.guide.sold_qty + s.guide.stock_qty))
+                      if s.guide and (s.guide.sold_qty + s.guide.stock_qty) else None)
+    return s
 
 
 @staff_member_required
