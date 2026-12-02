@@ -46,7 +46,7 @@
 {% if stats %}<div class="stats">
   <div class="card"><span class="muted small">Orders this month</span><b>{{ stats.orders }}</b></div>
   <div class="card"><span class="muted small">Items sold this month</span><b>{{ stats.items }}</b></div>
-  <div class="card"><span class="muted small">Revenue this month</span><b>€{{ stats.revenue|floatformat:2 }}</b></div>
+  <div class="card"><span class="muted small">Revenue this month <span class="vat">incl. VAT</span></span><b>€{{ stats.revenue|floatformat:2 }}</b></div>
   <div class="card"><span class="muted small">Average per day</span><b>€{{ stats.per_day|floatformat:2 }}</b></div></div>{% endif %}
 {% if missing %}<details class="card alert"><summary>⚠ Not enough stock on the shelf for {{ missing|length }} lot{{ missing|length|pluralize }}</summary>
   <ul class="small">{% for lot, need, shelf in missing %}<li>{{ lot.item.number }}{% if lot.color_id %} {{ lot.color.name }}{% endif %} ({{ lot.condition }}): {{ need }} to pick, {{ shelf }} on the shelf</li>{% endfor %}</ul></details>{% endif %}

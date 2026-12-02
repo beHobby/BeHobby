@@ -89,6 +89,9 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "en-gb"
+
+# Not OSS-registered: every sale carries Belgian VAT. Prices are stored incl. VAT, costs excl. VAT.
+SHOP_VAT_RATE = env("SHOP_VAT_RATE", "21")
 TIME_ZONE = "Europe/Brussels"
 USE_I18N = True
 USE_TZ = True

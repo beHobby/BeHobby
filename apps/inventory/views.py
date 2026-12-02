@@ -13,6 +13,8 @@ from django.urls import reverse
 
 from apps.bricqer.importer import _split_locations
 from apps.catalog.models import ItemType
+from apps.core import vat
+from apps.core.vat import excl_vat
 from apps.purchasing.brickstore import BrickStoreError, draft_purchase_from_bsx, parse_bsx
 from apps.channels import market
 from apps.purchasing.models import Completeness, Purchase, Supplier
@@ -99,14 +101,11 @@ def inventory(request):
     })
 
 
-VAT = Decimal("1.21")
-
-
 def markup_on_cost(price, cost) -> Decimal | None:
-    """Profit excl. 21% VAT as a % of the cost: price 114.54 incl. VAT (94.66 excl.), cost 81.66 -> 15.9%."""
+    """Profit excl. VAT as a % of the cost: price 114.54 incl. 21% VAT (94.66 excl.), cost 81.66 -> 15.9%."""
     if cost is None or not cost:
         return None
-    return (price / VAT - cost) / cost * 100
+    return (excl_vat(price) - cost) / cost * 100
 
 
 def _without(get, *names) -> str:
@@ -216,10 +215,10 @@ def lot_detail(request, pk):
         "lot": lot, "image": image_url(lot.item, lot.color_id), "batches": batches, "quantity": quantity,
         "avg_cost": avg_cost, "cost_value": cost_value, "ordered": ordered, "sell_value": quantity * lot.price,
         "drafts": _drafts(),
-        "net_price": lot.price / VAT,
+        "net_price": excl_vat(lot.price), "vat_factor": vat.factor(),
         "markup": markup_on_cost(lot.price, avg_cost),
-        "profit": lot.price / VAT - avg_cost if avg_cost is not None else None,
-        "stock_profit": quantity * lot.price / VAT - cost_value if avg_cost is not None else None,
+        "profit": excl_vat(lot.price) - avg_cost if avg_cost is not None else None,
+        "stock_profit": excl_vat(quantity * lot.price) - cost_value if avg_cost is not None else None,
         "location_list": location_list,
         "movements": lot.movements.select_related("from_location", "to_location", "user").order_by("-at", "-id")[:40],
         "listings": lot.listings.select_related("channel").order_by("channel__name"),

@@ -198,7 +198,7 @@
       {% if order.surcharge %}<span class="k">Extra:</span><span>{{ order.surcharge|floatformat:2 }}</span>{% endif %}
       {% if order.discount %}<span class="k">Discount:</span><span>−{{ order.discount|floatformat:2 }}</span>{% endif %}
       {% if order.vat_amount %}<span class="k">VAT:</span><span>{{ order.vat_amount|floatformat:2 }}</span>{% endif %}
-      <span class="k"><b>Total:</b></span><span><b>{% if order.currency == "EUR" %}€{% endif %}{{ order.grand_total|floatformat:2 }}{% if order.currency != "EUR" %} {{ order.currency }}{% endif %}</b></span>
+      <span class="k"><b>Total:</b>{% if order.vat_treatment == "standard" %} <span class="vat">incl. VAT</span>{% endif %}</span><span><b>{% if order.currency == "EUR" %}€{% endif %}{{ order.grand_total|floatformat:2 }}{% if order.currency != "EUR" %} {{ order.currency }}{% endif %}</b></span>
       {% for p in order.payments.all %}<span class="k">{% if forloop.first %}Payments:{% endif %}</span><span>{{ p.amount|floatformat:2 }} · {{ p.method|default:p.provider }} · {{ p.paid_at|date:"d/m/Y" }}{% if p.batch and batches|length > 1 %} · batch {{ p.batch }}{% endif %}</span>{% endfor %}
       {% if order.payment_state == "partial" %}<span class="k" style="color:var(--warn)"><b>Outstanding:</b></span><span style="color:var(--warn)"><b>{{ order.outstanding|floatformat:2 }}</b></span>{% endif %}
     </div>
