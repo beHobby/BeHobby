@@ -9,6 +9,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from apps.bricqer.importer import _split_locations
 from apps.catalog.models import ItemType
@@ -186,7 +187,8 @@ def lot_detail(request, pk):
             messages.warning(request, str(exc) if "invalid literal" not in str(exc) else "Enter a whole number.")
         except (InsufficientStock, CostError) as exc:
             messages.warning(request, str(exc))
-        return redirect("inventory:lot", pk=lot.pk)
+        tab = request.POST.get("tab", "")
+        return redirect(reverse("inventory:lot", args=[lot.pk]) + (f"#{tab}" if tab in LOT_TABS else ""))
 
     from apps.sales.picker import OPEN
     from apps.sales.models import OrderLine
@@ -214,10 +216,33 @@ def lot_detail(request, pk):
         "prices": lot.price_history.all()[:10],
         "cost_changes": CostAdjustment.objects.filter(batch__lot=lot).select_related("user", "batch").order_by("-at")[:20],
         "market": market.panel(lot.item, lot.color_id, lot.condition, lot.price, _market_for(request.user)),
+        **_related(lot),
         "markets": market.MARKETS,
         "platforms": _platforms(lot), "links": catalog_links(lot.item, lot.color_id),
         "completeness_choices": [c for c in Completeness.choices if c[0]],
     })
+
+
+LOT_TABS = ("stock", "price-guide", "sets", "minifigs", "contains", "marketplaces", "history")
+
+
+def _related(lot) -> dict:
+    """The lot page's Sets / Minifigs / Contains tabs, from the cached BrickLink answers, marking what we have."""
+    rows = market.cached(lot.item, lot.color_id, lot.condition)
+    sup = rows["supersets"].data if "supersets" in rows else None
+    out = {"related_loaded": sup is not None,
+           "in_sets": market.superset_list(sup, "S"), "in_minifigs": market.superset_list(sup, "M"),
+           "contains_list": market.subset_list(rows["subsets"].data) if "subsets" in rows else []}
+    listed = out["in_sets"] + out["in_minifigs"] + out["contains_list"]
+    if listed:
+        have = {}
+        for item_type, number, color_id, lot_pk in (
+                Lot.objects.filter(item__number__in={r["no"] for r in listed}, batches__quantity_remaining__gt=0)
+                .values_list("item__item_type", "item__number", "color_id", "pk").distinct()):
+            have.setdefault((item_type, number, color_id if item_type == ItemType.PART else 0), lot_pk)
+        for r in listed:
+            r["lot"] = have.get((r["type"], r["no"], r["color_id"]))
+    return out
 
 
 def _platforms(lot):

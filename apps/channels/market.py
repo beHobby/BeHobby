@@ -167,3 +167,40 @@ def panel(item: CatalogItem, color_id: int, condition: str, price: Decimal, mark
         "contains": contains(rows["subsets"].data) if "subsets" in rows else None,
         "months": months, "price_pct": round(100 * price / top_price) if top_price else 0,
     }
+
+
+BL_TYPE_LETTER = {"SET": "S", "PART": "P", "MINIFIG": "M", "GEAR": "G", "BOOK": "B", "INSTRUCTION": "I",
+                  "ORIGINAL_BOX": "O", "CATALOG": "C"}
+
+
+def _entry(entry: dict, color_id: int = 0) -> dict:
+    item = entry.get("item") or {}
+    letter = BL_TYPE_LETTER.get(item.get("type", ""), "")
+    color = color_id if letter == "P" else 0
+    img = {"S": "SN", "P": "PN", "M": "MN", "G": "GN", "B": "BN", "I": "IN", "O": "ON"}.get(letter)
+    return {"type": letter, "no": item.get("no", ""), "name": item.get("name", ""), "color_id": color,
+            "quantity": int(entry.get("quantity") or 0),
+            "image": f"https://img.bricklink.com/ItemImage/{img}/{color}/{item.get('no', '')}.png" if img else "",
+            "url": f"https://www.bricklink.com/v2/catalog/catalogitem.page?{letter or 'P'}={item.get('no', '')}"
+                   + (f"#T=C&C={color}" if letter == "P" else "")}
+
+
+def superset_list(data, kind: str) -> list[dict]:
+    """Supersets answer -> the sets ('S') or minifigs ('M') an item appears in, for the lot page tabs."""
+    out = []
+    for group in data or []:
+        for entry in group.get("entries", []):
+            row = _entry(entry)
+            if (row["type"] == kind) or (kind == "other" and row["type"] not in ("S", "M")):
+                out.append(row)
+    return sorted(out, key=lambda r: r["no"])
+
+
+def subset_list(data) -> list[dict]:
+    """Subsets answer -> what the item contains (counterparts and alternates left out), biggest quantities first."""
+    out = []
+    for group in data or []:
+        for entry in group.get("entries", []):
+            if not entry.get("is_counterpart") and not entry.get("is_alternate"):
+                out.append(_entry(entry, int(entry.get("color_id") or 0)))
+    return sorted(out, key=lambda r: (-r["quantity"], r["no"]))

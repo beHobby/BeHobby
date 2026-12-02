@@ -148,8 +148,9 @@ class FakeBrickLink:
         if path.endswith("/price"):
             return {"unit_quantity": 40, "total_quantity": 495, "min_price": "0.03", "avg_price": "0.08"}
         if path.endswith("/supersets"):
-            return [{"color_id": 11, "entries": [{"item": {"type": "SET"}}, {"item": {"type": "SET"}},
-                                                 {"item": {"type": "MINIFIG"}}]}]
+            return [{"color_id": 11, "entries": [{"item": {"type": "SET", "no": "75367-1", "name": "Venator"}, "quantity": 4},
+                                                 {"item": {"type": "SET", "no": "10300-1"}},
+                                                 {"item": {"type": "MINIFIG", "no": "sw0001a"}}]}]
         return []
 
 
@@ -167,6 +168,17 @@ def test_market_panel_from_cache(staff, stock, monkeypatch):
     assert [(x["month"], x["qty"], x["avg"]) for x in m["months"]] == [
         ("2026-10", 2, Decimal("0.05")), ("2026-11", 3, Decimal("0.07"))]
     assert "Sell-through 1%" in page.content.decode()
+    # Sets tab: the sets it is in, sorted, with a link to our own lot when we have that set in stock
+    assert [(r["no"], r["quantity"], r["lot"]) for r in page.context["in_sets"]] == [
+        ("10300-1", 0, None), ("75367-1", 4, stock["set"].pk)]
+    assert [r["no"] for r in page.context["in_minifigs"]] == ["sw0001a"]
+
+
+def test_lot_forms_come_back_to_their_tab(staff, stock):
+    resp = staff.post(reverse("inventory:lot", args=[stock["part"].pk]), {"action": "market", "tab": "price-guide"})
+    assert resp.url.endswith("#price-guide")
+    resp = staff.post(reverse("inventory:lot", args=[stock["part"].pk]), {"action": "market", "tab": "x\"><"})
+    assert "#" not in resp.url
 
 
 def test_market_refresh_without_channel_says_so(staff, stock):
