@@ -94,3 +94,12 @@ def carrier_badge(order, detail=True):
     if not detail or not found:
         return format_html('<span class="carrier" title="{}">{}</span>', method, badge)
     return format_html('<span class="carrier" title="{}">{} <span class="ckind">{}</span></span>', method, badge, kind)
+
+
+@register.filter
+def amount(value):
+    """An amount for an input box without trailing zeros: 0.0800 -> 0.08, 0.1250 -> 0.125, 85 -> 85.00."""
+    if value is None or value == "":
+        return ""
+    text = f"{value:.4f}".rstrip("0")
+    return text + "0" * (2 - len(text.split(".")[1]))

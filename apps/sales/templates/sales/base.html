@@ -31,6 +31,7 @@
   h2 { font-size:17px; margin:22px 0 10px; display:flex; align-items:center; gap:8px; }
   .mainnav { display:flex; gap:4px; } .mainnav a { padding:6px 12px; border-radius:8px; color:var(--text); font-weight:600; font-size:15px; }
   .mainnav a.on { background:var(--text); color:var(--bg); }
+  @media (max-width:560px) { header.top { flex-wrap:wrap; gap:8px; } header.top h1 { flex-basis:100%; font-size:18px; } .mainnav { flex:1; } }
   .count { background:var(--text); color:var(--bg); border-radius:999px; font-size:12px; padding:1px 8px; }
   .carrier { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; vertical-align:middle; }
   .cbadge { display:inline-block; padding:2px 9px; border-radius:6px; font-size:12px; font-weight:800; letter-spacing:.2px; line-height:18px; white-space:nowrap; }
@@ -40,7 +41,7 @@
 {% block head %}{% endblock %}
 </head>
 <body>
-<header class="top">{% block header %}<h1>Orders</h1>{% endblock %}<nav class="mainnav"><a href="{% url 'sales:orders' %}" {% if request.resolver_match.url_name == "orders" %}class="on"{% endif %}>Orders</a><a href="{% url 'sales:picker' %}" {% if request.resolver_match.url_name == "picker" %}class="on"{% endif %}>Picker</a></nav>
+<header class="top">{% block header %}<h1>Orders</h1>{% endblock %}<nav class="mainnav"><a href="{% url 'sales:orders' %}" {% if request.resolver_match.url_name == "orders" %}class="on"{% endif %}>Orders</a><a href="{% url 'sales:picker' %}" {% if request.resolver_match.url_name == "picker" %}class="on"{% endif %}>Picker</a><a href="{% url 'inventory:list' %}" {% if request.resolver_match.app_name == "inventory" %}class="on"{% endif %}>Inventory</a></nav>
 <a class="small" href="{% url 'sales:settings' %}?next={{ request.path|urlencode }}">Settings</a> <a class="small" href="{% url 'admin:index' %}">Admin</a></header>
 <main>
 {% if messages %}<ul class="messages">{% for m in messages %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}

@@ -1,0 +1,51 @@
+{% extends "sales/base.html" %}
+{% block title %}Add stock · Inventory{% endblock %}
+{% block header %}<h1>BeSync</h1>{% endblock %}
+{% block head %}{% include "inventory/_style.html" %}<style>
+  .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:12px; } @media (max-width:700px) { .steps { grid-template-columns:1fr; } }
+  .steps .card { margin:0; } .steps b { display:flex; align-items:center; gap:8px; margin-bottom:4px; }
+  .steps .n { display:inline-flex; width:24px; height:24px; border-radius:999px; align-items:center; justify-content:center; background:var(--accent); color:#fff; font-size:13px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; } @media (max-width:600px) { .row { grid-template-columns:1fr; } }
+  .drop { display:block; border:2px dashed var(--line); border-radius:12px; padding:22px; text-align:center; margin-bottom:12px; cursor:pointer; }
+  .drop:hover, .drop.over { border-color:var(--accent); background:var(--accent-soft); }
+  .drop input { display:block; margin:10px auto 0; }
+  .draft { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); color:var(--text); } .draft:first-of-type { border-top:0; }
+  .draft .t { flex:1; }
+</style>{% endblock %}
+{% block content %}
+<div class="phead"><div class="t"><h2>Add stock</h2><p class="muted">Parts, sets, minifigs… from a BrickStore file.</p></div></div>
+{% include "inventory/_subnav.html" %}
+
+<div class="steps">
+  <div class="card"><b><span class="n">1</span> Upload</b><span class="small muted">Save the lot list in BrickStore (.bsx) and upload it here with the supplier and invoice.</span></div>
+  <div class="card"><b><span class="n">2</span> Check</b><span class="small muted">You get a draft: fill in missing costs, prices and locations. Nothing is in stock yet.</span></div>
+  <div class="card"><b><span class="n">3</span> Put in stock</b><span class="small muted">Each line becomes a batch with its own cost (FIFO), in the matching lot or a new one.</span></div>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
+  <label class="drop" id="drop"><b>Choose a BrickStore file</b><br><span class="small muted">or drop it here</span>
+    <input type="file" name="file" accept=".bsx,.xml" required></label>
+  {{ form.file.errors }}
+  <div class="row">
+    <div><label class="f" for="supplier">Supplier</label><input class="field" id="supplier" name="supplier" list="suppliers" value="{{ form.supplier.value|default:'' }}" placeholder="New names are added">
+      <datalist id="suppliers">{% for s in suppliers %}<option value="{{ s }}">{% endfor %}</datalist></div>
+    <div><label class="f" for="purchase_date">Purchase date</label><input class="field" type="date" id="purchase_date" name="purchase_date" value="{{ form.purchase_date.value|date:'Y-m-d'|default:form.purchase_date.value|default:'' }}">{{ form.purchase_date.errors }}</div>
+  </div>
+  <div class="row">
+    <div><label class="f" for="description">Description</label><input class="field" id="description" name="description" value="{{ form.description.value|default:'' }}" placeholder="e.g. Bulk lot Marktplaats, 75367 part-out"></div>
+    <div><label class="f" for="invoice_total">Invoice total (EUR excl. VAT)</label><input class="field" id="invoice_total" name="invoice_total" inputmode="decimal" value="{{ form.invoice_total.value|default:'' }}" placeholder="Empty if the file has a cost per piece">{{ form.invoice_total.errors }}</div>
+  </div>
+  <p class="small muted">Locations come from BrickStore's <em>Remarks</em> column, costs from <em>Cost</em>, selling prices from <em>Price</em>. Without costs, the invoice total is spread over the lines by selling price.</p>
+  <button class="btn primary">Create draft</button>
+</form>
+
+{% if draft_list %}<h2>Drafts waiting <span class="count">{{ draft_list|length }}</span></h2>
+<div class="card">{% for p in draft_list %}<a class="draft" href="{% url 'inventory:purchase' p.pk %}"><span class="t"><b>#{{ p.number }}</b> {{ p.description }}<br><span class="small muted">{{ p.supplier|default:"No supplier" }} · {{ p.n }} lines · {{ p.units|default:0 }} pieces</span></span><span class="muted">›</span></a>{% endfor %}</div>{% endif %}
+<script>
+  const drop = document.getElementById('drop'), input = drop.querySelector('input');
+  ['dragenter','dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', ev => { input.files = ev.dataTransfer.files; drop.querySelector('b').textContent = input.files[0]?.name || 'Choose a BrickStore file'; });
+  input.addEventListener('change', () => { drop.querySelector('b').textContent = input.files[0]?.name || 'Choose a BrickStore file'; });
+</script>
+{% endblock %}

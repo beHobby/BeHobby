@@ -1,0 +1,80 @@
+{% extends "sales/base.html" %}
+{% load sales_tags %}
+{% block title %}{{ lot.item.number }} · Inventory{% endblock %}
+{% block header %}<h1>BeSync</h1>{% endblock %}
+{% block head %}{% include "inventory/_style.html" %}<style>
+  .hero { display:flex; gap:16px; align-items:center; }
+  .hero img { width:120px; height:96px; object-fit:contain; background:#fff; border-radius:10px; border:1px solid var(--line); flex:none; }
+  .hero h2 { margin:0 0 4px; font-size:24px; font-weight:500; display:block; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; } @media (max-width:820px) { .two { grid-template-columns:1fr; } }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
+  .chk { display:flex; align-items:center; gap:8px; margin:8px 0; } .chk input { width:18px; height:18px; }
+  .card h3 { margin:0 0 10px; font-size:16px; }
+  .notice { border-color:var(--warn); background:color-mix(in srgb, var(--warn) 10%, var(--card)); }
+</style>{% endblock %}
+{% block content %}
+{% include "inventory/_subnav.html" %}
+<div class="card hero">{% if image %}<img src="{{ image }}" alt="" onerror="this.style.visibility='hidden'">{% endif %}
+  <div style="flex:1;min-width:0"><h2>{{ lot.item.get_item_type_display }} {{ lot.item.number }}</h2>
+    <div>{{ lot.item.name|default:"(no name yet)" }}</div>
+    <div class="muted small" style="margin-top:6px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <span class="cond {{ lot.condition }}">{{ lot.condition }}</span> {{ lot.get_condition_display }}
+      {% if lot.color_id %}· <span><span class="sw" style="background:#{{ lot.color.rgb|default:'ccc' }}"></span>{{ lot.color.name }} ({{ lot.color_id }})</span>{% endif %}
+      {% if lot.completeness %}· {{ lot.get_completeness_display }}{% endif %}
+      · SKU {{ lot.variation_sku }} · lot {{ lot.pk }}</div></div></div>
+
+{% if lot.managed_by == "bricqer" %}<div class="card notice small">This lot still comes from Bricqer. Until the switch-over, the next Bricqer import puts back Bricqer's price, comments and quantities, so change those in Bricqer too.</div>{% endif %}
+
+<div class="stats">
+  <div class="card"><span class="muted small">In stock</span><b>{{ quantity }}</b>{% if ordered %}<span class="small muted">{{ ordered }} in open orders</span>{% endif %}</div>
+  <div class="card"><span class="muted small">Price</span><b>€{{ lot.price|floatformat:2 }}</b><span class="small muted">€{{ net_price|floatformat:3 }} excl. VAT</span></div>
+  <div class="card"><span class="muted small">Avg cost (FIFO)</span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %}</b></div>
+  <div class="card"><span class="muted small">Margin</span><b class="{% if margin is not None and margin < 0 %}neg{% endif %}">{% if margin is not None %}{{ margin|floatformat:0 }}%{% else %}–{% endif %}</b></div>
+  <div class="card"><span class="muted small">Stock value</span><b>€{{ sell_value|floatformat:2 }}</b><span class="small muted">cost €{{ cost_value|floatformat:2 }}</span></div>
+</div>
+
+<div class="two">
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="save"><h3>Details</h3>
+  <div class="row"><div><label class="f" for="price">Price (EUR incl. VAT)</label><input class="field" id="price" name="price" inputmode="decimal" value="{{ lot.price|amount }}"></div>
+    <div><label class="f" for="locations">Location(s)</label><input class="field" id="locations" name="locations" value="{{ locations }}" placeholder="A12, B3"></div></div>
+  <label class="f" for="comments">Description for buyers</label><input class="field" id="comments" name="comments" value="{{ lot.comments }}" maxlength="500" style="margin-bottom:10px">
+  <label class="f" for="remarks">Private note</label><input class="field" id="remarks" name="remarks" value="{{ lot.remarks }}" maxlength="500">
+  <label class="chk"><input type="checkbox" name="is_listed" value="1" {% if lot.is_listed %}checked{% endif %}> Listed for sale (off = stockroom, not on any platform)</label>
+  <label class="chk"><input type="checkbox" name="price_locked" value="1" {% if lot.price_locked %}checked{% endif %}> Price locked (repricing leaves it alone)</label>
+  <button class="btn primary">Save</button></form>
+
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="quantity"><h3>Correct the quantity</h3>
+  <p class="small muted" style="margin-top:0">Counted a different number? Fewer pieces come out of the oldest batch first; extra pieces go into the newest batch at its cost. To add bought stock, use <a href="{% url 'inventory:add' %}">Add stock</a> so it gets its own cost.</p>
+  <div class="row"><div><label class="f" for="quantity">Total in stock</label><input class="field" id="quantity" name="quantity" type="number" min="0" value="{{ quantity }}"></div>
+    <div><label class="f" for="reason">Reason</label><input class="field" id="reason" name="reason" placeholder="Counted, damaged, lost…"></div></div>
+  <button class="btn">Set quantity</button></form>
+</div>
+
+<h2>Batches <span class="count">{{ batches|length }}</span></h2>
+<div class="tablecard"><table class="grid">
+  <tr><th>Received</th><th>Purchase</th><th>Supplier</th><th class="num">Bought</th><th class="num">Left</th><th class="num">Unit cost</th></tr>
+  {% for b in batches %}<tr {% if not b.quantity_remaining %}class="muted"{% endif %}>
+    <td>{% if b.purchase_line and b.purchase_line.purchase.purchase_date %}{{ b.purchase_line.purchase.purchase_date|date:"d/m/Y" }}{% elif b.purchase_line and b.purchase_line.purchase.status == "imported" %}<span class="muted">from Bricqer</span>{% else %}{{ b.received_at|date:"d/m/Y" }}{% endif %}</td>
+    <td>{% if b.purchase_line %}<a href="{% url 'inventory:purchase' b.purchase_line.purchase_id %}">#{{ b.purchase_line.purchase.number }}</a> <span class="muted small">{{ b.purchase_line.purchase.description|truncatechars:40 }}</span>{% else %}–{% endif %}</td>
+    <td>{{ b.purchase_line.purchase.supplier|default:"–" }}</td>
+    <td class="num">{{ b.quantity_received }}</td><td class="num"><b>{{ b.quantity_remaining }}</b></td>
+    <td class="num">{% if b.unit_cost is not None %}€{{ b.unit_cost|floatformat:4 }}{% else %}<span class="tag warn">no cost</span>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="muted">No batches.</td></tr>{% endfor %}
+</table></div>
+
+{% if listings %}<h2>On the platforms</h2>
+<div class="tablecard"><table class="grid"><tr><th>Platform</th><th>Id there</th><th class="num">Qty sent</th><th class="num">Price sent</th><th>When</th></tr>
+  {% for l in listings %}<tr><td>{{ l.channel }}</td><td>{{ l.external_id|default:"–" }}</td><td class="num">{{ l.pushed_quantity|default_if_none:"–" }}</td>
+    <td class="num">{% if l.pushed_price is not None %}€{{ l.pushed_price|floatformat:2 }}{% else %}–{% endif %}</td><td class="small muted">{{ l.pushed_at|date:"d/m/Y H:i"|default:"not yet" }}</td></tr>{% endfor %}
+</table></div>{% endif %}
+
+<h2>History</h2>
+<div class="tablecard"><table class="grid"><tr><th>When</th><th>What</th><th class="num">Change</th><th>Reference / reason</th><th>By</th></tr>
+  {% for m in movements %}<tr><td class="small">{{ m.at|date:"d/m/Y H:i" }}</td>
+    <td>{{ m.get_kind_display }}{% if m.kind == "move" %}: {% if m.from_location %}<span class="loc">{{ m.from_location }}</span>{% endif %}{% if m.from_location and m.to_location %} → {% endif %}{% if m.to_location %}<span class="loc">{{ m.to_location }}</span>{% endif %}{% endif %}</td>
+    <td class="num {% if m.quantity < 0 %}neg{% elif m.quantity > 0 %}pos{% endif %}">{% if m.quantity %}{{ m.quantity|stringformat:"+d" }}{% endif %}</td>
+    <td class="small">{{ m.reference }}{% if m.reason %} · {{ m.reason }}{% endif %}</td><td class="small muted">{{ m.user|default:"" }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="muted">Nothing yet.</td></tr>{% endfor %}
+  {% for p in prices %}{% if forloop.first %}<tr><th colspan="5">Price changes</th></tr>{% endif %}<tr><td class="small">{{ p.at|date:"d/m/Y H:i" }}</td><td>Price</td><td class="num">€{{ p.new_price|floatformat:2 }}</td><td class="small">was €{{ p.old_price|floatformat:2 }} · {{ p.source }}</td><td></td></tr>{% endfor %}
+</table></div>
+{% endblock %}
