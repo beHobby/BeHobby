@@ -20,6 +20,14 @@
   .row.ok .state { color:var(--ok); } .row.short .state { color:var(--warn); }
   .row.err input { border-color:var(--bad); box-shadow:0 0 0 2px var(--bad); }
   .actions { display:flex; flex-direction:row-reverse; gap:10px; margin-top:8px; } .actions .primary { flex:1; font-size:18px; min-height:56px; }
+  .route { display:flex; flex-direction:column; gap:6px; }
+  .rrow { display:grid; grid-template-columns:90px 40px 1fr auto; gap:12px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
+  .rrow img, .rrow .noimg { width:40px; height:40px; object-fit:contain; background:#fff; border-radius:6px; }
+  .rrow .loc { font-weight:800; } .rrow .it { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .rrow .st { white-space:nowrap; font-size:14px; }
+  .rrow.done { opacity:.6; } .rrow.done .st { color:var(--ok); font-weight:700; } .rrow.short .st { color:var(--warn); font-weight:700; } .rrow.muted { opacity:.45; }
+  .cur-step { border:3px solid var(--accent); border-radius:14px; padding:10px; background:var(--accent-soft); scroll-margin-top:80px; }
+  .cur-step .rhead { display:flex; justify-content:space-between; align-items:baseline; padding:0 6px 8px; } .cur-step .rhead .loc { font-weight:800; color:var(--accent); }
+  .cur-step .card { margin-bottom:0; }
   .next li { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); }
   .next { list-style:none; padding:0; margin:0; } .next .cur { font-weight:700; color:var(--accent); }
   .next .short { color:var(--warn); } .next .done { color:var(--ok); }
@@ -41,7 +49,16 @@
     <span><b>{{ o.buyer_name }}</b><br><span class="small muted">{{ o.channel }} {{ o.channel_order_ref }} · {{ card.picked }}/{{ card.units }}</span></span></a>
 {% endfor %}</div>
 
-{% if step %}
+{% if not step %}<div class="card"><h2 style="margin-top:0">Pick round done</h2>
+  {% for o, letter, colour, card in cards %}
+  <p class="done-row"><span class="letter" style="background:{{ colour }}">{{ letter }}</span>
+    <span style="flex:1"><b>#{{ o.number }}</b> {{ o.buyer_name }}</span>
+    {% if card.to_pick %}<span class="badge warn">{{ card.to_pick }} still to pick</span>{% else %}<span class="badge ok">Complete</span>{% endif %}</p>
+  {% endfor %}
+  <form method="post">{% csrf_token %}<button class="btn primary wide" name="action" value="finish">Finish</button></form>
+</div>{% endif %}
+<div class="route">{% for s in steps %}{% if s is step %}
+<div class="cur-step" id="current"><div class="rhead"><span class="loc">{{ s.bins|default:"—" }}</span> <span class="small muted">Item {{ position }} of {{ steps|length }}</span></div>
 <div class="step">
   <div class="card">
     <div class="muted small">Bin</div>
@@ -95,7 +112,15 @@
       A row with fewer than ordered turns orange and the order stays incomplete. When all rows are confirmed you go to the next item.</p>
   </form>
 </div>
-<script>
+</div>
+{% else %}
+<div class="rrow {% if s.done %}done{% elif s.hidden %}muted{% elif s.short or s.lot.pk in session.skipped_lots %}short{% endif %}">
+  <span class="loc">{{ s.bins|default:"—" }}</span>
+  {% if s.image %}<img src="{{ s.image }}" alt="" loading="lazy">{% else %}<span class="noimg"></span>{% endif %}
+  <span class="it"><b>{{ s.item }}</b>{% if s.color %} · {{ s.color }}{% endif %} <span class="small muted">{{ s.name|truncatechars:60 }}</span></span>
+  <span class="st">{{ s.picked }} of {{ s.needed }}{% if s.done %} ✓{% elif s.hidden %} · filtered out{% elif s.short or s.lot.pk in session.skipped_lots %} · incomplete{% endif %}</span>
+</div>{% endif %}{% endfor %}</div>
+{% if step %}<script>
 (() => {
   const mode = "{{ prefs.confirm_with|escapejs }}";
   const form = document.getElementById('pickform'), confirmBtn = document.getElementById('confirm');
@@ -139,22 +164,6 @@
   });
   if (rows.length) rows[0].querySelector('input').focus();
 })();
-</script>
-{% else %}
-<div class="card"><h2 style="margin-top:0">Pick round done</h2>
-  {% for o, letter, colour, card in cards %}
-  <p class="done-row"><span class="letter" style="background:{{ colour }}">{{ letter }}</span>
-    <span style="flex:1"><b>#{{ o.number }}</b> {{ o.buyer_name }}</span>
-    {% if card.to_pick %}<span class="badge warn">{{ card.to_pick }} still to pick</span>{% else %}<span class="badge ok">Complete</span>{% endif %}</p>
-  {% endfor %}
-  <form method="post">{% csrf_token %}<button class="btn primary wide" name="action" value="finish">Finish</button></form>
-</div>
-{% endif %}
-
-<div class="card"><b>Route</b>
-<ul class="next">{% for s in steps %}
-  <li class="{% if s is step %}cur{% elif s.done %}done{% elif s.hidden %}muted{% elif s.short or s.lot.pk in session.skipped_lots %}short{% endif %}">
-    <span>{{ s.bins|default:"—" }} · {{ s.item }}{% if s.color %} · {{ s.color }}{% endif %}</span>
-    <span>{{ s.picked }} of {{ s.needed }}{% if s.done %} ✓{% elif s.hidden %} filtered out{% elif s.short or s.lot.pk in session.skipped_lots %} incomplete{% endif %}</span></li>
-{% endfor %}</ul></div>
+</script>{% endif %}
+<script>{ const c = document.getElementById('current'); if (c) c.scrollIntoView({block: 'center'}); }</script>
 {% endblock %}
