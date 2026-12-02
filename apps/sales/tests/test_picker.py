@@ -505,3 +505,32 @@ def test_internal_note_on_order_page_and_while_picking(staff, orders):
     assert "📝 Batch 2 in a separate bag".encode() in staff.get(resp.url).content
     staff.post(url + "action/", {"action": "delete_note", "note_id": note.pk})
     assert not order.messages.exists()
+
+
+def test_leave_pauses_the_clock_and_stop_ends_the_session(staff, orders):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    resp = staff.post("/orders/", {"order": [orders[0].pk]})
+    session = PickSession.objects.get()
+    staff.get(resp.url)
+    staff.post(resp.url, {"action": "leave"})
+    session.refresh_from_db()
+    assert session.paused_at is not None
+    page = staff.get("/orders/picker/").content
+    assert b"paused" in page and b"Stop" in page
+    # two minutes away, then back: the first step must not count the time away
+    PickSession.objects.filter(pk=session.pk).update(paused_at=timezone.now() - timedelta(minutes=2),
+                                                     last_step_at=timezone.now() - timedelta(minutes=3))
+    staff.get(resp.url)
+    session.refresh_from_db()
+    assert session.paused_at is None and timezone.now() - session.last_step_at < timedelta(seconds=5)
+    step = picker.current(session)
+    staff.post(resp.url, {"action": "confirm", "lot": step.lot.pk, **{f"q{r.line.pk}": 1 for r in step.rows}})
+    session.refresh_from_db()
+    assert session.timings and session.timings[0] < 60
+    staff.post(resp.url, {"action": "stop"})
+    session.refresh_from_db()
+    assert session.finished_at is not None
+    assert b"Resume previous session" not in staff.get("/orders/picker/").content

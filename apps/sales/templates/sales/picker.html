@@ -20,7 +20,8 @@
   .lab { display:none; width:26px; height:26px; border-radius:7px; align-items:center; justify-content:center; font-size:14px; font-weight:800; color:#fff; border:2px solid #fff; }
   .pcard:has(input:checked) .mk { display:none; } .pcard:has(input:checked) .lab { display:inline-flex; }
   .resume { display:flex; align-items:center; gap:14px; background:var(--accent-soft); border:1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius:12px; padding:14px 18px; margin-bottom:12px; color:var(--text); }
-  .resume .i { font-size:22px; color:var(--accent); } .resume .t { flex:1; } .resume .go { font-weight:600; white-space:nowrap; }
+  .resume .i { font-size:22px; color:var(--accent); } .resume .t { flex:1; } .resume .go { font-weight:600; white-space:nowrap; color:var(--text); }
+  .resume a.t { color:var(--text); text-decoration:none; } .stopbtn { background:none; border:1px solid var(--bad); color:var(--bad); border-radius:8px; padding:6px 12px; font:inherit; font-weight:600; cursor:pointer; }
   .pill.muted { background:var(--line); color:var(--text); }
   .pcard .ref b { font-weight:600; } .pcard .ref a { color:inherit; } .pcard .ref .sub { color:var(--muted); font-size:14px; } .pcard .ref .ship { color:var(--muted); font-size:13px; }
   .mk { width:26px; height:26px; border-radius:7px; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:#fff; }
@@ -43,8 +44,11 @@
   <button type="button" class="btn" id="selall">Select all</button>
   <a class="btn primary" href="{{ request.get_full_path }}">⟳ Refresh</a></div>
 
-{% for s in open_picks %}<a class="resume" href="{% url 'sales:pick' s.pk %}"><span class="i">ⓘ</span>
-  <span class="t"><b>Resume previous session</b><br>{{ s }}: would you like to go on picking?</span><span class="go">Resume ›</span></a>{% endfor %}
+{% for s in open_picks %}<div class="resume"><span class="i">ⓘ</span>
+  <a class="t" href="{% url 'sales:pick' s.pk %}"><b>Resume previous session</b>{% if s.paused_at %} <span class="small muted">· paused {{ s.paused_at|date:"d/m H:i" }}</span>{% endif %}<br>{{ s }}: {% for o in s.orders.all %}{{ o.channel_order_ref|default:o.number }}{% if not forloop.last %}, {% endif %}{% endfor %}</a>
+  <form method="post" action="{% url 'sales:pick' s.pk %}" style="margin:0">{% csrf_token %}<button class="stopbtn" name="action" value="stop"
+    onclick="return confirm('Stop {{ s }}? What was picked stays picked.')">■ Stop</button></form>
+  <a class="go" href="{% url 'sales:pick' s.pk %}">Resume ›</a></div>{% endfor %}
 
 <form method="get" class="tools" id="filters">
   <span class="lbl">Filters:</span>

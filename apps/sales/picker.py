@@ -335,10 +335,25 @@ def skip(session, step: Step):
 
 
 def finish(session):
-    from django.utils import timezone
-
+    """End the session (also used to stop one half-way). What was picked stays picked."""
     session.finished_at = timezone.now()
-    session.save(update_fields=["finished_at"])
+    session.paused_at = None
+    session.save(update_fields=["finished_at", "paused_at"])
+
+
+def leave(session):
+    """Step out of the pick screen: the clock stops until the session is opened again."""
+    if session.finished_at is None and session.paused_at is None:
+        session.paused_at = timezone.now()
+        session.save(update_fields=["paused_at"])
+
+
+def come_back(session):
+    """Opening a paused session restarts the clock, so the time away is never counted as picking."""
+    if session.paused_at is not None:
+        session.paused_at = None
+        session.last_step_at = timezone.now()
+        session.save(update_fields=["paused_at", "last_step_at"])
 
 
 def unpick(order: SalesOrder):
