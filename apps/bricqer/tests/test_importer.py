@@ -105,7 +105,7 @@ def test_refresh_updates_prices_quantities_bins_and_empties_sold_batches(tmp_pat
     sold = StockBatch.objects.get(purchase_line__bricqer_batch_item_no=1)
     assert sold.quantity_remaining == 0
     lot = Lot.objects.get(bricqer_definition_no=2)
-    assert lot.price == Decimal("139.99")
+    assert lot.price == Decimal("153.99")  # Bricqer 139.99 + its 10% per platform
     assert lot.quantity == 2  # batch 2 went from 2 to 1, batch 3 still 1
     assert list(lot.locations.values_list("code", flat=True)) == ["C0001"]
     assert (report.batches_emptied, report.batches_changed, report.units_change, report.prices_changed) == (1, 1, -9, 1)
@@ -121,7 +121,7 @@ def test_refresh_leaves_lots_managed_by_besync_alone(tmp_path):
     Lot.objects.filter(bricqer_definition_no=2).update(managed_by=Lot.ManagedBy.OWN)
     import_export(_newer_export(tmp_path, changes={2: {"Remaining quantity": "0", "Price": "1.0000"}}), refresh=True)
     lot = Lot.objects.get(bricqer_definition_no=2)
-    assert (lot.price, lot.quantity) == (Decimal("129.99"), 3)
+    assert (lot.price, lot.quantity) == (Decimal("142.99"), 3)  # 129.99 + 10% from the first import, untouched
 
 
 def test_refresh_refuses_a_partial_file(tmp_path):

@@ -1,7 +1,20 @@
 {% extends "sales/base.html" %}
-{% block title %}Picker settings{% endblock %}
-{% block header %}<a href="{{ next|default:'/orders/' }}">‹ Back</a><h1>Picker settings</h1>{% endblock %}
+{% load sales_tags %}
+{% block title %}Settings{% endblock %}
+{% block header %}<a href="{{ next|default:'/orders/' }}">‹ Back</a><h1>Settings</h1>{% endblock %}
+{% block head %}<style>
+  .mp { display:grid; grid-template-columns:40px 1fr auto; gap:14px; align-items:center; padding:14px 0; border-top:2px solid var(--line); }
+  .mp:first-of-type { border-top:0; }
+  .mp .mk { width:34px; height:34px; border-radius:var(--brick-sm); display:inline-flex; align-items:center; justify-content:center; font-family:var(--title); font-weight:700; font-size:12px; color:#fff; }
+  .mp .mk.bricklink { background:#f2b705; color:var(--ink); } .mp .mk.brickowl { background:#2f6fd1; } .mp .mk.woocommerce { background:#7f54b3; } .mp .mk.other { background:#6b7280; }
+  .mp b { display:block; font-family:var(--title); font-size:17px; } .mp .sub { color:var(--muted); font-size:13px; }
+  .pct { display:flex; align-items:stretch; } .pct input { width:96px; text-align:right; border-radius:10px 0 0 10px; }
+  .pct span { display:flex; align-items:center; padding:0 12px; border:2px solid #CFC9BA; border-left:0; border-radius:0 10px 10px 0; background:#FAF8F3; }
+  .two { display:grid; grid-template-columns:260px 1fr; gap:24px; } @media (max-width:760px) { .two { grid-template-columns:1fr; } }
+  .two h2 { margin-top:0; }
+</style>{% endblock %}
 {% block content %}
+<h2 style="margin-top:0">Picker</h2>
 <form method="post" class="card">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
   <h2 style="margin-top:0">Show orders as</h2>
   {% for value, label in Labels.choices %}<p><label><input type="radio" name="labels" value="{{ value }}" {% if prefs.labels == value %}checked{% endif %}> {{ label }}</label></p>{% endfor %}
@@ -22,5 +35,15 @@
   <p class="small muted">Which BrickLink sales and offers the lot page's Pricing details use. BrickLink filters on where the seller is.</p>
   <button class="btn primary">Save</button>
 </form>
-<p class="small muted">These settings are yours only; each user sets their own.</p>
+<p class="small muted">The settings above are yours only; each user sets their own.</p>
+
+<form method="post" class="card two" id="marketplace-pricing">{% csrf_token %}<input type="hidden" name="action" value="marketplace_pricing">
+  <div><h2>Marketplace pricing</h2><p class="small muted">The price on each marketplace as a % of the lot price, like in Bricqer. 100% shows the lot price itself; 110% adds 10%, rounded to the cent.</p>
+    <p class="small muted">These are shop-wide: they apply to every user. Lots BeSync manages get the new price on that marketplace.</p></div>
+  <div>{% for channel, pct in marketplaces %}<div class="mp"><span class="mk {{ channel.kind|mk_class }}">{{ channel.kind|mk_label }}</span>
+      <span><b>{{ channel.name }}</b><span class="sub">Percentage-based · {{ channel.get_mode_display }}</span></span>
+      <label class="pct"><input type="text" inputmode="decimal" name="pct_{{ channel.pk }}" value="{{ pct|floatformat:2 }}" aria-label="{{ channel.name }} %"><span>%</span></label></div>
+    {% empty %}<p class="muted">No marketplaces set up yet.</p>{% endfor %}
+    {% if marketplaces %}<button class="btn primary" style="margin-top:10px">Save marketplace pricing</button>{% endif %}</div>
+</form>
 {% endblock %}

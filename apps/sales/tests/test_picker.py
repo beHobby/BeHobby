@@ -565,3 +565,18 @@ def test_unpaid_badge_colour_by_age(orders):
     for days, tone in [(2, "muted"), (7, "warn"), (13, "warn"), (14, "bad"), (30, "bad")]:
         order.ordered_at = timezone.now() - timedelta(days=days, hours=1)
         assert order.unpaid_tone == tone, days
+
+
+def test_marketplace_pricing_in_settings(staff, bl_channel, stock):
+    from apps.channels.models import Listing, SyncOutbox
+    from apps.channels.pricing import channel_price
+
+    page = staff.get("/orders/settings/")
+    assert "Marketplace pricing" in page.content.decode() and (bl_channel, 100) in page.context["marketplaces"]
+    Listing.objects.create(lot=stock["part"], channel=bl_channel, external_id="1")
+    resp = staff.post("/orders/settings/", {"action": "marketplace_pricing", f"pct_{bl_channel.pk}": "115"}, follow=True)
+    assert "BrickLink 115%" in resp.content.decode()
+    assert channel_price(Decimal("10"), bl_channel) == Decimal("11.50")
+    assert SyncOutbox.objects.filter(listing__channel=bl_channel).exists()  # the new price goes out
+    resp = staff.post("/orders/settings/", {"action": "marketplace_pricing", f"pct_{bl_channel.pk}": "abc"}, follow=True)
+    assert "Not a percentage" in resp.content.decode() and channel_price(Decimal("10"), bl_channel) == Decimal("11.50")

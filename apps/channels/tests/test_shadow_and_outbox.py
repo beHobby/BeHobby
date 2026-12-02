@@ -272,3 +272,33 @@ def test_a_link_to_the_wrong_twin_lot_moves_to_the_twin_with_the_platform_quanti
     assert Listing.objects.get(channel=bl_channel, lot=twin).external_id == "900"
     assert report.quantity_differences == []
     assert part.id in [d["lot_id"] for d in report.only_in_our_stock]  # the twin that is not on the platform
+
+
+def test_bricqer_prices_become_platform_prices():
+    from apps.channels.pricing import bricqer_tie_alternative, from_bricqer
+
+    assert from_bricqer(Decimal("104.13")) == Decimal("114.54")
+    assert from_bricqer(Decimal("0.15")) == Decimal("0.16")  # 0.165: half to even, like Bricqer
+    assert from_bricqer(Decimal("36.35")) == Decimal("39.98")  # 39.985 ...
+    assert bricqer_tie_alternative(Decimal("39.98")) == Decimal("39.99")  # ... which Bricqer sometimes shows as 39.99
+    assert bricqer_tie_alternative(Decimal("0.41")) is None  # 0.37 + 10% = 0.407: no tie
+
+
+def test_folding_the_markup_keeps_platform_prices(db, bl_channel, stock):
+    import importlib
+
+    from django.apps import apps
+
+    from apps.channels.models import PricingRule
+    from apps.channels.pricing import channel_price
+    from apps.inventory.models import Lot, LotPriceHistory
+
+    rule = PricingRule.objects.create(channel=bl_channel, name="Markup on lot price", basis="lot_price",
+                                      adjustment_pct=10, rounding="cent_even")
+    before = {lot.pk: channel_price(lot.price, bl_channel) for lot in Lot.objects.all()}
+    importlib.import_module("apps.inventory.migrations.0004_fold_platform_markup").fold(apps, None)
+    rule.refresh_from_db()
+    assert rule.is_active and rule.adjustment_pct == 0
+    assert {lot.pk: lot.price for lot in Lot.objects.all()} == before  # 499.99 -> 549.99, 0.05 -> 0.06 (0.055 to even)
+    assert {lot.pk: channel_price(lot.price, bl_channel) for lot in Lot.objects.all()} == before
+    assert LotPriceHistory.objects.filter(source="platform markup folded in").count() == 2
