@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.db.models import Sum
 from django.contrib.admin.views.decorators import staff_member_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -149,16 +150,29 @@ def pick_print(request, pk):
 
 @staff_member_required
 def order(request, pk):
+    from apps.inventory.models import Lot
+
     order = get_object_or_404(SalesOrder.objects.select_related(
-        "channel", "customer", "shipping_address__country", "pickup_point_address__country"), pk=pk)
-    lines = order.lines.select_related("lot__item", "lot__color").order_by("id")
+        "channel", "customer", "shipping_address__country", "billing_address__country",
+        "pickup_point_address__country"), pk=pk)
+    lines = list(order.lines.select_related("lot__item", "lot__color").order_by("id"))
     bins = picking.bins_for({l.lot_id for l in lines if l.lot_id})
-    rows = [(l, picking._describe(l, bins)) for l in lines]
+    stock = dict(Lot.objects.filter(pk__in={l.lot_id for l in lines if l.lot_id}).annotate(
+        q=Sum("batches__quantity_remaining")).values_list("pk", "q"))
+    rows = [(l, picking._describe(l, bins), stock.get(l.lot_id)) for l in lines]
+    weight = sum((l.lot.item.weight_g or 0) * l.quantity for l in lines if l.lot_id)
+    last_pick = order.pick_sessions.exclude(user=None).select_related("user").order_by("-started_at").first()
+    username = ""
+    if order.customer_id:
+        username = (order.customer.channel_usernames or {}).get(order.channel.kind, "")
     return render(request, "sales/order.html", {
         "order": order, "rows": rows, "card": picker._card(order), "shipments": order.shipments.all(),
+        "S": SalesOrder.Status, "weight": weight, "groups": picker.order_groups(request.user), "stages": STAGES, "picked_by": last_pick.user if last_pick else None,
+        "username": username,
+        "phone": next((a.phone for a in (order.shipping_address, order.billing_address) if a and a.phone), ""),
+        "unlinked": sum(1 for l in lines if not l.lot_id),
         "earlier_orders": SalesOrder.objects.filter(customer=order.customer, ordered_at__lt=order.ordered_at).count()
         if order.customer_id else 0,
-        "S": SalesOrder.Status,
     })
 
 
@@ -188,6 +202,34 @@ def order_action(request, pk):
         order.hold_reason, order.hold_until = "", None
         order.save(update_fields=["hold_reason", "hold_until", "updated_at"])
         messages.success(request, f"Order #{order.number} released: it can be picked.")
+    elif action == "relink":
+        from .order_import import relink_order
+
+        n = relink_order(order)
+        messages.success(request, f"{n} line{'s' if n != 1 else ''} linked to stock." if n else
+                         "No more lines could be linked: the items aren't in our stock.")
+    elif action == "pull":
+        from apps.channels.credentials import MissingCredentials
+        from apps.channels.http import ChannelUnavailable
+
+        from .order_import import refresh_order
+
+        try:
+            refresh_order(order)
+            messages.success(request, f"Order read again from {order.channel}.")
+        except (ChannelUnavailable, MissingCredentials, NotImplementedError) as exc:
+            messages.warning(request, f"Couldn't read the order from {order.channel}: {exc}")
+    elif action == "cancel":
+        from .order_import import cancel_order
+
+        returned = cancel_order(order)
+        messages.success(request, f"Order #{order.number} cancelled" + (", stock put back." if returned else
+                         ". No stock had been taken for it (Bricqer still manages the stock)."))
+    elif action == "archive":
+        order.archived_at = timezone.now()
+        order.save(update_fields=["archived_at", "updated_at"])
+        messages.success(request, f"Order #{order.number} archived.")
+        return redirect("sales:orders")
     elif action == "pack":
         if picking.mark_packed([order]):
             messages.success(request, f"Order #{order.number} packed.")
@@ -202,6 +244,12 @@ def order_action(request, pk):
         picker.unpick(order)
         messages.success(request, f"Order #{order.number} set back to nothing picked.")
     return redirect("sales:order", pk=order.pk)
+
+
+@staff_member_required
+def address_label(request, pk):
+    order = get_object_or_404(SalesOrder.objects.select_related("shipping_address__country", "channel"), pk=pk)
+    return render(request, "sales/address_label.html", {"order": order})
 
 
 @staff_member_required

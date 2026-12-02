@@ -204,3 +204,14 @@ def test_awaiting_order_808_case_becomes_held_pre_order(woo_channel, stock):
     assert order.status == "awaiting_payment"
     order = _woo(woo_channel, **_bh_pre_order())
     assert (order.status, order.hold_reason) == ("to_pick", "Pre-order")
+
+
+def test_refresh_order_reads_one_order_again(woo_channel, stock):
+    from apps.sales.order_import import refresh_order
+
+    order = _woo(woo_channel, status="pending", date_paid_gmt=None)
+    adapter = WooCommerceAdapter(woo_channel, session=FakeSession().add(
+        "GET", r"/orders/5001$", {**WOO_ORDER, "status": "processing"}))
+    refresh_order(order, adapter)
+    order.refresh_from_db()
+    assert order.status == "to_pick"

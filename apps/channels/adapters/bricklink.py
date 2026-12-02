@@ -148,6 +148,11 @@ class BrickLinkAdapter(ChannelAdapter):
             orders.append(self._order(detail, [i for batch in batches for i in batch]))
         return orders
 
+    def fetch_order(self, ref: str) -> RemoteOrder:
+        detail = self._call("GET", f"/orders/{ref}", label="/orders/{id}")
+        batches = self._call("GET", f"/orders/{ref}/items", label="/orders/{id}/items") or []
+        return self._order(detail, [i for batch in batches for i in batch])
+
     @staticmethod
     def _order(d: dict, items: list[dict]) -> RemoteOrder:
         cost = d.get("cost", {})

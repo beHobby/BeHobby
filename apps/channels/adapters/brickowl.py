@@ -283,6 +283,9 @@ class BrickOwlAdapter(ChannelAdapter):
             orders.append(self._order(detail, items))
         return orders
 
+    def fetch_order(self, ref: str) -> RemoteOrder:
+        return self._order(self._get("/order/view", order_id=ref), self._get("/order/items", order_id=ref) or [])
+
     def _order(self, d: dict, items: list[dict]) -> RemoteOrder:
         address = None
         if d.get("ship_country_code") or d.get("ship_country"):
