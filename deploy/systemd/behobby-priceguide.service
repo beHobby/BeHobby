@@ -1,5 +1,5 @@
 [Unit]
-Description=BeHobby: refresh BrickLink price guides for the price formula
+Description=BeHobby: refresh BrickLink price guides for the price formula, category tree and set themes
 After=postgresql.service
 
 [Service]
@@ -9,3 +9,4 @@ Group=behobby
 WorkingDirectory=/opt/behobby
 EnvironmentFile=/etc/behobby/behobby.env
 ExecStart=/opt/behobby/.venv/bin/python manage.py refresh_price_guide
+ExecStart=-/opt/behobby/.venv/bin/python manage.py refresh_themes

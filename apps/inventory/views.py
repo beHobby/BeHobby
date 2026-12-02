@@ -231,6 +231,7 @@ def lot_detail(request, pk):
         **_related(lot),
         "markets": market.MARKETS,
         "platforms": _platforms(lot), "links": catalog_links(lot.item, lot.color_id),
+        "category_chain": lot.item.category.chain() if lot.item.category_id else [],
         "completeness_choices": [c for c in Completeness.choices if c[0]],
     })
 

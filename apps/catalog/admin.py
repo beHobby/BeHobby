@@ -28,9 +28,10 @@ class CatalogUploadForm(forms.Form):
 
 @admin.register(CatalogItem)
 class CatalogItemAdmin(admin.ModelAdmin):
-    list_display = ("item_type", "number", "name", "category", "year_released", "weight_g", "source")
+    list_display = ("item_type", "number", "name", "category", "theme", "subtheme", "year_released", "weight_g",
+                    "source")
     list_filter = ("item_type", "source")
-    search_fields = ("number", "name", "ean")
+    search_fields = ("number", "name", "ean", "theme", "subtheme")
     change_list_template = "admin/catalog/catalogitem/change_list.html"
 
     def get_urls(self):
@@ -53,4 +54,7 @@ class CatalogItemAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Color)
-admin.site.register(Category)
+@admin.register(Category)
+class CategoryAdmin(admin.ModelAdmin):
+    list_display = ("id", "name", "parent")
+    search_fields = ("name",)

@@ -95,6 +95,7 @@
       {% if lot.completeness %}<span class="tag">{{ lot.get_completeness_display }}</span>{% endif %}
       {% if not lot.is_listed %}<span class="tag warn">Stockroom</span>{% endif %}</div>
     <div class="muted small" style="margin-top:6px">SKU {{ lot.variation_sku }} · lot {{ lot.pk }} · {% for c in location_list %}<span class="loc">{{ c }}</span>{% empty %}no location{% endfor %}</div>
+    {% if category_chain or lot.item.theme %}<div class="muted small" style="margin-top:4px">{% if category_chain %}BrickLink: {% for c in category_chain %}{{ c.name }}{% if not forloop.last %} › {% endif %}{% endfor %}{% endif %}{% if category_chain and lot.item.theme %} · {% endif %}{% if lot.item.theme %}Brickset: {{ lot.item.theme }}{% if lot.item.subtheme %} › {{ lot.item.subtheme }}{% endif %}{% endif %}</div>{% endif %}
     <div class="links">{% for short, title, url in links %}<a class="{{ short }}" href="{{ url }}" target="_blank" rel="noopener" title="{{ title }}">{{ short }} ↗</a>{% endfor %}</div></div>
   <div class="kpis">
     <div><span>In stock</span><b>{{ quantity|floatformat:"g" }}</b>{% if ordered %}<em>{{ ordered }} reserved</em>{% endif %}</div>

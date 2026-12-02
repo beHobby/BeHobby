@@ -61,6 +61,15 @@ class Category(models.Model):
     def __str__(self):
         return self.name
 
+    def chain(self) -> list["Category"]:
+        """This category and its parents, top first (Sets › Star Wars › Episode 4/5/6 shows as [Star Wars, ...])."""
+        out, seen, cat = [], set(), self
+        while cat is not None and cat.pk not in seen:
+            out.insert(0, cat)
+            seen.add(cat.pk)
+            cat = cat.parent
+        return out
+
 
 class CatalogItem(TimeStamped):
     class Source(models.TextChoices):
@@ -78,6 +87,12 @@ class CatalogItem(TimeStamped):
     weight_g = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     dimensions = models.CharField(max_length=50, blank=True, help_text="BrickLink size in studs or cm, e.g. 2 x 4 x 1")
     ean = models.CharField(max_length=20, blank=True)
+    # Brickset's theme for sets (Icons / Botanical Collection): BrickLink files a set under one
+    # category only, so the theme a shop shows comes from Brickset.
+    theme = models.CharField(max_length=100, blank=True)
+    subtheme = models.CharField(max_length=100, blank=True)
+    theme_group = models.CharField(max_length=100, blank=True)
+    theme_checked_at = models.DateTimeField(null=True, blank=True, help_text="Last Brickset lookup, found or not")
     is_obsolete = models.BooleanField(default=False)
     renamed_to = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="renamed_from",
@@ -157,3 +172,4 @@ class CatalogInventory(models.Model):
                 name="catalog_inventory_unique",
             )
         ]
+
