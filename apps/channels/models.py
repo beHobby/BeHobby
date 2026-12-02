@@ -176,3 +176,48 @@ class MarketInfo(TimeStamped):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["item", "color_id", "condition", "kind", "market"],
                                                name="market_info_unique")]
+
+
+class MarketSale(models.Model):
+    """One BrickLink sale from the "last 6 months sold" price guide, kept for good.
+
+    BrickLink only shows the last 6 months, so every fetch is merged in here: the sales in the period the fetch
+    covers are replaced by what it returned, older ones stay. Fetching an item at least every 6 months therefore
+    builds a complete sales history per day, without fetching every day.
+    """
+
+    item = models.ForeignKey("catalog.CatalogItem", on_delete=models.CASCADE, related_name="market_sales")
+    color_id = models.PositiveIntegerField(default=0)
+    condition = models.CharField(max_length=1)
+    market = models.CharField(max_length=10, blank=True, default="", help_text="Market of the fetch ('' = worldwide)")
+    ordered_at = models.DateTimeField()
+    quantity = models.PositiveIntegerField()
+    unit_price = money_field(help_text="EUR, as BrickLink converted it")
+    seller_country = models.CharField(max_length=2, blank=True)
+    buyer_country = models.CharField(max_length=2, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["item", "color_id", "condition", "market", "ordered_at"])]
+
+
+class MarketSnapshot(models.Model):
+    """The price guide figures as fetched on one day (sold or for sale), so trends can be shown later.
+
+    "For sale now" has no history at BrickLink at all: these snapshots are the only way to see it change."""
+
+    item = models.ForeignKey("catalog.CatalogItem", on_delete=models.CASCADE, related_name="market_snapshots")
+    color_id = models.PositiveIntegerField(default=0)
+    condition = models.CharField(max_length=1)
+    kind = models.CharField(max_length=10, help_text="sold or stock")
+    market = models.CharField(max_length=10, blank=True, default="")
+    day = models.DateField()
+    lots = models.PositiveIntegerField(default=0)
+    quantity = models.PositiveIntegerField(default=0)
+    min_price = money_field(null=True, blank=True)
+    avg_price = money_field(null=True, blank=True)
+    qty_avg_price = money_field(null=True, blank=True)
+    max_price = money_field(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["item", "color_id", "condition", "kind", "market", "day"],
+                                               name="market_snapshot_one_per_day")]

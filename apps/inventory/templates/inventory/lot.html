@@ -185,7 +185,7 @@
   <div class="pchips">{% if market.sell_through is not None %}<span class="pchip {% if market.sell_through < 10 %}bad{% elif market.sell_through >= 30 %}ok{% endif %}" title="Pieces sold in 6 months, against those sold plus those for sale now">Sell-through {{ market.sell_through }}%</span>{% endif %}
     {% if market.appears and lot.item.item_type in 'PM' %}<span class="pchip {% if market.appears.sets <= 3 %}ok{% endif %}">{% if market.appears.sets <= 3 %}Rare: {% endif %}in {{ market.appears.sets }} set{{ market.appears.sets|pluralize }}</span>{% endif %}</div>
   {% if market.months %}<div class="chart">
-    <div class="t"><span>Average sold price per month</span><span>your price €{{ lot.price|floatformat:2 }}</span></div>
+    <div class="t"><span>Average sold price per month{% if market.history_from %} <span class="muted small">· sales kept since {{ market.history_from|date:"d/m/Y" }}</span>{% endif %}</span><span>your price €{{ lot.price|floatformat:2 }}</span></div>
     <div class="bars">{% for m in market.months %}<div class="b"><span class="tip">{{ m.month }}: €{{ m.avg|floatformat:2 }} avg</span><i style="height:{{ m.avg_pct }}%"></i></div>{% endfor %}
       <div class="yours" style="bottom:{{ market.price_pct }}%"><span>€{{ lot.price|floatformat:2 }}</span></div></div>
     <div class="months">{% for m in market.months %}<span>{{ m.month|slice:"5:" }}/{{ m.month|slice:"2:4" }}</span>{% endfor %}</div>
