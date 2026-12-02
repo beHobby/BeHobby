@@ -103,3 +103,19 @@ def amount(value):
         return ""
     text = f"{value:.4f}".rstrip("0")
     return text + "0" * (2 - len(text.split(".")[1]))
+
+
+@register.filter
+def excl_vat(value):
+    """A price incl. VAT -> excl. VAT (apps.core.vat), for showing both: {{ lot.price|excl_vat|floatformat:2 }}."""
+    from apps.core.vat import excl_vat as convert
+
+    return convert(value)
+
+
+@register.simple_tag
+def vat_rate():
+    """The shop's VAT rate in %, e.g. 21."""
+    from apps.core.vat import rate
+
+    return f"{rate().normalize():f}"

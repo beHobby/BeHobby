@@ -30,9 +30,9 @@
 
 <div class="stats">
   <div class="card"><span class="muted small">Lines / pieces</span><b>{{ lines|length }} / {{ units }}</b></div>
-  <div class="card"><span class="muted small">Cost of the lines</span><b>€{{ total_cost|floatformat:2 }}</b>
+  <div class="card"><span class="muted small">Cost of the lines <span class="vat">excl. VAT</span></span><b>€{{ total_cost|floatformat:2 }}</b>
     {% if difference is not None %}{% if difference > 0.01 or difference < -0.01 %}<span class="small warnc">€{{ difference|floatformat:2 }} {% if difference > 0 %}still to spread{% else %}over the invoice{% endif %}</span>{% else %}<span class="small ok">✓ matches the invoice</span>{% endif %}{% endif %}</div>
-  <div class="card"><span class="muted small">Selling value</span><b>€{{ sell_value|floatformat:2 }}</b></div>
+  <div class="card"><span class="muted small">Selling value <span class="vat">incl. VAT</span></span><b>€{{ sell_value|floatformat:2 }}</b></div>
   {% if is_draft %}<div class="card"><span class="muted small">New lots</span><b>{{ new_lots }}</b><span class="small muted">the rest adds to lots you have</span></div>{% endif %}
 </div>
 {% if is_draft and no_cost or is_draft and no_price %}<div class="card small" style="border-color:var(--warn)">
@@ -40,7 +40,7 @@
   {% if no_price %}⚠ {{ no_price }} new lot{{ no_price|pluralize }} without a selling price: fill it in before putting in stock.{% endif %}</div>{% endif %}
 
 <div class="tablecard"><table class="grid">
-  <tr>{% if is_draft %}<th title="Include">✓</th>{% endif %}<th></th><th>Item</th><th>Colour</th><th>Cond.</th><th class="num">Qty</th><th class="num">Unit cost</th><th class="num">Price</th><th>Location</th><th>Goes into</th></tr>
+  <tr>{% if is_draft %}<th title="Include">✓</th>{% endif %}<th></th><th>Item</th><th>Colour</th><th>Cond.</th><th class="num">Qty</th><th class="num">Unit cost <span class="vat">excl. VAT</span></th><th class="num">Price <span class="vat">incl. VAT</span></th><th>Location</th><th>Goes into</th></tr>
   {% for l in lines %}<tr {% if not l.included %}class="off"{% endif %}>
     {% if is_draft %}<td><input type="hidden" name="line" value="{{ l.pk }}"><input type="checkbox" name="i{{ l.pk }}" value="1" {% if l.included %}checked{% endif %} aria-label="Include"></td>{% endif %}
     <td>{% if l.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ l.image }}" alt="" loading="lazy">{% endif %}</td>

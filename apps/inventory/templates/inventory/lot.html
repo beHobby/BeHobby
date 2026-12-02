@@ -15,9 +15,10 @@
   .kpis div { padding:10px 16px; border-right:2px solid var(--line); border-bottom:2px solid var(--line); } .kpis div:nth-child(2n) { border-right:0; } .kpis div:nth-child(n+3) { border-bottom:0; }
   .kpis span { display:block; font-size:12px; color:var(--muted); } .kpis b { display:block; font-family:var(--title); font-size:22px; line-height:1.2; } .kpis em { font-style:normal; font-size:12px; color:var(--muted); }
   .kpis em.neg { color:var(--bad); }
-  .ltabs { display:flex; gap:0; margin:6px 0 16px; border-bottom:2px solid var(--line); overflow-x:auto; }
-  .ltabs a { padding:10px 18px; color:var(--muted); font-family:var(--title); font-weight:500; font-size:16px; white-space:nowrap; border-bottom:3px solid transparent; margin-bottom:-2px; }
-  .ltabs a:hover { color:var(--ink); text-decoration:none; } .ltabs a.on { color:var(--ink); font-weight:700; border-bottom-color:var(--yellow); }
+  .kpis span.vat { display:inline-block; margin-left:4px; font-size:9px; }
+  .ltabs { display:flex; gap:4px; margin:6px 0 16px; padding:5px; background:#fff; border:2px solid var(--ink); border-radius:var(--brick-sm); overflow-x:auto; box-shadow:3px 3px 0 rgba(26,26,34,.12); }
+  .ltabs a { padding:8px 16px; border-radius:8px; color:var(--ink); font-family:var(--title); font-weight:500; font-size:16px; white-space:nowrap; }
+  .ltabs a:hover { background:var(--pale); text-decoration:none; } .ltabs a.on { background:var(--yellow); color:var(--ink); font-weight:700; box-shadow:inset 0 0 0 2px var(--ink); }
   .ltabs .n { display:inline-block; min-width:22px; padding:0 7px; margin-left:4px; border-radius:999px; background:var(--pale); color:var(--ink); font-size:13px; text-align:center; }
   section.tab[hidden] { display:none; }
   .rgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px,1fr)); gap:12px; }
@@ -29,7 +30,7 @@
   #tab-price-guide .guide { grid-template-columns:1fr 1fr; }
   .links { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
   .links a { font-size:12px; font-weight:800; padding:3px 8px; border-radius:6px; border:2px solid var(--ink); background:#fff; color:var(--text); }
-  .links a.BL { background:#f2b705; border-color:#f2b705; color:#1A1A22; } .links a.BO { background:#2f6fd1; border-color:#2f6fd1; color:#fff; }
+  .links a.BL { background:#f2b705; border-color:#f2b705; color:#1A1A22; } .links a.BO { background:#2f6fd1; border-color:#2f6fd1; color:#fff; } .links a.RB { background:#32A8B9; border-color:#32A8B9; color:#fff; } .links a.BS { background:#E9332D; border-color:#E9332D; color:#fff; }
   .cols { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:14px; align-items:start; }
   @media (max-width:900px) { .cols { grid-template-columns:minmax(0,1fr); } }
   .form { display:grid; grid-template-columns:130px 1fr; gap:10px 14px; align-items:center; }
@@ -91,8 +92,8 @@
     <div class="links">{% for short, title, url in links %}<a class="{{ short }}" href="{{ url }}" target="_blank" rel="noopener" title="{{ title }}">{{ short }} ↗</a>{% endfor %}</div></div>
   <div class="kpis">
     <div><span>In stock</span><b>{{ quantity|floatformat:"g" }}</b>{% if ordered %}<em>{{ ordered }} reserved</em>{% endif %}</div>
-    <div><span>Your price</span><b>€{{ lot.price|floatformat:2 }}</b>{% if market.sold.qty_avg is not None %}<em>market €{{ market.sold.qty_avg|floatformat:2 }}</em>{% endif %}</div>
-    <div><span>Avg cost · on cost</span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %}</b><em class="{% if markup is not None and markup < 0 %}neg{% endif %}">{% if markup is not None %}{{ markup|floatformat:0 }}% on cost · €{{ profit|floatformat:2 }} profit{% else %}no cost{% endif %}</em></div>
+    <div><span>Your price <span class="vat">incl. VAT</span></span><b>€{{ lot.price|floatformat:2 }}</b><em>€{{ net_price|floatformat:2 }} excl. VAT{% if market.sold.qty_avg is not None %} · market €{{ market.sold.qty_avg|floatformat:2 }}{% endif %}</em></div>
+    <div><span>Avg cost <span class="vat">excl. VAT</span></span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %}</b><em class="{% if markup is not None and markup < 0 %}neg{% endif %}">{% if markup is not None %}€{{ profit|floatformat:2 }} profit excl. VAT · {{ markup|floatformat:0 }}% on cost{% else %}no cost{% endif %}</em></div>
     <div><span>Sell-through</span><b>{% if market.sell_through is not None %}{{ market.sell_through }}%{% else %}–{% endif %}</b><em>last 6 months</em></div>
   </div></div>
 
@@ -113,9 +114,10 @@
     <label>Total quantity</label><div class="inl"><b style="font-size:18px">{{ quantity }}</b> <span class="muted small">({{ ordered }} reserved for orders) · change it under batch-level quantities</span></div>
     <label for="bulk">Bulk qty</label><div class="inl"><input class="field" id="bulk" name="bulk" type="number" min="1" value="{{ lot.bulk }}" style="max-width:120px"><span class="small muted">BrickLink minimum buy</span></div>
     {% if lot.item.item_type == "S" %}<label for="completeness">Completeness</label><select class="field" id="completeness" name="completeness" style="max-width:200px">{% for v, l in completeness_choices %}<option value="{{ v }}" {% if lot.completeness == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% endif %}
-    <label for="price">Price</label><div class="inl"><div class="pre" style="flex:1;min-width:120px"><span>€</span><input class="field" id="price" name="price" inputmode="decimal" value="{{ lot.price|amount }}"></div>
-      <label class="toggle"><input type="checkbox" name="price_locked" value="1" {% if lot.price_locked %}checked{% endif %}> 🔒 Lock price</label></div>
-    <label for="min_price">Min price</label><div class="inl"><div class="pre" style="max-width:180px"><span>€</span><input class="field" id="min_price" name="min_price" inputmode="decimal" value="{{ lot.min_price|amount }}" placeholder="none"></div><span class="small muted">repricing never goes lower</span></div>
+    <label for="price">Price <span class="vat">incl. VAT</span></label><div class="inl"><div class="pre" style="flex:1;min-width:120px"><span>€</span><input class="field" id="price" name="price" inputmode="decimal" value="{{ lot.price|amount }}"></div>
+      <label class="toggle"><input type="checkbox" name="price_locked" value="1" {% if lot.price_locked %}checked{% endif %}> 🔒 Lock price</label>
+      <span class="small muted" id="pricecalc" style="flex-basis:100%"></span></div>
+    <label for="min_price">Min price <span class="vat">incl. VAT</span></label><div class="inl"><div class="pre" style="max-width:180px"><span>€</span><input class="field" id="min_price" name="min_price" inputmode="decimal" value="{{ lot.min_price|amount }}" placeholder="none"></div><span class="small muted">repricing never goes lower</span></div>
     <label for="sale_percent">Sale</label><div class="inl"><div class="pre" style="max-width:140px"><input class="field" id="sale_percent" name="sale_percent" inputmode="decimal" value="{{ lot.sale_percent|floatformat:'-2' }}" style="border-radius:8px 0 0 8px"><span style="border-radius:0 8px 8px 0">%</span></div><span class="small muted">stored; sent to the platforms with repricing</span></div>
     <label for="comments">Comment</label><input class="field" id="comments" name="comments" value="{{ lot.comments }}" maxlength="500" placeholder="Shown to buyers (optional)">
     <label for="remarks">Private note</label><input class="field" id="remarks" name="remarks" value="{{ lot.remarks }}" maxlength="500" placeholder="Only you see this">
@@ -132,7 +134,7 @@
   <h3>Batch-level quantities <span class="count">{{ batches|length }}</span></h3>
   <p class="small muted" style="margin-top:-4px">Each purchase keeps its own cost (EUR excl. VAT). Correct a cost or what is left of a batch here; a cost change needs a reason and also fixes the cost of pieces already sold from that batch. To spread a whole purchase again, open it.</p>
   <div class="tablecard" style="margin:0 -16px 10px;border-radius:0;border-left:0;border-right:0"><table class="grid">
-    <tr><th>Batch</th><th class="num">Unit cost</th><th class="num">Bought</th><th class="num">Left</th></tr>
+    <tr><th>Batch</th><th class="num">Unit cost <span class="vat">excl. VAT</span></th><th class="num">Bought</th><th class="num">Left</th></tr>
     {% for b in batches %}<tr>
       <td>{% if b.purchase_line %}<a href="{% url 'inventory:purchase' b.purchase_line.purchase_id %}">#{{ b.purchase_line.purchase.number }}</a> <span class="muted small">{% if b.purchase_line.purchase.purchase_date %}{{ b.purchase_line.purchase.purchase_date|date:"d/m/Y" }}{% elif b.purchase_line.purchase.status == "imported" %}from Bricqer{% else %}{{ b.received_at|date:"d/m/Y" }}{% endif %} · {{ b.purchase_line.purchase.supplier|default:"" }} {{ b.purchase_line.purchase.description|truncatechars:30 }}</span>{% else %}batch {{ b.pk }}{% endif %}</td>
       <td class="num"><input class="cell" name="c{{ b.pk }}" inputmode="decimal" value="{{ b.unit_cost|amount }}" placeholder="no cost" aria-label="Unit cost excl. VAT" {% if b.unit_cost is None %}style="border-color:var(--warn)"{% endif %}></td>
@@ -144,7 +146,7 @@
 
 <div class="stats" style="grid-template-columns:repeat(2,1fr)">
   <div class="card"><span class="muted small">Profit per unit, excl. VAT</span><b class="{% if profit is not None and profit < 0 %}neg{% endif %}">{% if profit is not None %}€{{ profit|floatformat:2 }} <span style="font-size:16px">{{ markup|floatformat:0 }}% on cost</span>{% else %}–{% endif %}</b><span class="small muted">€{{ net_price|floatformat:2 }} excl. VAT − €{% if avg_cost is not None %}{{ avg_cost|floatformat:3 }}{% else %}?{% endif %} avg cost (FIFO)</span></div>
-  <div class="card"><span class="muted small">Stock value</span><b>€{{ sell_value|floatformat:2 }}</b><span class="small muted">cost €{{ cost_value|floatformat:2 }}{% if stock_profit is not None %} · profit €{{ stock_profit|floatformat:2 }} excl. VAT{% endif %}</span></div>
+  <div class="card"><span class="muted small">Stock value <span class="vat">incl. VAT</span></span><b>€{{ sell_value|floatformat:2 }}</b><span class="small muted">cost €{{ cost_value|floatformat:2 }} excl. VAT{% if stock_profit is not None %} · profit €{{ stock_profit|floatformat:2 }} excl. VAT{% endif %}</span></div>
 </div>
 
 </div></div>
@@ -217,7 +219,7 @@
     <td class="small">{{ m.reference }}{% if m.reason %} · {{ m.reason }}{% endif %}{% if m.user %} <span class="muted">({{ m.user }})</span>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="4" class="muted">Nothing yet.</td></tr>{% endfor %}
   {% for c in cost_changes %}{% if forloop.first %}<tr><th colspan="4">Cost corrections</th></tr>{% endif %}<tr><td class="small">{{ c.at|date:"d/m/Y H:i" }}</td><td>Cost, batch {{ c.batch_id }}</td><td class="num">€{{ c.new_unit_cost|floatformat:4 }}</td><td class="small">was {% if c.old_unit_cost is not None %}€{{ c.old_unit_cost|floatformat:4 }}{% else %}no cost{% endif %} · {{ c.reason }}{% if c.user %} <span class="muted">({{ c.user }})</span>{% endif %}</td></tr>{% endfor %}
-  {% for p in prices %}{% if forloop.first %}<tr><th colspan="4">Price changes</th></tr>{% endif %}<tr><td class="small">{{ p.at|date:"d/m/Y H:i" }}</td><td>Price</td><td class="num">€{{ p.new_price|floatformat:2 }}</td><td class="small">was €{{ p.old_price|floatformat:2 }} · {{ p.source }}</td></tr>{% endfor %}
+  {% for p in prices %}{% if forloop.first %}<tr><th colspan="4">Price changes (incl. VAT)</th></tr>{% endif %}<tr><td class="small">{{ p.at|date:"d/m/Y H:i" }}</td><td>Price</td><td class="num">€{{ p.new_price|floatformat:2 }}</td><td class="small">was €{{ p.old_price|floatformat:2 }} · {{ p.source }}</td></tr>{% endfor %}
   </table></div></div></section>
 {{ location_list|json_script:"locs" }}
 <script>
@@ -244,6 +246,18 @@
     e.preventDefault(); history.replaceState(null, '', '#' + a.dataset.tab); show(a.dataset.tab); });
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
   show(location.hash.slice(1));
+  // Price box: show the price excl. VAT and the profit while typing (the price is incl. VAT, costs excl.).
+  const priceIn = document.getElementById('price'), calc = document.getElementById('pricecalc');
+  const vatFactor = {{ vat_factor|stringformat:"s" }}, avgCost = {% if avg_cost is not None %}{{ avg_cost|stringformat:"s" }}{% else %}null{% endif %};
+  function priceCalc() {
+    const p = parseFloat(priceIn.value.replace(',', '.'));
+    if (isNaN(p)) { calc.textContent = ''; return; }
+    const net = p / vatFactor;
+    let t = `= €${net.toFixed(2)} excl. VAT`;
+    if (avgCost !== null) { const profit = net - avgCost; t += ` · profit €${profit.toFixed(2)}` + (avgCost > 0 ? ` (${Math.round(100 * profit / avgCost)}% on cost)` : '') + ' per unit'; }
+    calc.textContent = t;
+  }
+  priceIn.addEventListener('input', priceCalc); priceCalc();
   document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => {
     navigator.clipboard?.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy id', 1500); });
   }));

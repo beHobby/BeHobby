@@ -279,3 +279,13 @@ def test_lot_page_shows_profit_per_unit(staff, stock):
     assert round(page.context["profit"], 2) == Decimal("99.88")
     assert round(page.context["markup"]) == 32
     assert "% on cost" in page.content.decode()
+
+
+def test_prices_say_incl_vat_and_costs_excl_vat(staff, stock, settings):
+    from apps.core.vat import excl_vat
+
+    page = staff.get(reverse("inventory:lot", args=[stock["set"].pk])).content.decode()
+    assert "€413.21 excl. VAT" in page  # 499.99 incl. 21%
+    assert "Price <span class=\"vat\">incl. VAT</span>" in page and "Unit cost <span class=\"vat\">excl. VAT</span>" in page
+    settings.SHOP_VAT_RATE = "6"
+    assert round(excl_vat(Decimal("10.60")), 2) == Decimal("10.00")
