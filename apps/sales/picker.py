@@ -35,7 +35,7 @@ def settings_for(user) -> PickerSettings:
 
 
 def _orders(qs):
-    return qs.select_related("channel", "customer", "shipping_address__country", "billing_address__country").prefetch_related("payments",
+    return qs.select_related("channel", "customer", "shipping_address__country", "billing_address__country").prefetch_related("payments", "messages",
         Prefetch("lines", queryset=OrderLine.objects.select_related("lot__item", "lot__color").order_by("id")))
 
 

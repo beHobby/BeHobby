@@ -84,6 +84,8 @@ class SalesOrder(TimeStamped):
     shipping_method = models.CharField(max_length=200, blank=True)
     payment_method = models.CharField(max_length=100, blank=True)
     pickup_code = models.CharField(max_length=12, blank=True)
+    buyer_note = models.TextField(blank=True, help_text="What the buyer wrote with the order (from the platform)")
+    seller_remarks = models.TextField(blank=True, help_text="Remarks on the platform (BrickLink remarks)")
 
     currency = models.CharField(max_length=3, default="EUR")
     fx_rate = models.DecimalField(max_digits=18, decimal_places=8, default=1, help_text="EUR per 1 unit")
@@ -121,6 +123,11 @@ class SalesOrder(TimeStamped):
         if not payments and self.paid_on_platform:
             return self.grand_total
         return sum((p.amount for p in payments), 0)
+
+    def notes_for_picking(self) -> list[str]:
+        """What the picker should see: the buyer's note and our internal notes."""
+        notes = [f"Buyer: {self.buyer_note}"] if self.buyer_note.strip() else []
+        return notes + [m.body for m in self.messages.all() if m.kind == OrderMessage.Kind.INTERNAL]
 
     @property
     def has_batches(self) -> bool:
@@ -292,6 +299,30 @@ class Payment(TimeStamped):
     fee = money_field(default=0)
     paid_at = models.DateTimeField()
     batch = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Which batch this pays; empty = the order")
+
+
+class OrderMessage(models.Model):
+    """A message about an order: from the platform (buyer or us), or an internal note (shown while picking)."""
+
+    class Kind(models.TextChoices):
+        BUYER = "buyer", "From the buyer"
+        SELLER = "seller", "From us"
+        INTERNAL = "internal", "Internal note"
+        FEEDBACK = "feedback", "Feedback"
+
+    order = models.ForeignKey(SalesOrder, on_delete=models.CASCADE, related_name="messages")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    author = models.CharField(max_length=100, blank=True)
+    subject = models.CharField(max_length=300, blank=True)
+    body = models.TextField()
+    at = models.DateTimeField()
+    user = models.ForeignKey("auth.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} on #{self.order.number}"
 
 
 class Shipment(TimeStamped):

@@ -490,3 +490,18 @@ def test_pick_box_shows_batch_when_order_has_several(staff, orders, stock):
     assert "Batch 1" in page and "Batch 2" in page
     second = picker.start([orders[1].pk])
     assert 'class="batchtag"' not in staff.get(f"/orders/pick/{second.pk}/").content.decode()
+
+
+def test_internal_note_on_order_page_and_while_picking(staff, orders):
+    order = orders[0]
+    url = f"/orders/order/{order.pk}/"
+    assert b"Messages &amp; notes" in staff.get(url).content
+    staff.post(url + "action/", {"action": "add_note", "note": "Batch 2 in a separate bag"})
+    note = order.messages.get()
+    assert (note.kind, note.author) == ("internal", "yves")
+    assert b"Batch 2 in a separate bag" in staff.get(url).content
+    assert "📝 note".encode() in staff.get("/orders/picker/").content
+    resp = staff.post("/orders/", {"order": [order.pk]})
+    assert "📝 Batch 2 in a separate bag".encode() in staff.get(resp.url).content
+    staff.post(url + "action/", {"action": "delete_note", "note_id": note.pk})
+    assert not order.messages.exists()

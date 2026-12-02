@@ -270,6 +270,7 @@ class WooCommerceAdapter(ChannelAdapter):
         billing = _address(o.get("billing"))
         shipping = _address(o.get("shipping")) or billing
         return RemoteOrder(
+            buyer_note=o.get("customer_note") or "",
             ref=str(o.get("number") or o["id"]),
             ordered_at=_when(o.get("date_created_gmt")),
             paid_at=_when(o.get("date_paid_gmt")),

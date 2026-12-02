@@ -37,6 +37,8 @@ class FakeSession:
                     raise raises
                 body = payload(self.calls[-1]) if callable(payload) else payload
                 return FakeResponse(status, body)
+        if method == "GET" and "api.bricklink.com" in url and parsed.path.endswith(("/messages", "/feedback")):
+            return FakeResponse(200, {"meta": {"code": 200}, "data": []})  # no messages unless a test adds some
         raise AssertionError(f"Unexpected call {method} {url}")
 
 

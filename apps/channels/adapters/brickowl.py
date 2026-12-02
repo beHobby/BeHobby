@@ -310,6 +310,8 @@ class BrickOwlAdapter(ChannelAdapter):
             ))
         paid = str(d.get("status_id", "")) in PAID_STATUS_IDS
         return RemoteOrder(
+            buyer_note=next((str(d[k]) for k in ("buyer_note", "customer_note", "note", "order_note", "comments")
+                             if d.get(k)), ""),
             ref=str(d["order_id"]),
             ordered_at=_when(d.get("iso_order_time") or d.get("order_time")),
             # BrickOwl gives no payment time; buyers pay at checkout, so a paid order counts as paid when placed.

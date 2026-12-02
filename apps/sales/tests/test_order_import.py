@@ -296,3 +296,31 @@ def test_fix_batch_duplicates_command(bl_channel, stock):
     assert not OrderLine.objects.filter(pk=dup.pk).exists()
     call_command("fix_batch_duplicates", stdout=out)
     assert "No duplicated lines found." in out.getvalue()
+
+
+def test_bricklink_messages_feedback_and_remarks_are_kept_once(bl_channel, stock):
+    def session():
+        s = bl_orders()
+        s.add("GET", r"/orders/777/messages$", {"meta": {"code": 200}, "data": [
+            {"subject": "Packing", "body": "Please &amp; pack each batch in a separate bag", "from": "brickfan",
+             "to": "behobby", "dateSent": "2026-11-20T12:00:00.000Z"},
+            {"subject": "Shipped", "body": "On its way", "from": "behobby", "to": "brickfan",
+             "dateSent": "2026-11-21T09:00:00.000Z"}]})
+        s.add("GET", r"/orders/777/feedback$", {"meta": {"code": 200}, "data": [
+            {"from": "brickfan", "to": "behobby", "rating": 0, "comment": "Great seller",
+             "date_rated": "2026-11-25T08:00:00.000Z"}]})
+        return s
+    import_orders(bl_channel, BrickLinkAdapter(bl_channel, session=session()))
+    bl_channel.order_cursor = ""
+    import_orders(bl_channel, BrickLinkAdapter(bl_channel, session=session()))
+    order = SalesOrder.objects.get()
+    kinds = [(m.kind, m.author) for m in order.messages.all()]
+    assert kinds == [("buyer", "brickfan"), ("seller", "behobby"), ("feedback", "brickfan")]
+    assert order.messages.get(kind="feedback").subject == "Feedback: Praise"
+    assert order.notes_for_picking() == []  # platform messages are shown on the order, not while picking
+
+
+def test_woo_customer_note_is_kept(woo_channel, stock):
+    import_orders(woo_channel, WooCommerceAdapter(woo_channel, session=FakeSession().add(
+        "GET", r"/orders$", [WOO_ORDER | {"customer_note": "Separate bags please"}])))
+    assert SalesOrder.objects.get().notes_for_picking() == ["Buyer: Separate bags please"]
