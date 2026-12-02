@@ -169,9 +169,10 @@ class MarketInfo(TimeStamped):
     color_id = models.PositiveIntegerField(default=0)
     condition = models.CharField(max_length=1, blank=True, help_text="N/U for price guides, empty otherwise")
     kind = models.CharField(max_length=10)
+    market = models.CharField(max_length=10, blank=True, default="", help_text="Empty = worldwide, else region or country")
     data = models.JSONField(default=dict)
     fetched_at = models.DateTimeField()
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["item", "color_id", "condition", "kind"],
+        constraints = [models.UniqueConstraint(fields=["item", "color_id", "condition", "kind", "market"],
                                                name="market_info_unique")]

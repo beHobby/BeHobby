@@ -17,6 +17,9 @@
   <p><label><input type="checkbox" name="reverse_route" value="1" {% if prefs.reverse_route %}checked{% endif %}> Reverse route (walk the locations from last to first)</label></p>
   <p class="small muted">Lots outside these filters are left out of your pick and stay to be picked later; they don't make an order incomplete.</p>
   <p class="small muted">With "Typing the quantity", the field starts empty and the row confirms itself once you type the full quantity. For fewer, press Enter. On a phone you can always tap ✓.</p>
+  <h2>Price guide market</h2>
+  <p><select name="price_guide_market">{% for v, l in markets %}<option value="{{ v }}" {% if prefs.price_guide_market == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></p>
+  <p class="small muted">Which BrickLink sales and offers the lot page's Pricing details use. BrickLink filters on where the seller is.</p>
   <button class="btn primary">Save</button>
 </form>
 <p class="small muted">These settings are yours only; each user sets their own.</p>

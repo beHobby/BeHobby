@@ -178,6 +178,8 @@ def audit(request, pk, location_pk):
 
 @staff_member_required
 def picker_settings(request):
+    from apps.channels.market import MARKETS  # channels depend on sales; import late
+
     prefs = picker.settings_for(request.user)
     if request.method == "POST":
         if request.POST.get("labels") in PickerSettings.Labels.values:
@@ -187,11 +189,14 @@ def picker_settings(request):
         prefs.condition = request.POST.get("condition", "") if request.POST.get("condition") in ("", "N", "U") else ""
         prefs.bins = request.POST.get("bins", "").strip()[:200]
         prefs.reverse_route = request.POST.get("reverse_route") == "1"
+        if request.POST.get("price_guide_market", "") in dict(MARKETS):
+            prefs.price_guide_market = request.POST.get("price_guide_market", "")
         prefs.save()
-        messages.success(request, "Picker settings saved.")
+        messages.success(request, "Settings saved.")
         return redirect(request.POST.get("next") or "sales:orders")
     return render(request, "sales/settings.html", {
         "prefs": prefs, "Labels": PickerSettings.Labels, "Confirm": PickerSettings.Confirm,
+        "markets": MARKETS,
         "next": request.GET.get("next", "")})
 
 

@@ -60,10 +60,11 @@ def test_lot_page_edits_price_locations_and_quantity(staff, stock):
     assert StockMovement.objects.filter(lot=lot, kind="move").count() == 3
     staff.post(url, {"action": "save", "price": "479.99", "bulk": "1", "sale_percent": "0"})
     assert not Lot.objects.get(pk=lot.pk).is_listed  # unticked = stockroom
-    staff.post(url, {"action": "quantity", "quantity": "2", "reason": "Damaged"})
+    first = lot.batches.order_by("received_at").first()
+    staff.post(url, {"action": "batches", f"b{first.pk}": "0", "reason": "Damaged"})
     assert lot.quantity == 2
     m = StockMovement.objects.get(lot=lot, kind="correction")
-    assert (m.quantity, m.reason, m.unit_cost) == (-1, "Damaged", Decimal("300"))  # oldest batch first
+    assert (m.quantity, m.reason, m.unit_cost) == (-1, "Damaged", Decimal("300"))
 
 
 def test_add_stock_review_and_post(staff, stock):
@@ -209,3 +210,36 @@ def test_respread_posted_purchase_by_price(staff, stock):
     from apps.inventory.models import StockBatch
     assert abs(sum(b.unit_cost * b.quantity_received for b in StockBatch.objects.filter(purchase_line__purchase=purchase))
                - Decimal("942")) < Decimal("0.01")
+
+
+def test_contains_counts_lots_and_pieces():
+    from apps.channels.market import contains
+
+    data = [{"match_no": 0, "entries": [{"quantity": 4}, {"quantity": 1, "is_counterpart": True}]},
+            {"match_no": 1, "entries": [{"quantity": 2}, {"quantity": 3, "is_alternate": True}]}]
+    assert contains(data) == {"lots": 2, "pieces": 6}
+
+
+def test_market_choice_is_saved_and_sent_to_bricklink(staff, stock, monkeypatch):
+    from apps.channels import market
+    from apps.sales.models import PickerSettings
+
+    calls = []
+    real = market.refresh
+    monkeypatch.setattr(market, "refresh", lambda *a, **kw: calls.append(kw.get("market")) or real(*a, adapter=FakeBrickLink(), **kw))
+    lot = stock["part"]
+    staff.post(reverse("inventory:lot", args=[lot.pk]), {"action": "set_market", "market": "BE"})
+    assert PickerSettings.objects.get().price_guide_market == "BE" and calls == ["BE"]
+    page = staff.get(reverse("inventory:lot", args=[lot.pk]))
+    assert page.context["market"]["market_label"] == "Belgium" and page.context["market"]["sold"]["qty"] == 5
+    fake = FakeBrickLink()
+    real(lot.item, lot.color_id, lot.condition, adapter=fake, market="eu")
+    assert fake.calls  # region goes as region=eu, a country as country_code
+
+
+def test_old_sales_are_left_out_of_the_chart():
+    from apps.channels.market import monthly_sales
+
+    data = {"price_detail": [{"quantity": 1, "unit_price": "30", "date_ordered": "2023-08-01T00:00:00Z"},
+                             {"quantity": 2, "unit_price": "40", "date_ordered": "2026-07-01T00:00:00Z"}]}
+    assert [m["month"] for m in monthly_sales(data, "2026-06")] == ["2026-07"]

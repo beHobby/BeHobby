@@ -77,7 +77,7 @@
 
 <form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="save">
   <div class="form">
-    <label>Total quantity</label><div class="inl"><b style="font-size:18px">{{ quantity }}</b> <span class="muted small">({{ ordered }} reserved for orders) · change it under batches or <a href="#count">correct the total</a></span></div>
+    <label>Total quantity</label><div class="inl"><b style="font-size:18px">{{ quantity }}</b> <span class="muted small">({{ ordered }} reserved for orders) · change it under batch-level quantities</span></div>
     <label for="bulk">Bulk qty</label><div class="inl"><input class="field" id="bulk" name="bulk" type="number" min="1" value="{{ lot.bulk }}" style="max-width:120px"><span class="small muted">BrickLink minimum buy</span></div>
     {% if lot.item.item_type == "S" %}<label for="completeness">Completeness</label><select class="field" id="completeness" name="completeness" style="max-width:200px">{% for v, l in completeness_choices %}<option value="{{ v }}" {% if lot.completeness == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% endif %}
     <label for="price">Price</label><div class="inl"><div class="pre" style="flex:1;min-width:120px"><span>€</span><input class="field" id="price" name="price" inputmode="decimal" value="{{ lot.price|amount }}"></div>
@@ -132,6 +132,8 @@
 </div><div>
 
 <div class="card"><h3>Pricing details <span class="r muted">{% if market.fetched_at %}Updated {{ market.fetched_at|date:"d/m/Y" }}{% endif %}</span>
+  <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="set_market">
+    <select name="market" class="copy" onchange="this.form.submit()" aria-label="Market">{% for v, l in markets %}<option value="{{ v }}" {% if market.market == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
   <form method="post" style="display:inline">{% csrf_token %}<button class="copy" name="action" value="market" title="Uses 4 of the 5,000 daily BrickLink calls">{% if market.has_data %}↻ Refresh{% else %}Load from BrickLink{% endif %}</button></form></h3>
   {% if market.has_data %}
   <div class="guide">
@@ -159,25 +161,20 @@
     <div class="bars qty" style="height:60px">{% for m in market.months %}<div class="b"><span class="tip">{{ m.month }}: {{ m.qty }} sold</span><i style="height:{{ m.qty_pct }}%"></i></div>{% endfor %}</div>
     <div class="months">{% for m in market.months %}<span>{{ m.qty }}</span>{% endfor %}</div>
   </div>{% endif %}
-  <p class="small muted" style="margin-bottom:0">BrickLink price guide, {{ lot.get_condition_display|lower }}{% if lot.color_id %}, {{ lot.color.name }}{% endif %}, in EUR, worldwide.</p>
-  {% else %}<p class="muted small">No BrickLink price guide loaded for this item yet.</p>{% endif %}
+  <p class="small muted" style="margin-bottom:0">BrickLink price guide, {{ lot.get_condition_display|lower }}{% if lot.color_id %}, {{ lot.color.name }}{% endif %}, in EUR, {{ market.market_label|lower }}{% if market.market %} (sellers there){% endif %}. Change the default market here or in Settings.</p>
+  {% else %}<p class="muted small">Nothing loaded from BrickLink for this item yet. Press <b>Load from BrickLink</b> to fill this panel and the counts below.</p>{% endif %}
 </div>
 
-<div class="tiles">
+<div class="tiles" {% if lot.item.item_type not in 'SMG' %}style="grid-template-columns:repeat(2,1fr)"{% endif %}>
   <a class="card" href="https://www.bricklink.com/catalogItemIn.asp?{{ lot.item.item_type }}={{ lot.item.number|urlencode }}&in=M{% if lot.item.item_type == 'P' %}&colorID={{ lot.color_id }}{% endif %}" target="_blank" rel="noopener"><b>{% if market.appears %}{{ market.appears.minifigs }}{% else %}–{% endif %}</b><span class="small muted">Appears in minifigs</span></a>
   <a class="card" href="https://www.bricklink.com/catalogItemIn.asp?{{ lot.item.item_type }}={{ lot.item.number|urlencode }}&in=S{% if lot.item.item_type == 'P' %}&colorID={{ lot.color_id }}{% endif %}" target="_blank" rel="noopener"><b>{% if market.appears %}{{ market.appears.sets }}{% else %}–{% endif %}</b><span class="small muted">Appears in sets</span></a>
-  <a class="card" href="https://www.bricklink.com/catalogItemInv.asp?{{ lot.item.item_type }}={{ lot.item.number|urlencode }}" target="_blank" rel="noopener"><b>{% if market.contains %}{{ market.contains }}{% else %}–{% endif %}</b><span class="small muted">Item inventory (pieces)</span></a>
+  {% if lot.item.item_type in 'SMG' %}<a class="card" href="https://www.bricklink.com/catalogItemInv.asp?{{ lot.item.item_type }}={{ lot.item.number|urlencode }}" target="_blank" rel="noopener"><b>{% if market.contains.lots %}{{ market.contains.lots }} <span class="muted" style="font-size:15px;font-weight:400">lots</span> / {{ market.contains.pieces }} <span class="muted" style="font-size:15px;font-weight:400">pcs</span>{% else %}–{% endif %}</b><span class="small muted">Item inventory</span></a>{% endif %}
 </div>
 
 <div class="stats" style="grid-template-columns:repeat(2,1fr)">
   <div class="card"><span class="muted small">Avg cost (FIFO) · margin</span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %} <span class="{% if margin is not None and margin < 0 %}neg{% endif %}" style="font-size:16px">{% if margin is not None %}{{ margin|floatformat:0 }}%{% endif %}</span></b><span class="small muted">margin on your price excl. VAT: €{{ net_price|floatformat:2 }}</span></div>
   <div class="card"><span class="muted small">Stock value</span><b>€{{ sell_value|floatformat:2 }}</b><span class="small muted">cost €{{ cost_value|floatformat:2 }}</span></div>
 </div>
-
-<form method="post" class="card" id="count">{% csrf_token %}<input type="hidden" name="action" value="quantity"><h3>Correct the total</h3>
-  <p class="small muted" style="margin-top:-4px">Counted a different number? Fewer pieces come out of the oldest batch first; extra pieces go into the newest batch at its cost. Bought stock goes through <a href="{% url 'inventory:add' %}">Add stock</a>.</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="field" name="quantity" type="number" min="0" value="{{ quantity }}" style="max-width:110px" aria-label="Total in stock">
-    <input class="field" name="reason" placeholder="Reason" style="flex:1;min-width:140px"><button class="btn">Set</button></div></form>
 
 <details class="card hist" {% if movements|length < 8 %}open{% endif %}><summary>Audit log <span class="count">{{ movements|length|add:cost_changes|length }}</span></summary>
   <div class="tablecard" style="margin:10px -16px -14px;border-radius:0 0 12px 12px;border-left:0;border-right:0;border-bottom:0"><table class="grid"><tr><th>When</th><th>What</th><th class="num">Change</th><th>Reference / reason</th></tr>
