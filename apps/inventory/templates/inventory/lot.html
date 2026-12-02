@@ -170,7 +170,7 @@
 </div>
 
 <div class="stats" style="grid-template-columns:repeat(2,1fr)">
-  <div class="card"><span class="muted small">Avg cost (FIFO) · margin</span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %} <span class="{% if margin is not None and margin < 0 %}neg{% endif %}" style="font-size:16px">{% if margin is not None %}{{ margin|floatformat:0 }}%{% endif %}</span></b><span class="small muted">€{{ net_price|floatformat:3 }} excl. VAT</span></div>
+  <div class="card"><span class="muted small">Avg cost (FIFO) · margin</span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %} <span class="{% if margin is not None and margin < 0 %}neg{% endif %}" style="font-size:16px">{% if margin is not None %}{{ margin|floatformat:0 }}%{% endif %}</span></b><span class="small muted">margin on your price excl. VAT: €{{ net_price|floatformat:2 }}</span></div>
   <div class="card"><span class="muted small">Stock value</span><b>€{{ sell_value|floatformat:2 }}</b><span class="small muted">cost €{{ cost_value|floatformat:2 }}</span></div>
 </div>
 
