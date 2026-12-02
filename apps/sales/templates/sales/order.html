@@ -74,6 +74,14 @@
   .msg .body { padding:0 4px 12px 36px; } .msg.internal { background:color-mix(in srgb, var(--warn) 10%, transparent); } .msg.buyer > summary b { color:var(--accent); }
   .tag2 { font-size:11px; font-weight:700; padding:1px 8px; border-radius:999px; background:var(--line); }
   .linkbtn { background:none; border:0; color:var(--bad); cursor:pointer; padding:0; font:inherit; font-size:13px; margin-top:6px; }
+  .stats-line { display:flex; align-items:center; gap:8px; margin-top:12px; } .stats-line { gap:24px; } .stats-line .sv { display:grid; line-height:1.2; } .stats-line .sv b { font-size:22px; } .stats-line .sv small { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .iconbtn { display:inline-grid; place-items:center; width:34px; height:34px; border-radius:50%; background:var(--accent-soft); border:1px solid color-mix(in srgb, var(--accent) 30%, transparent); cursor:pointer; font-size:16px; }
+  .statmenu { margin-left:auto; } .statmenu .statpop { right:0; left:auto; min-width:320px; padding:0 0 6px; overflow:hidden; } .statpop h4 { margin:0; padding:14px 16px; font-size:17px; font-weight:600; }
+  .statpop .stat { width:100%; margin:0; } .statpop .stat td, .statpop .stat th { padding:8px 14px; }
+  .stabs { display:grid; grid-template-columns:1fr 1fr; } .stabs input { display:none; } .stabs .stat { grid-column:1 / -1; display:none; }
+  .stabs label { text-align:center; padding:10px; cursor:pointer; color:var(--accent); background:color-mix(in srgb, var(--accent-soft) 50%, transparent); }
+  .stabs input:checked + label { background:var(--accent-soft); font-weight:600; }
+  .stabs:has(input[id$="b"]:checked) .stat.tb, .stabs:has(input[id$="o"]:checked) .stat.to { display:table; }
 </style>{% endblock %}
 {% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1></h1>{% endblock %}
 {% block content %}
@@ -194,9 +202,7 @@
       {% for p in order.payments.all %}<span class="k">{% if forloop.first %}Payments:{% endif %}</span><span>{{ p.amount|floatformat:2 }} · {{ p.method|default:p.provider }} · {{ p.paid_at|date:"d/m/Y" }}{% if p.batch and batches|length > 1 %} · batch {{ p.batch }}{% endif %}</span>{% endfor %}
       {% if order.payment_state == "partial" %}<span class="k" style="color:var(--warn)"><b>Outstanding:</b></span><span style="color:var(--warn)"><b>{{ order.outstanding|floatformat:2 }}</b></span>{% endif %}
     </div>
-    <table class="stat"><tr><th></th><th>New</th><th>Used</th><th>Total</th></tr>
-      <tr><td>Lots:</td>{% for n in summary.lots %}<td>{{ n }}</td>{% endfor %}</tr>
-      <tr><td>Items:</td>{% for n in summary.items %}<td>{{ n }}</td>{% endfor %}</tr></table>
+    {% include "sales/_stats.html" with s=summary uid="ord" order_s=None %}
     {% if order.payment_state != "paid" %}<button type="button" class="btn" style="margin-top:12px" onclick="openPay()">Mark as paid…</button>{% endif %}
   </div>
 </div>
@@ -239,9 +245,7 @@
     <td class="num">{{ l.unit_price|floatformat:2 }}</td></tr>
   {% endfor %}
 </table></div>
-<table class="stat" style="max-width:420px"><tr><th style="text-align:left">This batch</th><th>New</th><th>Used</th><th>Total</th></tr>
-  <tr><td>Lots:</td>{% for n in bt.summary.lots %}<td>{{ n }}</td>{% endfor %}</tr>
-  <tr><td>Items:</td>{% for n in bt.summary.items %}<td>{{ n }}</td>{% endfor %}</tr></table>
+{% if batches|length > 1 %}{% include "sales/_stats.html" with s=bt.summary uid=bt.n order_s=summary %}{% else %}{% include "sales/_stats.html" with s=bt.summary uid=bt.n order_s=None %}{% endif %}
 </details>
 {% endfor %}
 <p class="small muted">P / Q: picked / ordered. Qty left: units of that lot in stock. Location: where the lot is stored.</p>

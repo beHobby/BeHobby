@@ -1,0 +1,9 @@
+{# Total and unique items, with a statistics popover (New / Used / Total). Needs: s (shown summary), uid; optional: order_s (tab "This order") #}
+<div class="stats-line"><span class="sv"><b>{{ s.items.2 }}</b><small>Total items</small></span><span class="sv" title="Lots"><b>{{ s.lots.2 }}</b><small>Unique items</small></span>
+  <details class="menu statmenu"><summary class="iconbtn" title="Statistics">📊</summary><div class="pop statpop">
+    <h4>Statistics</h4>
+    {% if order_s %}<div class="stabs"><input type="radio" name="st{{ uid }}" id="st{{ uid }}b" checked><label for="st{{ uid }}b">This batch</label>
+      <input type="radio" name="st{{ uid }}" id="st{{ uid }}o"><label for="st{{ uid }}o">This order</label>
+      {% include "sales/_stat_table.html" with t=s cls="tb" %}{% include "sales/_stat_table.html" with t=order_s cls="to" %}</div>
+    {% else %}{% include "sales/_stat_table.html" with t=s cls="" %}{% endif %}
+  </div></details></div>
