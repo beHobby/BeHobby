@@ -132,6 +132,8 @@
 </div><div>
 
 <div class="card"><h3>Pricing details <span class="r muted">{% if market.fetched_at %}Updated {{ market.fetched_at|date:"d/m/Y" }}{% endif %}</span>
+  <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="set_market">
+    <select name="market" class="copy" onchange="this.form.submit()" aria-label="Market">{% for v, l in markets %}<option value="{{ v }}" {% if market.market == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
   <form method="post" style="display:inline">{% csrf_token %}<button class="copy" name="action" value="market" title="Uses 4 of the 5,000 daily BrickLink calls">{% if market.has_data %}↻ Refresh{% else %}Load from BrickLink{% endif %}</button></form></h3>
   {% if market.has_data %}
   <div class="guide">
@@ -159,7 +161,7 @@
     <div class="bars qty" style="height:60px">{% for m in market.months %}<div class="b"><span class="tip">{{ m.month }}: {{ m.qty }} sold</span><i style="height:{{ m.qty_pct }}%"></i></div>{% endfor %}</div>
     <div class="months">{% for m in market.months %}<span>{{ m.qty }}</span>{% endfor %}</div>
   </div>{% endif %}
-  <p class="small muted" style="margin-bottom:0">BrickLink price guide, {{ lot.get_condition_display|lower }}{% if lot.color_id %}, {{ lot.color.name }}{% endif %}, in EUR, worldwide.</p>
+  <p class="small muted" style="margin-bottom:0">BrickLink price guide, {{ lot.get_condition_display|lower }}{% if lot.color_id %}, {{ lot.color.name }}{% endif %}, in EUR, {{ market.market_label|lower }}{% if market.market %} (sellers there){% endif %}. Change the default market here or in Settings.</p>
   {% else %}<p class="muted small">Nothing loaded from BrickLink for this item yet. Press <b>Load from BrickLink</b> to fill this panel and the counts below.</p>{% endif %}
 </div>
 

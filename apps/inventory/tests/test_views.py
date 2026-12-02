@@ -218,3 +218,28 @@ def test_contains_counts_lots_and_pieces():
     data = [{"match_no": 0, "entries": [{"quantity": 4}, {"quantity": 1, "is_counterpart": True}]},
             {"match_no": 1, "entries": [{"quantity": 2}, {"quantity": 3, "is_alternate": True}]}]
     assert contains(data) == {"lots": 2, "pieces": 6}
+
+
+def test_market_choice_is_saved_and_sent_to_bricklink(staff, stock, monkeypatch):
+    from apps.channels import market
+    from apps.sales.models import PickerSettings
+
+    calls = []
+    real = market.refresh
+    monkeypatch.setattr(market, "refresh", lambda *a, **kw: calls.append(kw.get("market")) or real(*a, adapter=FakeBrickLink(), **kw))
+    lot = stock["part"]
+    staff.post(reverse("inventory:lot", args=[lot.pk]), {"action": "set_market", "market": "BE"})
+    assert PickerSettings.objects.get().price_guide_market == "BE" and calls == ["BE"]
+    page = staff.get(reverse("inventory:lot", args=[lot.pk]))
+    assert page.context["market"]["market_label"] == "Belgium" and page.context["market"]["sold"]["qty"] == 5
+    fake = FakeBrickLink()
+    real(lot.item, lot.color_id, lot.condition, adapter=fake, market="eu")
+    assert fake.calls  # region goes as region=eu, a country as country_code
+
+
+def test_old_sales_are_left_out_of_the_chart():
+    from apps.channels.market import monthly_sales
+
+    data = {"price_detail": [{"quantity": 1, "unit_price": "30", "date_ordered": "2023-08-01T00:00:00Z"},
+                             {"quantity": 2, "unit_price": "40", "date_ordered": "2026-07-01T00:00:00Z"}]}
+    assert [m["month"] for m in monthly_sales(data, "2026-06")] == ["2026-07"]

@@ -17,6 +17,7 @@ from apps.channels import market
 from apps.purchasing.models import Completeness, Purchase, Supplier
 from apps.purchasing.costs import CostError, correct_batch_cost, respread_purchase
 from apps.purchasing.posting import PostingError, allocate_by_price, post_purchase
+from apps.sales.picker import settings_for
 from apps.sales.picking import image_url
 
 from . import browse
@@ -58,6 +59,10 @@ def _percent(text) -> Decimal:
     if value > 100:
         raise ValueError("Sale can't be more than 100%")
     return value
+
+
+def _market_for(user) -> str:
+    return settings_for(user).price_guide_market
 
 
 def _queue(lot):
@@ -146,9 +151,21 @@ def lot_detail(request, pk):
                 done = ([f"quantity {total:+d}, now {lot.quantity}"] if total else []) + (
                     [f"{costs} cost{'s' if costs != 1 else ''} corrected"] if costs else [])
                 messages.success(request, ("Batches updated: " + ", ".join(done) + ".") if done else "Nothing changed.")
+            elif action == "set_market":
+                choice = request.POST.get("market", "")
+                if choice in dict(market.MARKETS):
+                    prefs = settings_for(request.user)
+                    prefs.price_guide_market = choice
+                    prefs.save()
+                    if not market.cached(lot.item, lot.color_id, lot.condition, choice).get("sold"):
+                        try:
+                            market.refresh(lot.item, lot.color_id, lot.condition, market=choice)
+                        except Exception as exc:  # see "market" below
+                            messages.warning(request, f"Couldn't reach BrickLink: {exc}")
+                messages.success(request, f"Price guide market: {dict(market.MARKETS).get(choice, choice)}.")
             elif action == "market":
                 try:
-                    market.refresh(lot.item, lot.color_id, lot.condition)
+                    market.refresh(lot.item, lot.color_id, lot.condition, market=_market_for(request.user))
                     messages.success(request, "BrickLink price guide updated.")
                 except Exception as exc:  # no channel, no credentials, budget, BrickLink down: say so, change nothing
                     messages.warning(request, f"Couldn't reach BrickLink: {exc}")
@@ -183,7 +200,8 @@ def lot_detail(request, pk):
         "listings": lot.listings.select_related("channel").order_by("channel__name"),
         "prices": lot.price_history.all()[:10],
         "cost_changes": CostAdjustment.objects.filter(batch__lot=lot).select_related("user", "batch").order_by("-at")[:20],
-        "market": market.panel(lot.item, lot.color_id, lot.condition, lot.price),
+        "market": market.panel(lot.item, lot.color_id, lot.condition, lot.price, _market_for(request.user)),
+        "markets": market.MARKETS,
         "platforms": _platforms(lot), "links": catalog_links(lot.item, lot.color_id),
         "completeness_choices": [c for c in Completeness.choices if c[0]],
     })

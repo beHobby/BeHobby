@@ -263,6 +263,8 @@ class PickerSettings(models.Model):
     bins = models.CharField(max_length=200, blank=True, default="",
                             help_text="Only pick from bins starting with these codes, comma separated (e.g. A, B)")
     reverse_route = models.BooleanField(default=False, help_text="Walk the bins from the last to the first")
+    price_guide_market = models.CharField(max_length=10, blank=True, default="",
+                                          help_text="BrickLink price guide market: empty = worldwide, a region or a country")
 
     def bin_prefixes(self) -> list[str]:
         return [p.strip().upper() for p in self.bins.split(",") if p.strip()]
