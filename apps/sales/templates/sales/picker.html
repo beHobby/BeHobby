@@ -1,0 +1,108 @@
+{% extends "sales/base.html" %}
+{% load sales_tags %}
+{% block title %}Picker{% endblock %}
+{% block header %}<h1>BeSync</h1>{% endblock %}
+{% block head %}<style>
+  .phead { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; margin-bottom:14px; }
+  .phead .t { flex:1; min-width:220px; } .phead h2 { margin:0; font-size:26px; font-weight:500; } .phead p { margin:4px 0 0; }
+  .tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; }
+  .tools .lbl { color:var(--muted); font-size:14px; margin-left:6px; }
+  .tools select, .tools input[type=text], .search { font:inherit; font-size:14px; padding:8px 12px; border:1px solid var(--line); border-radius:999px; background:var(--card); color:var(--text); }
+  .tools select.on { background:var(--accent-soft); color:var(--accent); border-color:var(--accent); }
+  .tools label.chk { display:inline-flex; align-items:center; gap:6px; font-size:14px; padding:7px 12px; border:1px solid var(--line); border-radius:999px; background:var(--card); cursor:pointer; }
+  .search { width:100%; border-radius:12px; padding:12px 16px; margin-bottom:12px; }
+  .pcard { display:grid; grid-template-columns:28px 1fr auto; gap:12px; align-items:center; background:var(--card); border:2px solid var(--line);
+           border-radius:12px; padding:12px 16px; margin-bottom:8px; cursor:pointer; user-select:none; }
+  .pcard input { display:none; }
+  .pcard:has(input:checked) { border-color:var(--accent); background:var(--accent-soft); }
+  .pcard.held { opacity:.6; cursor:default; }
+  .pcard .ref b { font-weight:600; } .pcard .ref a { color:inherit; } .pcard .ref .sub { color:var(--muted); font-size:14px; } .pcard .ref .ship { color:var(--muted); font-size:13px; }
+  .mk { width:26px; height:26px; border-radius:7px; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:#fff; }
+  .mk.bricklink { background:#f2b705; color:#1d2430; } .mk.brickowl { background:#2f6fd1; } .mk.woocommerce { background:#7f54b3; } .mk.other { background:#6b7280; }
+  .right { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+  .pill { padding:2px 14px; border-radius:999px; font-size:11px; font-weight:800; letter-spacing:.5px; text-transform:uppercase; background:#3d4a5c; color:#fff; white-space:nowrap; }
+  .pill.warn { background:var(--warn); } .pill.bad { background:var(--bad); }
+  .facts { display:flex; gap:14px; color:var(--muted); font-size:12px; text-align:center; } .facts span { display:flex; flex-direction:column; line-height:1.2; }
+  .tick { width:22px; height:22px; border-radius:6px; border:2px solid var(--line); display:flex; align-items:center; justify-content:center; color:#fff; font-size:14px; }
+  .pcard:has(input:checked) .tick { background:var(--accent); border-color:var(--accent); }
+  .pbar { position:sticky; bottom:0; display:flex; flex-wrap:wrap; align-items:center; gap:10px; background:var(--card); border:2px solid var(--accent-soft);
+          border-radius:12px; padding:14px 16px; margin-top:12px; box-shadow:0 -6px 20px rgba(0,0,0,.06); }
+  .pbar .sum { flex:1; min-width:180px; } .pbar .sum b { display:block; }
+  .empty { text-align:center; padding:30px; }
+  @media (max-width:600px) { .facts { gap:8px; } .pcard { padding:10px 12px; gap:8px; } }
+</style>{% endblock %}
+{% block content %}
+<div class="phead"><div class="t"><h2>Picker</h2><p class="muted small">Tap the orders you would like to pick to get started.</p></div>
+  <a class="btn" href="{% url 'sales:settings' %}?next={{ request.get_full_path|urlencode }}">⚙ Options</a>
+  <button type="button" class="btn" id="selall">Select all</button>
+  <a class="btn primary" href="{{ request.get_full_path }}">⟳ Refresh</a></div>
+
+{% if open_picks %}<div class="card"><b>Picks in progress:</b>
+  {% for s in open_picks %}<a class="btn soft" style="margin:4px" href="{% url 'sales:pick' s.pk %}">{{ s }}</a>{% endfor %}</div>{% endif %}
+
+<form method="get" class="tools" id="filters">
+  <span class="lbl">Filters:</span>
+  <select name="show" class="on" onchange="this.form.submit()" aria-label="Orders">
+    <option value="pickable" {% if show == "pickable" %}selected{% endif %}>Pickable orders</option>
+    <option value="all" {% if show == "all" %}selected{% endif %}>All orders to pick, incl. on hold</option></select>
+  <select name="country" {% if country %}class="on"{% endif %} onchange="this.form.submit()" aria-label="Country">
+    <option value="">All countries</option>{% for c in countries %}<option {% if c == country %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <span class="lbl">Sorting:</span>
+  <select name="sort" onchange="this.form.submit()" aria-label="Sorting">{% for v, l in sorts %}<option value="{{ v }}" {% if v == sort %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <input type="hidden" name="q" value="{{ q }}">
+</form>
+<form method="post" class="tools">{% csrf_token %}<input type="hidden" name="action" value="route">
+  <span class="lbl">Route:</span>
+  <select name="condition" {% if prefs.condition %}class="on"{% endif %} onchange="this.form.submit()" aria-label="Condition">
+    <option value="">All conditions</option><option value="N" {% if prefs.condition == "N" %}selected{% endif %}>New only</option>
+    <option value="U" {% if prefs.condition == "U" %}selected{% endif %}>Used only</option></select>
+  <input type="text" name="bins" value="{{ prefs.bins }}" placeholder="All locations (or bins: A, B)" size="22" aria-label="Bins starting with" onchange="this.form.submit()">
+  <label class="chk"><input type="checkbox" name="reverse" value="1" {% if prefs.reverse_route %}checked{% endif %} onchange="this.form.submit()"> Reverse route</label>
+</form>
+<form method="get"><input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="country" value="{{ country }}"><input type="hidden" name="sort" value="{{ sort }}">
+  <input type="search" name="q" value="{{ q }}" class="search" placeholder="🔍 Search for an order (number, buyer)"></form>
+
+<form method="post" id="pickform">{% csrf_token %}
+{% for c in cards %}{% with held=c.order.hold_reason %}
+<label class="pcard {% if held %}held{% endif %}">
+  {% if not held %}<input type="checkbox" name="order" value="{{ c.order.pk }}" data-lots="{{ c.route_lots }}" data-sec="{{ c.seconds }}" data-val="{{ c.route_value|floatformat:'2u' }}">{% endif %}
+  <span><span class="mk {{ c.order.channel.kind|mk_class }}" title="{{ c.order.channel }}">{{ c.order.channel.kind|mk_label }}</span></span>
+  <span class="ref"><b><a href="{% url 'sales:order' c.order.pk %}" title="Open the order">{{ c.order.channel }} #{{ c.order.channel_order_ref|default:c.order.number }}</a></b>
+    <span class="sub"> · {{ c.order.buyer_name|default:"–" }} · {{ c.order.country_code|default:"–" }}</span><br>
+    <span class="ship">{{ c.order.shipping_method|default:"No shipping method" }}{% if c.order.needs_pickup_point %} · 📍 point not known yet{% endif %}</span></span>
+  <span class="right">
+    {% if held %}<span class="pill warn">On hold</span>{% elif c.missing %}<span class="pill bad">Stock short</span>{% elif c.incomplete %}<span class="pill warn">Incomplete</span>{% else %}<span class="pill">Ready</span>{% endif %}
+    <span class="facts"><span title="Weight">⚖<b>{{ c.weight|floatformat:0 }} g</b></span><span title="Estimated pick time">⏱<b>{{ c.minutes }}m</b></span><span title="Lots to pick{% if prefs.filtered %} in your route{% endif %}">▤<b>{{ c.route_lots }}</b></span>
+      {% if not held %}<span class="tick">✓</span>{% endif %}</span></span>
+</label>
+{% endwith %}{% empty %}
+<div class="card empty muted">No orders to pick{% if prefs.filtered %} in your route (condition or bins){% endif %}{% if q or country %} with these filters{% endif %}.</div>
+{% endfor %}
+
+<div class="pbar"><div class="sum"><b>{{ cards|length }} order{{ cards|length|pluralize }} total</b>
+    <span class="small muted" id="sum">~{{ total_minutes }}m for {{ total_lots }} lots (€{{ total_value|floatformat:2 }}).</span></div>
+  <button class="btn" name="action" value="print" id="print" disabled title="Start the pick and print the pick list">🖨 Pick list</button>
+  <button class="btn primary" name="action" value="pick" id="go" disabled>Pick 0 orders</button></div>
+</form>
+
+<script>
+  const boxes = [...document.querySelectorAll('#pickform input[name=order]')];
+  const sum = document.getElementById('sum'), go = document.getElementById('go'), pr = document.getElementById('print');
+  const base = sum.textContent;
+  function update() {
+    const on = boxes.filter(b => b.checked);
+    const lots = on.reduce((a, b) => a + +b.dataset.lots, 0), val = on.reduce((a, b) => a + +b.dataset.val, 0);
+    const mins = Math.max(Math.round(on.reduce((a, b) => a + +b.dataset.sec, 0) / 60), 1);
+    sum.textContent = on.length ? `${on.length} selected: ~${mins}m for ${lots} lots (€${val.toFixed(2)}).` : base;
+    go.disabled = pr.disabled = !on.length;
+    go.textContent = `Pick ${on.length} order${on.length === 1 ? '' : 's'}`;
+    document.getElementById('selall').textContent = on.length && on.length === boxes.length ? 'Select none' : 'Select all';
+  }
+  boxes.forEach(b => b.addEventListener('change', update));
+  document.querySelectorAll('.pcard .ref a').forEach(a => a.addEventListener('click', e => e.stopPropagation()));
+  document.getElementById('selall').addEventListener('click', () => {
+    const on = !boxes.every(b => b.checked); boxes.forEach(b => b.checked = on); update();
+  });
+  update();
+</script>
+{% endblock %}

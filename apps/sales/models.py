@@ -238,6 +238,7 @@ class PickerSettings(models.Model):
                                  help_text="Only pick lots in this condition (N or U); empty = all")
     bins = models.CharField(max_length=200, blank=True, default="",
                             help_text="Only pick from bins starting with these codes, comma separated (e.g. A, B)")
+    reverse_route = models.BooleanField(default=False, help_text="Walk the bins from the last to the first")
 
     def bin_prefixes(self) -> list[str]:
         return [p.strip().upper() for p in self.bins.split(",") if p.strip()]

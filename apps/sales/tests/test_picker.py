@@ -420,3 +420,29 @@ def test_split_buyer_address_for_older_orders(orders):
     assert first.channel.kind == "bricklink" and split_buyer_address(first)
     assert first.billing_address_id == addr and first.shipping_address_id is None
     assert not split_buyer_address(first)  # only once
+
+
+def test_picker_page_route_filters_and_start(staff, orders):
+    from apps.sales.models import PickerSettings, PickSession
+
+    page = staff.get("/orders/picker/").content.decode()
+    assert "Tap the orders you would like to pick" in page and "Pick 0 orders" in page
+    assert page.count('name="order"') == 2 and "2 orders total" in page
+    # route: only bins starting with Z -> only the order with the set in Z99
+    staff.post("/orders/picker/", {"action": "route", "condition": "", "bins": "z", "reverse": "1"})
+    prefs = PickerSettings.objects.get()
+    assert prefs.bins == "z" and prefs.reverse_route
+    page = staff.get("/orders/picker/").content.decode()
+    assert page.count('name="order"') == 1 and "1 order total" in page
+    # sorting and search
+    assert staff.get("/orders/picker/?q=nobody").content.decode().count('name="order"') == 0
+    # reverse route walks the bins backwards
+    staff.post("/orders/picker/", {"action": "route", "condition": "", "bins": "", "reverse": "1"})
+    session = picker.start([o.pk for o in orders])
+    assert [s.bins for s in picker.steps(session, prefs=PickerSettings.objects.get())] == ["Z99", "A01"]
+    # start a pick, or start it and print the list
+    r = staff.post("/orders/picker/", {"order": [orders[0].pk], "action": "pick"})
+    assert r.status_code == 302 and "/pick/" in r.url
+    r = staff.post("/orders/picker/", {"order": [orders[1].pk], "action": "print"})
+    assert r.url.endswith("/print/") and PickSession.objects.count() == 3
+    assert 'class="on">Picker</a>' in staff.get("/orders/picker/").content.decode()

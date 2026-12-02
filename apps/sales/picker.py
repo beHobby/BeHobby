@@ -54,6 +54,9 @@ class OrderCard:
     short: bool = False
     seconds: int = 0  # estimated pick time
     missing: bool = False  # stock on the shelf can't cover all paid orders for one of its lots
+    route_lots: int = 0  # lots left to pick that are in the user's route (Picker page)
+    weight: float = 0
+    route_value: object = 0
 
     @property
     def minutes(self):
@@ -177,7 +180,49 @@ def steps(session, labels=PickerSettings.Labels.LETTERS, prefs: PickerSettings |
             codes = [c.strip().upper() for c in step.bins.split(",")]
             step.hidden = bool((prefs.condition and step.lot.condition != prefs.condition)
                                or (prefixes and not any(c.startswith(p) for c in codes for p in prefixes)))
-    return sorted(by_lot.values(), key=lambda s: (s.sort_key, s.item))
+    reverse = bool(prefs and prefs.reverse_route)
+    return sorted(by_lot.values(), key=lambda s: (s.sort_key, s.item), reverse=reverse)
+
+
+def in_route(prefs: PickerSettings, condition: str, bins: str) -> bool:
+    """Is a lot in this user's route (condition and bin filters)?"""
+    if prefs.condition and condition != prefs.condition:
+        return False
+    prefixes = prefs.bin_prefixes()
+    codes = [c.strip().upper() for c in bins.split(",")]
+    return not prefixes or any(c.startswith(p) for c in codes for p in prefixes)
+
+
+def picker_cards(user, prefs: PickerSettings, show: str = "pickable", country: str = "", sort: str = "date",
+                 q: str = "") -> list[OrderCard]:
+    """The orders on the Picker page: paid orders with something to pick (and on hold ones with show=all),
+    with weight, time and the lots in the user's route."""
+    groups = order_groups(user)
+    cards = groups["to_pick"] + (groups["on_hold"] if show == "all" else [])
+    if country:
+        cards = [c for c in cards if c.order.country_code == country]
+    if q:
+        q = q.lower()
+        cards = [c for c in cards if q in f"{c.order.number} {c.order.channel_order_ref} {c.order.buyer_name}".lower()]
+    open_lines = {c.order.pk: [l for l in c.order.lines.all() if l.to_pick] for c in cards}
+    bins = bins_for({l.lot_id for lines in open_lines.values() for l in lines})
+    per_lot = seconds_per_lot(user)
+    kept = []
+    for c in cards:
+        lines = open_lines[c.order.pk]
+        route = [l for l in lines
+                 if in_route(prefs, l.lot.condition, ", ".join(b.code for b in bins.get(l.lot_id, [])))]
+        c.route_lots = len(route)
+        c.weight = sum((l.lot.item.weight_g or 0) * l.to_pick for l in route)
+        c.route_value = sum((l.unit_price * l.to_pick for l in route), 0)
+        c.seconds = round(per_lot * len(route))
+        if route or show == "all":
+            kept.append(c)
+    keys = {"date": lambda c: c.order.ordered_at, "date_desc": lambda c: c.order.ordered_at,
+            "lots": lambda c: -c.route_lots, "platform": lambda c: (str(c.order.channel), c.order.ordered_at),
+            "country": lambda c: (c.order.country_code, c.order.ordered_at)}
+    kept.sort(key=keys.get(sort, keys["date"]), reverse=sort == "date_desc")
+    return kept
 
 
 def current(session, all_steps=None) -> Step | None:
