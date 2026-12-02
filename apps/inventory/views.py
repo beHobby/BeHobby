@@ -9,6 +9,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from apps.bricqer.importer import _split_locations
 from apps.catalog.models import ItemType
@@ -88,11 +89,24 @@ def inventory(request):
             if lot.avg_cost is not None and lot.price else None
     params = request.GET.copy()
     params.pop("page", None)
+    by_type = browse.type_counts(f)
+    tabs = [("", "All", sum(by_type.values()))] + [(v, label + "s", by_type[v]) for v, label in ItemType.choices
+                                                     if by_type.get(v) or f.type == v]
     return render(request, "inventory/list.html", {
-        "f": f, "page": page, "rows": rows, "totals": browse.totals(qs),
+        "f": f, "page": page, "rows": rows, "totals": browse.totals(qs), "tabs": tabs,
         "types": ItemType.choices, "stocks": browse.STOCK_FILTERS, "sorts": browse.SORTS,
         "query": params.urlencode(), "drafts": _drafts(),
+        "base_query": _without(request.GET, "page", "type"), "sort_query": _without(request.GET, "page", "sort"),
     })
+
+
+def _without(get, *names) -> str:
+    """The current filters as a query string, minus some parameters (for the type tabs and column sorting)."""
+    params = get.copy()
+    for name in names:
+        params.pop(name, None)
+    text = params.urlencode()
+    return text + "&" if text else ""
 
 
 @staff_member_required
@@ -173,7 +187,8 @@ def lot_detail(request, pk):
             messages.warning(request, str(exc) if "invalid literal" not in str(exc) else "Enter a whole number.")
         except (InsufficientStock, CostError) as exc:
             messages.warning(request, str(exc))
-        return redirect("inventory:lot", pk=lot.pk)
+        tab = request.POST.get("tab", "")
+        return redirect(reverse("inventory:lot", args=[lot.pk]) + (f"#{tab}" if tab in LOT_TABS else ""))
 
     from apps.sales.picker import OPEN
     from apps.sales.models import OrderLine
@@ -201,10 +216,33 @@ def lot_detail(request, pk):
         "prices": lot.price_history.all()[:10],
         "cost_changes": CostAdjustment.objects.filter(batch__lot=lot).select_related("user", "batch").order_by("-at")[:20],
         "market": market.panel(lot.item, lot.color_id, lot.condition, lot.price, _market_for(request.user)),
+        **_related(lot),
         "markets": market.MARKETS,
         "platforms": _platforms(lot), "links": catalog_links(lot.item, lot.color_id),
         "completeness_choices": [c for c in Completeness.choices if c[0]],
     })
+
+
+LOT_TABS = ("stock", "price-guide", "sets", "minifigs", "contains", "marketplaces", "history")
+
+
+def _related(lot) -> dict:
+    """The lot page's Sets / Minifigs / Contains tabs, from the cached BrickLink answers, marking what we have."""
+    rows = market.cached(lot.item, lot.color_id, lot.condition)
+    sup = rows["supersets"].data if "supersets" in rows else None
+    out = {"related_loaded": sup is not None,
+           "in_sets": market.superset_list(sup, "S"), "in_minifigs": market.superset_list(sup, "M"),
+           "contains_list": market.subset_list(rows["subsets"].data) if "subsets" in rows else []}
+    listed = out["in_sets"] + out["in_minifigs"] + out["contains_list"]
+    if listed:
+        have = {}
+        for item_type, number, color_id, lot_pk in (
+                Lot.objects.filter(item__number__in={r["no"] for r in listed}, batches__quantity_remaining__gt=0)
+                .values_list("item__item_type", "item__number", "color_id", "pk").distinct()):
+            have.setdefault((item_type, number, color_id if item_type == ItemType.PART else 0), lot_pk)
+        for r in listed:
+            r["lot"] = have.get((r["type"], r["no"], r["color_id"]))
+    return out
 
 
 def _platforms(lot):

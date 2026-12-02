@@ -1,26 +1,26 @@
 {% extends "sales/base.html" %}
 {% load sales_tags %}
 {% block head %}<style>
-  details.group { background:var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:12px; }
-  details.group > summary { list-style:none; display:flex; align-items:center; gap:10px; padding:12px 16px; cursor:pointer; background:color-mix(in srgb, var(--line) 35%, transparent); }
+  details.group { background:var(--card); border:2px solid var(--ink); border-radius:var(--brick); overflow:hidden; margin-bottom:12px; }
+  details.group > summary { list-style:none; display:flex; align-items:center; gap:10px; padding:12px 16px; cursor:pointer; background:#FAF8F3; }
   details.group > summary::-webkit-details-marker { display:none; }
   details.group > summary .chev { transition:transform .15s; transform:rotate(180deg); } details.group[open] > summary .chev { transform:none; }
-  details.group > summary h2 { margin:0; font-size:17px; font-weight:600; flex:1; }
+  details.group > summary h2 { margin:0; font-size:18px; flex:1; }
   .order { display:grid; grid-template-columns: 28px 30px 92px minmax(160px,1.4fr) minmax(190px,1fr) 56px minmax(90px,.8fr) 120px 80px 16px;
            align-items:center; gap:12px; padding:12px 16px; border-top:1px solid var(--line); color:var(--text); }
   .order[data-href] { cursor:pointer; } .order .cb { cursor:default; align-self:stretch; display:flex; align-items:center; }
   .order:hover { background:color-mix(in srgb, var(--accent-soft) 45%, transparent); }
-  .order:has(input:checked) { background:var(--accent-soft); }
+  .order:has(input:checked) { background:var(--pale); box-shadow:inset 5px 0 0 var(--yellow); }
   .order input[type=checkbox] { width:20px; height:20px; }
   .mk { width:26px; height:26px; border-radius:7px; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:#fff; }
-  .mk.bricklink { background:#f2b705; color:#1d2430; } .mk.brickowl { background:#2f6fd1; } .mk.woocommerce { background:#7f54b3; } .mk.other { background:#6b7280; }
+  .mk.bricklink { background:#f2b705; color:#1A1A22; } .mk.brickowl { background:#2f6fd1; } .mk.woocommerce { background:#7f54b3; } .mk.other { background:#6b7280; }
   .when { color:var(--muted); font-size:14px; }
-  .ref b { display:block; font-weight:600; } .ref span { color:var(--muted); font-size:14px; }
+  .ref b { display:block; font-weight:800; } .ref span { color:var(--muted); font-size:14px; }
   .act { white-space:nowrap; color:var(--accent); font:inherit; font-size:15px; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
   .cty, .pay { color:var(--muted); font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .pill { justify-self:start; padding:3px 12px; border-radius:999px; font-size:11px; font-weight:800; letter-spacing:.5px; text-transform:uppercase; background:#3d4a5c; color:#fff; white-space:nowrap; }
-  .pill.ready { background:#3d4a5c; } .pill.warn { background:var(--warn); } .pill.bad { background:var(--bad); } .pill.ok { background:var(--ok); } .pill.muted { background:var(--line); color:var(--text); }
-  .amt { text-align:right; font-weight:600; white-space:nowrap; }
+  .pill { justify-self:start; padding:3px 12px; border-radius:999px; font-size:11px; font-weight:800; letter-spacing:.5px; text-transform:uppercase; background:var(--ink); color:#fff; white-space:nowrap; font-family:var(--title); }
+  .pill.ready { background:var(--ink); } .pill.warn { background:var(--warn); } .pill.bad { background:var(--bad); } .pill.ok { background:var(--ok); } .pill.muted { background:var(--line); color:var(--text); }
+  .amt { text-align:right; font-weight:800; white-space:nowrap; }
   .go { color:var(--muted); }
   .group .empty { padding:12px 16px; border-top:1px solid var(--line); }
   @media (max-width:820px) {
@@ -29,16 +29,16 @@
     .order > .act-c { grid-area:act; } .order > .pill-c { grid-area:pill; justify-self:end; } .order > .go { grid-area:go; }
     .order > .when, .order > .cty, .order > .pay { display:none; }
   }
-  .bar { margin-top:0 !important; position:sticky; bottom:0; background:var(--card); border-top:1px solid var(--line); border-radius:0 0 12px 12px; padding:12px 16px;
+  .bar { margin-top:0 !important; position:sticky; bottom:0; background:var(--card); border-top:2px solid var(--ink); border-radius:0; padding:12px 16px;
          display:flex; align-items:center; gap:12px; margin-top:12px; }
   .bar .sum { flex:1; }
   .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:12px; }
-  .stats .card { margin:0; } .stats b { display:block; font-size:22px; }
-  .filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; } .filters input, .filters select { flex:1; min-width:140px; font:inherit; padding:8px 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+  .stats .card { margin:0; } .stats b { display:block; font-family:var(--title); font-size:26px; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; } .filters input, .filters select { flex:1; min-width:140px; font:inherit; padding:9px 12px; border-radius:10px; border:2px solid #CFC9BA; background:#fff; color:var(--text); }
   .alert { border-color:var(--warn); } .alert summary { cursor:pointer; font-weight:600; }
   .badge.bad { background:var(--bad); color:#fff; }
   .flow { display:flex; gap:6px; overflow-x:auto; margin-bottom:12px; padding-bottom:2px; }
-  .flow a { flex:1; min-width:max-content; display:flex; align-items:center; gap:6px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; color:var(--text); font-size:14px; }
+  .flow a { flex:1; min-width:max-content; display:flex; align-items:center; gap:6px; background:var(--card); border:2px solid var(--ink); border-radius:var(--brick-sm); padding:8px 12px; color:var(--text); font-family:var(--title); font-weight:500; font-size:15px; } .flow a:hover { background:var(--pale); text-decoration:none; }
   .flow a b { color:var(--muted); }
 
 </style>{% endblock %}

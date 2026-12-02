@@ -1,55 +1,74 @@
 {% extends "sales/base.html" %}
 {% load sales_tags %}
 {% block title %}{{ lot.item.number }} · Inventory{% endblock %}
-{% block header %}<h1>BeSync</h1>{% endblock %}
+{% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
   main { max-width:1280px; }
   .hero { display:flex; gap:16px; align-items:center; }
-  .hero img { width:110px; height:88px; object-fit:contain; background:#fff; border-radius:10px; border:1px solid var(--line); flex:none; }
-  .hero h2 { margin:0 0 2px; font-size:24px; font-weight:500; display:block; }
+  .hero img { width:110px; height:88px; object-fit:contain; background:#fff; border-radius:var(--brick-sm); border:2px solid var(--ink); flex:none; }
+  .hero h2 { margin:0 0 6px; font-size:30px; line-height:1.1; display:block; }
+  .hero { align-items:flex-start; flex-wrap:wrap; } .hero .hl { flex:1; min-width:240px; }
+  .hchips { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:14px; }
+  .chip { font-size:12px; font-weight:700; padding:0 7px; border-radius:6px; border:1.5px solid #CFC9BA; color:var(--muted); background:#fff; }
+  .chip.big { font-size:14px; padding:1px 9px; color:var(--ink); border-color:var(--ink); }
+  .kpis { display:grid; grid-template-columns:repeat(2, minmax(130px,1fr)); gap:0; border:2px solid var(--ink); border-radius:var(--brick-sm); overflow:hidden; background:var(--pale); align-self:center; }
+  .kpis div { padding:10px 16px; border-right:2px solid var(--line); border-bottom:2px solid var(--line); } .kpis div:nth-child(2n) { border-right:0; } .kpis div:nth-child(n+3) { border-bottom:0; }
+  .kpis span { display:block; font-size:12px; color:var(--muted); } .kpis b { display:block; font-family:var(--title); font-size:22px; line-height:1.2; } .kpis em { font-style:normal; font-size:12px; color:var(--muted); }
+  .kpis em.neg { color:var(--bad); }
+  .ltabs { display:flex; gap:0; margin:6px 0 16px; border-bottom:2px solid var(--line); overflow-x:auto; }
+  .ltabs a { padding:10px 18px; color:var(--muted); font-family:var(--title); font-weight:500; font-size:16px; white-space:nowrap; border-bottom:3px solid transparent; margin-bottom:-2px; }
+  .ltabs a:hover { color:var(--ink); text-decoration:none; } .ltabs a.on { color:var(--ink); font-weight:700; border-bottom-color:var(--yellow); }
+  .ltabs .n { display:inline-block; min-width:22px; padding:0 7px; margin-left:4px; border-radius:999px; background:var(--pale); color:var(--ink); font-size:13px; text-align:center; }
+  section.tab[hidden] { display:none; }
+  .rgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px,1fr)); gap:12px; }
+  .ritem { display:flex; flex-direction:column; gap:6px; margin:0; padding:12px; color:var(--ink); }
+  .ritem:hover { text-decoration:none; box-shadow:4px 4px 0 var(--yellow); }
+  .rimg { height:96px; display:flex; align-items:center; justify-content:center; } .rimg img { max-width:100%; max-height:96px; object-fit:contain; }
+  .rnm { font-weight:700; font-size:14px; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .ritem .chips { display:flex; flex-wrap:wrap; gap:5px; align-items:center; } .tag.ok { background:var(--ok); color:#fff; }
+  #tab-price-guide .guide { grid-template-columns:1fr 1fr; }
   .links { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
-  .links a { font-size:12px; font-weight:800; padding:3px 8px; border-radius:6px; border:1px solid var(--line); color:var(--text); }
-  .links a.BL { background:#f2b705; border-color:#f2b705; color:#1d2430; } .links a.BO { background:#2f6fd1; border-color:#2f6fd1; color:#fff; }
+  .links a { font-size:12px; font-weight:800; padding:3px 8px; border-radius:6px; border:2px solid var(--ink); background:#fff; color:var(--text); }
+  .links a.BL { background:#f2b705; border-color:#f2b705; color:#1A1A22; } .links a.BO { background:#2f6fd1; border-color:#2f6fd1; color:#fff; }
   .cols { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:14px; align-items:start; }
-  @media (max-width:900px) { .cols { grid-template-columns:1fr; } }
+  @media (max-width:900px) { .cols { grid-template-columns:minmax(0,1fr); } }
   .form { display:grid; grid-template-columns:130px 1fr; gap:10px 14px; align-items:center; }
   .form > label { font-weight:600; font-size:14px; }
   .form .inl { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   .form .inl .field { width:auto; flex:1; min-width:90px; }
+  @media (max-width:600px) { .form { grid-template-columns:1fr; gap:4px 0; } .form > label { margin-top:8px; } .form .inl > * { min-width:0; } .toggle { white-space:normal; } }
   .form hr { grid-column:1/-1; border:0; border-top:1px solid var(--line); margin:4px 0; }
   .pre { display:flex; align-items:stretch; } .pre span { display:flex; align-items:center; padding:0 10px; background:var(--line); border:1px solid var(--line); border-radius:8px 0 0 8px; font-size:14px; }
   .pre .field { border-radius:0 8px 8px 0; }
-  .toggle { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border:1px solid var(--line); border-radius:8px; font-size:14px; cursor:pointer; white-space:nowrap; }
-  .toggle:has(input:checked) { background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
-  .card h3 { margin:0 0 12px; font-size:17px; font-weight:600; display:flex; align-items:center; gap:8px; }
+  .toggle { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border:2px solid #CFC9BA; border-radius:10px; background:#fff; font-size:14px; cursor:pointer; white-space:nowrap; }
+  .toggle:has(input:checked) { background:var(--pale); border-color:var(--ink); color:var(--ink); }
+  .card h3 { margin:0 0 12px; font-size:18px; display:flex; align-items:center; gap:8px; }
   .card h3 .r { margin-left:auto; font-size:13px; font-weight:400; }
-  .notice { border-color:var(--warn); background:color-mix(in srgb, var(--warn) 10%, var(--card)); }
+  .notice { border-color:var(--warn); border-width:2px; background:color-mix(in srgb, var(--warn) 10%, var(--card)); }
   .guide { display:grid; grid-template-columns:1fr 1fr; gap:0 24px; } @media (max-width:500px) { .guide { grid-template-columns:1fr; } }
   .guide h4 { margin:0 0 8px; font-size:14px; }
   .guide dl { display:grid; grid-template-columns:1fr auto; gap:4px 10px; margin:0 0 10px; font-size:14px; }
   .guide dt { color:var(--muted); } .guide dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
-  .chips { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 12px; }
-  .chip { font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; color:#fff; background:#3d4a5c; } .chip.bad { background:var(--bad); } .chip.ok { background:var(--ok); }
+  .pchips { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 12px; }
+  .pchip { font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; color:#fff; background:#3d4a5c; } .pchip.bad { background:var(--bad); } .pchip.ok { background:var(--ok); }
   .chart { margin-top:4px; } .chart .t { font-size:13px; color:var(--muted); margin:10px 0 4px; display:flex; justify-content:space-between; }
   .bars { display:flex; align-items:flex-end; gap:4px; height:90px; border-bottom:1px solid var(--line); position:relative; }
   .bars .b { flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; height:100%; position:relative; }
-  .bars .b i { display:block; width:70%; max-width:34px; background:var(--accent); border-radius:4px 4px 0 0; min-height:2px; }
-  .bars.qty .b i { background:color-mix(in srgb, var(--accent) 55%, var(--card)); }
+  .bars .b i { display:block; width:70%; max-width:34px; background:var(--race); border-radius:4px 4px 0 0; min-height:2px; }
+  .bars.qty .b i { background:var(--yellow); }
   .bars .b:hover i { filter:brightness(1.15); }
   .bars .b span.tip { display:none; position:absolute; bottom:100%; background:var(--text); color:var(--bg); font-size:12px; padding:3px 7px; border-radius:6px; white-space:nowrap; z-index:2; margin-bottom:4px; }
   .bars .b:hover span.tip { display:block; }
   .bars .yours { position:absolute; left:0; right:0; border-top:2px dashed var(--bad); pointer-events:none; }
   .bars .yours span { position:absolute; right:0; top:-20px; font-size:11px; background:var(--card); color:var(--text); padding:0 4px; border:1px solid var(--line); border-radius:4px; }
   .months { display:flex; gap:4px; font-size:11px; color:var(--muted); } .months span { flex:1; text-align:center; }
-  .tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:12px; }
-  .tiles .card { margin:0; display:block; color:var(--text); } .tiles b { font-size:22px; display:block; font-weight:600; }
   .plat { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); } .plat:first-of-type { border-top:0; }
   .plat .n { flex:1; } .plat code { font-size:12px; color:var(--bad); background:color-mix(in srgb, var(--bad) 8%, var(--card)); padding:1px 6px; border-radius:4px; }
   .copy { background:none; border:1px solid var(--line); border-radius:6px; padding:4px 8px; cursor:pointer; color:var(--text); font:inherit; font-size:12px; }
   .mk { width:26px; height:26px; border-radius:7px; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:#fff; }
-  .mk.bricklink { background:#f2b705; color:#1d2430; } .mk.brickowl { background:#2f6fd1; } .mk.woocommerce { background:#7f54b3; } .mk.other { background:#6b7280; }
+  .mk.bricklink { background:#f2b705; color:#1A1A22; } .mk.brickowl { background:#2f6fd1; } .mk.woocommerce { background:#7f54b3; } .mk.other { background:#6b7280; }
   table.grid input.cell { font:inherit; font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); width:100px; text-align:right; }
-  dialog.movedlg { border:1px solid var(--line); border-radius:14px; background:var(--card); color:var(--text); padding:18px 20px; width:min(460px, calc(100vw - 32px)); }
+  dialog.movedlg { border:3px solid var(--ink); border-radius:var(--brick); box-shadow:6px 6px 0 var(--yellow); background:var(--card); color:var(--text); padding:18px 20px; width:min(460px, calc(100vw - 32px)); }
   dialog.movedlg::backdrop { background:rgba(0,0,0,.45); }
   .mv { display:grid; grid-template-columns:1fr auto 1fr; gap:10px; align-items:end; margin-bottom:12px; }
   .mv .box { min-height:40px; display:flex; align-items:center; flex-wrap:wrap; padding:6px 8px; border:1px dashed var(--line); border-radius:8px; }
@@ -62,20 +81,34 @@
 {% block content %}
 {% include "inventory/_subnav.html" %}
 <div class="card hero">{% if image %}<img src="{{ image }}" alt="" onerror="this.style.visibility='hidden'">{% endif %}
-  <div style="flex:1;min-width:0"><h2>{{ lot.item.get_item_type_display }} {{ lot.item.number }}</h2>
-    <div>{{ lot.item.name|default:"(no name yet)" }}</div>
-    <div class="muted small" style="margin-top:6px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+  <div class="hl"><h2>{{ lot.item.name|default:"(no name yet)" }}</h2>
+    <div class="hchips"><span class="chip big">{{ lot.item.get_item_type_display }} {{ lot.item.number }}</span>
       <span class="cond {{ lot.condition }}">{{ lot.condition }}</span> {{ lot.get_condition_display }}
-      {% if lot.color_id %}· <span><span class="sw" style="background:#{{ lot.color.rgb|default:'ccc' }}"></span>{{ lot.color.name }} ({{ lot.color_id }})</span>{% endif %}
-      {% if lot.completeness %}· {{ lot.get_completeness_display }}{% endif %}
-      · SKU {{ lot.variation_sku }} · lot {{ lot.pk }}</div>
-    <div class="links">{% for short, title, url in links %}<a class="{{ short }}" href="{{ url }}" target="_blank" rel="noopener" title="{{ title }}">{{ short }} ↗</a>{% endfor %}</div></div></div>
+      {% if lot.color_id %}<span><span class="sw" style="background:#{{ lot.color.rgb|default:'ccc' }}"></span>{{ lot.color.name }} ({{ lot.color_id }})</span>{% endif %}
+      {% if lot.completeness %}<span class="tag">{{ lot.get_completeness_display }}</span>{% endif %}
+      {% if not lot.is_listed %}<span class="tag warn">Stockroom</span>{% endif %}</div>
+    <div class="muted small" style="margin-top:6px">SKU {{ lot.variation_sku }} · lot {{ lot.pk }} · {% for c in location_list %}<span class="loc">{{ c }}</span>{% empty %}no location{% endfor %}</div>
+    <div class="links">{% for short, title, url in links %}<a class="{{ short }}" href="{{ url }}" target="_blank" rel="noopener" title="{{ title }}">{{ short }} ↗</a>{% endfor %}</div></div>
+  <div class="kpis">
+    <div><span>In stock</span><b>{{ quantity|floatformat:"g" }}</b>{% if ordered %}<em>{{ ordered }} reserved</em>{% endif %}</div>
+    <div><span>Your price</span><b>€{{ lot.price|floatformat:2 }}</b>{% if market.sold.qty_avg is not None %}<em>market €{{ market.sold.qty_avg|floatformat:2 }}</em>{% endif %}</div>
+    <div><span>Avg cost · margin</span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %}</b><em class="{% if margin is not None and margin < 0 %}neg{% endif %}">{% if margin is not None %}{{ margin|floatformat:0 }}% margin{% else %}no cost{% endif %}</em></div>
+    <div><span>Sell-through</span><b>{% if market.sell_through is not None %}{{ market.sell_through }}%{% else %}–{% endif %}</b><em>last 6 months</em></div>
+  </div></div>
 
 {% if lot.managed_by == "bricqer" %}<div class="card notice small">This lot still comes from Bricqer. Until the switch-over, the next Bricqer import puts back Bricqer's price, comments and quantities, so change those in Bricqer too.</div>{% endif %}
 
-<div class="cols"><div>
-
-<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="save">
+<nav class="ltabs" id="ltabs">
+  <a href="#stock" data-tab="stock">Stock &amp; price</a>
+  <a href="#price-guide" data-tab="price-guide">Price guide</a>
+  {% if lot.item.item_type in 'PM' %}<a href="#sets" data-tab="sets">Sets <span class="n">{% if related_loaded %}{{ in_sets|length }}{% else %}–{% endif %}</span></a>{% endif %}
+  {% if lot.item.item_type == 'P' %}<a href="#minifigs" data-tab="minifigs">Minifigures <span class="n">{% if related_loaded %}{{ in_minifigs|length }}{% else %}–{% endif %}</span></a>{% endif %}
+  {% if lot.item.item_type in 'SMG' %}<a href="#contains" data-tab="contains">Contains <span class="n">{% if contains_list %}{{ market.contains.lots }}{% else %}–{% endif %}</span></a>{% endif %}
+  <a href="#marketplaces" data-tab="marketplaces">Marketplaces</a>
+  <a href="#history" data-tab="history">History <span class="n">{{ movements|length|add:cost_changes|length }}</span></a>
+</nav>
+<section class="tab" id="tab-stock"><div class="cols"><div>
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="save"><input type="hidden" name="tab" value="stock">
   <div class="form">
     <label>Total quantity</label><div class="inl"><b style="font-size:18px">{{ quantity }}</b> <span class="muted small">({{ ordered }} reserved for orders) · change it under batch-level quantities</span></div>
     <label for="bulk">Bulk qty</label><div class="inl"><input class="field" id="bulk" name="bulk" type="number" min="1" value="{{ lot.bulk }}" style="max-width:120px"><span class="small muted">BrickLink minimum buy</span></div>
@@ -94,19 +127,8 @@
   </div>
   <div style="margin-top:14px"><button class="btn primary">Save</button></div></form>
 
-<dialog id="move" class="movedlg"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="move">
-  <h3 style="margin-top:0">Change location</h3>
-  <p class="small muted" style="margin-top:-6px">{{ lot.item.item_type }} {{ lot.item.number }}{% if lot.color_id %} · {{ lot.color.name }}{% endif %} · {{ lot.get_condition_display }} · {{ quantity }} pcs</p>
-  <div class="mv"><div><span class="f">Current location</span><div class="box">{% for c in location_list %}<span class="loc">{{ c }}</span>{% empty %}<span class="muted">none</span>{% endfor %}</div></div>
-    <span class="arrow">→</span>
-    <div><label class="f" for="new_location">New location</label><input class="field" id="new_location" name="new_location" placeholder="e.g. B07" autocomplete="off" required></div></div>
-  <label class="chk"><input type="radio" name="mode" value="replace" checked> Move everything to the new location</label>
-  <label class="chk"><input type="radio" name="mode" value="add"> Keep the current one and add the new one</label>
-  <p class="sum" id="movesum"></p>
-  <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="movecancel">Cancel</button><button class="btn primary" id="moveok" disabled>Confirm move</button></div>
-</form></dialog>
-
-<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="batches">
+</div><div>
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="batches"><input type="hidden" name="tab" value="stock">
   <h3>Batch-level quantities <span class="count">{{ batches|length }}</span></h3>
   <p class="small muted" style="margin-top:-4px">Each purchase keeps its own cost (EUR excl. VAT). Correct a cost or what is left of a batch here; a cost change needs a reason and also fixes the cost of pieces already sold from that batch. To spread a whole purchase again, open it.</p>
   <div class="tablecard" style="margin:0 -16px 10px;border-radius:0;border-left:0;border-right:0"><table class="grid">
@@ -120,21 +142,29 @@
   </table></div>
   {% if batches %}<div class="inl" style="display:flex;gap:8px"><input class="field" name="reason" placeholder="Reason (wrong invoice, counted, damaged…)" style="flex:1"><button class="btn">Update batches</button></div>{% endif %}</form>
 
-<div class="card"><h3>Connected marketplaces</h3>
-  {% for p in platforms %}<div class="plat"><span class="mk {{ p.channel.kind|mk_class }}">{{ p.channel.kind|mk_label }}</span>
-    <div class="n">{{ p.channel }}{% if p.listing.external_id %}<br><code>{{ p.listing.external_id }}</code>{% endif %}
-      {% if p.listing.pushed_at %}<span class="small muted"> · {{ p.listing.pushed_quantity }} at €{{ p.listing.pushed_price|floatformat:2 }}, {{ p.listing.pushed_at|date:"d/m H:i" }}</span>{% endif %}</div>
-    <span class="tag {{ p.tone }}" {% if p.tone == "ok" %}style="background:var(--ok);color:#fff"{% endif %}>{{ p.status }}</span>
-    {% if p.listing.external_id %}<button type="button" class="copy" data-copy="{{ p.listing.external_id }}" title="Copy the id">Copy id</button>{% endif %}</div>
-  {% empty %}<p class="muted small">No marketplaces set up.</p>{% endfor %}
-  {% if lot.managed_by == "bricqer" %}<p class="small muted" style="margin-bottom:0">Ids appear here once BeSync manages this lot.</p>{% endif %}</div>
+<div class="stats" style="grid-template-columns:repeat(2,1fr)">
+  <div class="card"><span class="muted small">Avg cost (FIFO) · margin</span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %} <span class="{% if margin is not None and margin < 0 %}neg{% endif %}" style="font-size:16px">{% if margin is not None %}{{ margin|floatformat:0 }}%{% endif %}</span></b><span class="small muted">margin on your price excl. VAT: €{{ net_price|floatformat:2 }}</span></div>
+  <div class="card"><span class="muted small">Stock value</span><b>€{{ sell_value|floatformat:2 }}</b><span class="small muted">cost €{{ cost_value|floatformat:2 }}</span></div>
+</div>
 
-</div><div>
+</div></div>
+<dialog id="move" class="movedlg"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="move"><input type="hidden" name="tab" value="stock">
+  <h3 style="margin-top:0">Change location</h3>
+  <p class="small muted" style="margin-top:-6px">{{ lot.item.item_type }} {{ lot.item.number }}{% if lot.color_id %} · {{ lot.color.name }}{% endif %} · {{ lot.get_condition_display }} · {{ quantity }} pcs</p>
+  <div class="mv"><div><span class="f">Current location</span><div class="box">{% for c in location_list %}<span class="loc">{{ c }}</span>{% empty %}<span class="muted">none</span>{% endfor %}</div></div>
+    <span class="arrow">→</span>
+    <div><label class="f" for="new_location">New location</label><input class="field" id="new_location" name="new_location" placeholder="e.g. B07" autocomplete="off" required></div></div>
+  <label class="chk"><input type="radio" name="mode" value="replace" checked> Move everything to the new location</label>
+  <label class="chk"><input type="radio" name="mode" value="add"> Keep the current one and add the new one</label>
+  <p class="sum" id="movesum"></p>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="movecancel">Cancel</button><button class="btn primary" id="moveok" disabled>Confirm move</button></div>
+</form></dialog>
 
-<div class="card"><h3>Pricing details <span class="r muted">{% if market.fetched_at %}Updated {{ market.fetched_at|date:"d/m/Y" }}{% endif %}</span>
-  <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="set_market">
+</section>
+<section class="tab" id="tab-price-guide"><div class="card"><h3>Pricing details <span class="r muted">{% if market.fetched_at %}Updated {{ market.fetched_at|date:"d/m/Y" }}{% endif %}</span>
+  <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="set_market"><input type="hidden" name="tab" value="price-guide">
     <select name="market" class="copy" onchange="this.form.submit()" aria-label="Market">{% for v, l in markets %}<option value="{{ v }}" {% if market.market == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
-  <form method="post" style="display:inline">{% csrf_token %}<button class="copy" name="action" value="market" title="Uses 4 of the 5,000 daily BrickLink calls">{% if market.has_data %}↻ Refresh{% else %}Load from BrickLink{% endif %}</button></form></h3>
+  <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="tab" value="price-guide"><button class="copy" name="action" value="market" title="Uses 4 of the 5,000 daily BrickLink calls">{% if market.has_data %}↻ Refresh{% else %}Load from BrickLink{% endif %}</button></form></h3>
   {% if market.has_data %}
   <div class="guide">
     <div><h4>Last 6 months sales</h4><dl>
@@ -150,8 +180,8 @@
       <dt>Avg price</dt><dd>{% if market.stock.avg is not None %}€{{ market.stock.avg|floatformat:2 }}{% else %}–{% endif %}</dd>
       <dt>Qty avg price</dt><dd>{% if market.stock.qty_avg is not None %}€{{ market.stock.qty_avg|floatformat:2 }}{% else %}–{% endif %}</dd></dl></div>
   </div>
-  <div class="chips">{% if market.sell_through is not None %}<span class="chip {% if market.sell_through < 10 %}bad{% elif market.sell_through >= 30 %}ok{% endif %}" title="Pieces sold in 6 months, against those sold plus those for sale now">Sell-through {{ market.sell_through }}%</span>{% endif %}
-    {% if market.appears and lot.item.item_type in 'PM' %}<span class="chip {% if market.appears.sets <= 3 %}ok{% endif %}">{% if market.appears.sets <= 3 %}Rare: {% endif %}in {{ market.appears.sets }} set{{ market.appears.sets|pluralize }}</span>{% endif %}</div>
+  <div class="pchips">{% if market.sell_through is not None %}<span class="pchip {% if market.sell_through < 10 %}bad{% elif market.sell_through >= 30 %}ok{% endif %}" title="Pieces sold in 6 months, against those sold plus those for sale now">Sell-through {{ market.sell_through }}%</span>{% endif %}
+    {% if market.appears and lot.item.item_type in 'PM' %}<span class="pchip {% if market.appears.sets <= 3 %}ok{% endif %}">{% if market.appears.sets <= 3 %}Rare: {% endif %}in {{ market.appears.sets }} set{{ market.appears.sets|pluralize }}</span>{% endif %}</div>
   {% if market.months %}<div class="chart">
     <div class="t"><span>Average sold price per month</span><span>your price €{{ lot.price|floatformat:2 }}</span></div>
     <div class="bars">{% for m in market.months %}<div class="b"><span class="tip">{{ m.month }}: €{{ m.avg|floatformat:2 }} avg</span><i style="height:{{ m.avg_pct }}%"></i></div>{% endfor %}
@@ -162,22 +192,25 @@
     <div class="months">{% for m in market.months %}<span>{{ m.qty }}</span>{% endfor %}</div>
   </div>{% endif %}
   <p class="small muted" style="margin-bottom:0">BrickLink price guide, {{ lot.get_condition_display|lower }}{% if lot.color_id %}, {{ lot.color.name }}{% endif %}, in EUR, {{ market.market_label|lower }}{% if market.market %} (sellers there){% endif %}. Change the default market here or in Settings.</p>
-  {% else %}<p class="muted small">Nothing loaded from BrickLink for this item yet. Press <b>Load from BrickLink</b> to fill this panel and the counts below.</p>{% endif %}
+  {% else %}<p class="muted small">Nothing loaded from BrickLink for this item yet. Press <b>Load from BrickLink</b> to fill this tab and the Sets, Minifigs and Contains tabs.</p>{% endif %}
 </div>
 
-<div class="tiles" {% if lot.item.item_type not in 'SMG' %}style="grid-template-columns:repeat(2,1fr)"{% endif %}>
-  <a class="card" href="https://www.bricklink.com/catalogItemIn.asp?{{ lot.item.item_type }}={{ lot.item.number|urlencode }}&in=M{% if lot.item.item_type == 'P' %}&colorID={{ lot.color_id }}{% endif %}" target="_blank" rel="noopener"><b>{% if market.appears %}{{ market.appears.minifigs }}{% else %}–{% endif %}</b><span class="small muted">Appears in minifigs</span></a>
-  <a class="card" href="https://www.bricklink.com/catalogItemIn.asp?{{ lot.item.item_type }}={{ lot.item.number|urlencode }}&in=S{% if lot.item.item_type == 'P' %}&colorID={{ lot.color_id }}{% endif %}" target="_blank" rel="noopener"><b>{% if market.appears %}{{ market.appears.sets }}{% else %}–{% endif %}</b><span class="small muted">Appears in sets</span></a>
-  {% if lot.item.item_type in 'SMG' %}<a class="card" href="https://www.bricklink.com/catalogItemInv.asp?{{ lot.item.item_type }}={{ lot.item.number|urlencode }}" target="_blank" rel="noopener"><b>{% if market.contains.lots %}{{ market.contains.lots }} <span class="muted" style="font-size:15px;font-weight:400">lots</span> / {{ market.contains.pieces }} <span class="muted" style="font-size:15px;font-weight:400">pcs</span>{% else %}–{% endif %}</b><span class="small muted">Item inventory</span></a>{% endif %}
-</div>
+</section>
+<section class="tab" id="tab-sets">{% if not related_loaded %}<div class="card muted small">Nothing loaded from BrickLink yet. Open <a href="#price-guide" data-tab="price-guide">Price guide</a> and press <b>Load from BrickLink</b>.</div>{% else %}<div class="rgrid">{% for r in in_sets %}<a class="card ritem" href="{% if r.lot %}{% url 'inventory:lot' r.lot %}{% else %}{{ r.url }}{% endif %}" {% if not r.lot %}target="_blank" rel="noopener"{% endif %}><span class="rimg">{% if r.image %}<img src="{{ r.image }}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">{% endif %}</span><span class="rnm">{{ r.name|default:r.no }}</span><span class="chips"><span class="chip">{{ r.type }} {{ r.no }}</span>{% if r.quantity > 1 %}<span class="chip">× {{ r.quantity }}</span>{% endif %}{% if r.lot %}<span class="tag ok">In stock</span>{% endif %}</span></a>{% empty %}<p class="muted">This item is in no set.</p>{% endfor %}</div>{% endif %}</section>
+<section class="tab" id="tab-minifigs">{% if not related_loaded %}<div class="card muted small">Nothing loaded from BrickLink yet. Open <a href="#price-guide" data-tab="price-guide">Price guide</a> and press <b>Load from BrickLink</b>.</div>{% else %}<div class="rgrid">{% for r in in_minifigs %}<a class="card ritem" href="{% if r.lot %}{% url 'inventory:lot' r.lot %}{% else %}{{ r.url }}{% endif %}" {% if not r.lot %}target="_blank" rel="noopener"{% endif %}><span class="rimg">{% if r.image %}<img src="{{ r.image }}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">{% endif %}</span><span class="rnm">{{ r.name|default:r.no }}</span><span class="chips"><span class="chip">{{ r.type }} {{ r.no }}</span>{% if r.quantity > 1 %}<span class="chip">× {{ r.quantity }}</span>{% endif %}{% if r.lot %}<span class="tag ok">In stock</span>{% endif %}</span></a>{% empty %}<p class="muted">This part is in no minifigure.</p>{% endfor %}</div>{% endif %}</section>
+<section class="tab" id="tab-contains">{% if contains_list %}<p class="muted small">{{ market.contains.lots }} lots, {{ market.contains.pieces }} pieces. Green: you have it in stock.</p>{% endif %}{% if not related_loaded %}<div class="card muted small">Nothing loaded from BrickLink yet. Open <a href="#price-guide" data-tab="price-guide">Price guide</a> and press <b>Load from BrickLink</b>.</div>{% else %}<div class="rgrid">{% for r in contains_list %}<a class="card ritem" href="{% if r.lot %}{% url 'inventory:lot' r.lot %}{% else %}{{ r.url }}{% endif %}" {% if not r.lot %}target="_blank" rel="noopener"{% endif %}><span class="rimg">{% if r.image %}<img src="{{ r.image }}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">{% endif %}</span><span class="rnm">{{ r.name|default:r.no }}</span><span class="chips"><span class="chip">{{ r.type }} {{ r.no }}</span>{% if r.quantity > 1 %}<span class="chip">× {{ r.quantity }}</span>{% endif %}{% if r.lot %}<span class="tag ok">In stock</span>{% endif %}</span></a>{% empty %}<p class="muted">No inventory on BrickLink.</p>{% endfor %}</div>{% endif %}</section>
+<section class="tab" id="tab-marketplaces"><div class="card"><h3>Connected marketplaces</h3>
+  {% for p in platforms %}<div class="plat"><span class="mk {{ p.channel.kind|mk_class }}">{{ p.channel.kind|mk_label }}</span>
+    <div class="n">{{ p.channel }}{% if p.listing.external_id %}<br><code>{{ p.listing.external_id }}</code>{% endif %}
+      {% if p.listing.pushed_at %}<span class="small muted"> · {{ p.listing.pushed_quantity }} at €{{ p.listing.pushed_price|floatformat:2 }}, {{ p.listing.pushed_at|date:"d/m H:i" }}</span>{% endif %}</div>
+    <span class="tag {{ p.tone }}" {% if p.tone == "ok" %}style="background:var(--ok);color:#fff"{% endif %}>{{ p.status }}</span>
+    {% if p.listing.external_id %}<button type="button" class="copy" data-copy="{{ p.listing.external_id }}" title="Copy the id">Copy id</button>{% endif %}</div>
+  {% empty %}<p class="muted small">No marketplaces set up.</p>{% endfor %}
+  {% if lot.managed_by == "bricqer" %}<p class="small muted" style="margin-bottom:0">Ids appear here once BeSync manages this lot.</p>{% endif %}</div>
 
-<div class="stats" style="grid-template-columns:repeat(2,1fr)">
-  <div class="card"><span class="muted small">Avg cost (FIFO) · margin</span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %} <span class="{% if margin is not None and margin < 0 %}neg{% endif %}" style="font-size:16px">{% if margin is not None %}{{ margin|floatformat:0 }}%{% endif %}</span></b><span class="small muted">margin on your price excl. VAT: €{{ net_price|floatformat:2 }}</span></div>
-  <div class="card"><span class="muted small">Stock value</span><b>€{{ sell_value|floatformat:2 }}</b><span class="small muted">cost €{{ cost_value|floatformat:2 }}</span></div>
-</div>
-
-<details class="card hist" {% if movements|length < 8 %}open{% endif %}><summary>Audit log <span class="count">{{ movements|length|add:cost_changes|length }}</span></summary>
-  <div class="tablecard" style="margin:10px -16px -14px;border-radius:0 0 12px 12px;border-left:0;border-right:0;border-bottom:0"><table class="grid"><tr><th>When</th><th>What</th><th class="num">Change</th><th>Reference / reason</th></tr>
+</section>
+<section class="tab" id="tab-history"><div class="card"><h3>Audit log</h3>
+  <div class="tablecard" style="margin:0 -18px -16px;border-radius:0 0 14px 14px;border-left:0;border-right:0;border-bottom:0"><table class="grid"><tr><th>When</th><th>What</th><th class="num">Change</th><th>Reference / reason</th></tr>
   {% for m in movements %}<tr><td class="small">{{ m.at|date:"d/m/Y H:i" }}</td>
     <td>{{ m.get_kind_display }}{% if m.kind == "move" %}: {% if m.from_location %}<span class="loc">{{ m.from_location }}</span>{% endif %}{% if m.from_location and m.to_location %} → {% endif %}{% if m.to_location %}<span class="loc">{{ m.to_location }}</span>{% endif %}{% endif %}</td>
     <td class="num {% if m.quantity < 0 %}neg{% elif m.quantity > 0 %}pos{% endif %}">{% if m.quantity %}{{ m.quantity|stringformat:"+d" }}{% endif %}</td>
@@ -185,9 +218,7 @@
   {% empty %}<tr><td colspan="4" class="muted">Nothing yet.</td></tr>{% endfor %}
   {% for c in cost_changes %}{% if forloop.first %}<tr><th colspan="4">Cost corrections</th></tr>{% endif %}<tr><td class="small">{{ c.at|date:"d/m/Y H:i" }}</td><td>Cost, batch {{ c.batch_id }}</td><td class="num">€{{ c.new_unit_cost|floatformat:4 }}</td><td class="small">was {% if c.old_unit_cost is not None %}€{{ c.old_unit_cost|floatformat:4 }}{% else %}no cost{% endif %} · {{ c.reason }}{% if c.user %} <span class="muted">({{ c.user }})</span>{% endif %}</td></tr>{% endfor %}
   {% for p in prices %}{% if forloop.first %}<tr><th colspan="4">Price changes</th></tr>{% endif %}<tr><td class="small">{{ p.at|date:"d/m/Y H:i" }}</td><td>Price</td><td class="num">€{{ p.new_price|floatformat:2 }}</td><td class="small">was €{{ p.old_price|floatformat:2 }} · {{ p.source }}</td></tr>{% endfor %}
-  </table></div></details>
-
-</div></div>
+  </table></div></div></section>
 {{ location_list|json_script:"locs" }}
 <script>
   const dlg = document.getElementById('move'), newLoc = document.getElementById('new_location'), sum = document.getElementById('movesum'), ok = document.getElementById('moveok');
@@ -202,6 +233,17 @@
   document.getElementById('movebtn').addEventListener('click', () => { dlg.showModal(); newLoc.focus(); moveSummary(); });
   document.getElementById('movecancel').addEventListener('click', () => dlg.close());
   newLoc.addEventListener('input', moveSummary); dlg.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', moveSummary));
+  // Tabs like BL Metrics: the address keeps the tab (#price-guide), so a refresh or a save comes back to it.
+  const tabs = [...document.querySelectorAll('#ltabs a')];
+  function show(name) {
+    if (!tabs.some(a => a.dataset.tab === name)) name = 'stock';
+    tabs.forEach(a => a.classList.toggle('on', a.dataset.tab === name));
+    document.querySelectorAll('section.tab').forEach(s => s.hidden = s.id !== 'tab-' + name);
+  }
+  document.addEventListener('click', e => { const a = e.target.closest('[data-tab]'); if (!a) return;
+    e.preventDefault(); history.replaceState(null, '', '#' + a.dataset.tab); show(a.dataset.tab); });
+  window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
   document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => {
     navigator.clipboard?.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy id', 1500); });
   }));

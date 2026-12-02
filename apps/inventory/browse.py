@@ -1,7 +1,8 @@
 """Queries behind the Inventory pages: the lot list with its filters, and the totals above it."""
 
 import re
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from django.db.models import DecimalField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum, Value
@@ -104,6 +105,11 @@ def lots(f: Filters):
         qs = qs.annotate(first_location=Subquery(
             LotLocation.objects.filter(lot=OuterRef("pk")).order_by("location__code").values("location__code")[:1]))
     return qs.select_related("item", "color").order_by(*order)
+
+
+def type_counts(f: Filters) -> dict[str, int]:
+    """Lots per item type with every filter applied except the type itself (for the tabs above the list)."""
+    return dict(Counter(t for t in lots(replace(f, type="")).values_list("item__item_type", flat=True)))
 
 
 @dataclass

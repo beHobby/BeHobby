@@ -1,13 +1,25 @@
 {% extends "sales/base.html" %}
 {% load sales_tags %}
 {% block title %}Inventory{% endblock %}
-{% block header %}<h1>BeSync</h1>{% endblock %}
+{% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
-  .lot { display:grid; grid-template-columns:52px minmax(180px,2fr) minmax(120px,1fr) 34px minmax(80px,.8fr) 64px 76px 76px 64px 14px;
+  .lot { display:grid; grid-template-columns:52px minmax(180px,2fr) minmax(120px,1fr) 34px minmax(80px,.8fr) 80px 76px 80px 64px 14px;
          align-items:center; gap:10px; padding:8px 14px; border-top:1px solid var(--line); color:var(--text); }
-  .lot.head { border-top:0; font-size:12px; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); font-weight:600; padding-top:10px; padding-bottom:10px; }
-  .lot:not(.head):hover { background:color-mix(in srgb, var(--accent-soft) 45%, transparent); }
-  .lot .it b { font-weight:600; } .lot .it span { display:block; color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lot.head { border-top:2px solid var(--ink); font-family:var(--title); font-size:14px; font-weight:500; color:var(--muted); padding-top:10px; padding-bottom:10px; background:#FAF8F3; }
+  .lot.head a { color:var(--muted); } .lot.head a:hover { color:var(--ink); text-decoration:none; } .lot.head a.on { color:var(--ink); font-weight:700; }
+  .lot .nm { display:block; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lot .chips { display:flex; gap:5px; align-items:center; margin-top:3px; flex-wrap:wrap; }
+  .chip { font-size:12px; font-weight:700; padding:0 7px; border-radius:6px; border:1.5px solid #CFC9BA; color:var(--muted); background:#fff; }
+  .fpanel { padding:14px 16px 6px; } .fpanel .search { border:2px solid #CFC9BA; } .fpanel[hidden] { display:none; }
+  .phead { align-items:center; } .linkbtn { background:none; border:0; font-family:var(--title); font-weight:500; font-size:15px; color:var(--ink); cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:8px; }
+  .ttabs { display:flex; gap:0; margin:4px 0 14px; border-bottom:2px solid var(--line); overflow-x:auto; }
+  .ttabs a { flex:1; text-align:center; padding:10px 14px; color:var(--muted); font-family:var(--title); font-weight:500; white-space:nowrap; border-bottom:3px solid transparent; margin-bottom:-2px; }
+  .ttabs a:hover { color:var(--ink); text-decoration:none; } .ttabs a.on { color:var(--ink); font-weight:700; border-bottom-color:var(--yellow); } .ttabs span { color:var(--muted); font-weight:500; }
+  .total { display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:10px; align-items:center; padding:14px 18px; background:var(--pale); }
+  .total b { font-family:var(--title); font-size:18px; } .total .title { font-size:16px; letter-spacing:.5px; } .total > span { font-size:13px; line-height:1.35; }
+  @media (max-width:700px) { .total { grid-template-columns:1fr 1fr; } }
+  .lot:not(.head):hover { background:#FFFAEA; text-decoration:none; }
+  .lot .it { min-width:0; }
   .lot .col { display:flex; align-items:center; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .lot .q { font-weight:700; }
   .lot .go { color:var(--muted); }
@@ -23,22 +35,16 @@
 </style>{% endblock %}
 {% block content %}
 <div class="phead"><div class="t"><h2>Inventory</h2>
-  <p class="muted">{{ totals.lots|floatformat:"g" }} lot{{ totals.lots|pluralize }} · {{ totals.units|floatformat:"g" }} pieces{% if f.active %} matching your filters{% endif %}</p></div></div>
+  <p class="muted">{{ totals.lots|floatformat:"g" }} lot{{ totals.lots|pluralize }} · {{ totals.units|floatformat:"g" }} pieces{% if f.active %} matching your filters{% endif %}</p></div>
+  <button type="button" class="linkbtn" id="togglefilters"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg> <span>Hide filters</span></button>
+  <a class="btn primary" href="{% url 'inventory:add' %}">＋ Add stock</a></div>
 {% include "inventory/_subnav.html" %}
 
-<div class="stats">
-  <div class="card"><span class="muted small">Lots</span><b>{{ totals.lots|floatformat:"g" }}</b></div>
-  <div class="card"><span class="muted small">Pieces</span><b>{{ totals.units|floatformat:"g" }}</b></div>
-  <div class="card"><span class="muted small">Selling value</span><b>€{{ totals.sell_value|floatformat:"0g" }}</b></div>
-  <div class="card"><span class="muted small">Cost (FIFO)</span><b>€{{ totals.cost_value|floatformat:"0g" }}</b>
-    {% if totals.units_without_cost %}<span class="small" style="color:var(--warn)">{{ totals.units_without_cost|floatformat:"g" }} pieces without cost</span>{% endif %}</div>
-</div>
-
-<form method="get" id="filters">
-  <input class="search" type="search" name="q" value="{{ f.q }}" placeholder="Search item number, name, colour or location (e.g. 3001 red, P3001, A12)" autocomplete="off">
+<form method="get" id="filters" class="card fpanel">
+  {% if f.type %}<input type="hidden" name="type" value="{{ f.type }}">{% endif %}
+  <input class="search" type="search" name="q" value="{{ f.q }}" placeholder="Filter: item number, name, colour or location (e.g. 3001 red, P3001, A12)" autocomplete="off">
   <div class="tools">
-    <select name="type" {% if f.type %}class="on"{% endif %}><option value="">All types</option>{% for v, l in types %}<option value="{{ v }}" {% if f.type == v %}selected{% endif %}>{{ l }}s</option>{% endfor %}</select>
-    <select name="condition" {% if f.condition %}class="on"{% endif %}><option value="">New and used</option><option value="N" {% if f.condition == "N" %}selected{% endif %}>New</option><option value="U" {% if f.condition == "U" %}selected{% endif %}>Used</option></select>
+    <select name="condition" {% if f.condition %}class="on"{% endif %}><option value="">Any condition</option><option value="N" {% if f.condition == "N" %}selected{% endif %}>New</option><option value="U" {% if f.condition == "U" %}selected{% endif %}>Used</option></select>
     <select name="stock" {% if f.stock != "in" %}class="on"{% endif %}>{% for v, l in stocks %}<option value="{{ v }}" {% if f.stock == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
     <select name="listed" {% if f.listed %}class="on"{% endif %}><option value="">Listed and stockroom</option><option value="listed" {% if f.listed == "listed" %}selected{% endif %}>Listed for sale</option><option value="stockroom" {% if f.listed == "stockroom" %}selected{% endif %}>Stockroom only</option></select>
     <select name="managed" {% if f.managed %}class="on"{% endif %}><option value="">Bricqer and BeSync lots</option><option value="bricqer" {% if f.managed == "bricqer" %}selected{% endif %}>Still in Bricqer</option><option value="own" {% if f.managed == "own" %}selected{% endif %}>Added in BeSync</option></select>
@@ -48,16 +54,27 @@
   </div>
 </form>
 
+<nav class="ttabs">{% for v, label, n in tabs %}<a href="?{{ base_query }}{% if v %}type={{ v }}{% endif %}" {% if f.type == v %}class="on"{% endif %}>{{ label }} <span>({{ n|floatformat:"g" }})</span></a>{% endfor %}</nav>
+
 <div class="tablecard">
-  <div class="lot head"><span></span><span>Item</span><span>Colour</span><span>Cond.</span><span>Location</span><span class="num">Qty</span><span class="num">Price</span><span class="num">Avg cost</span><span class="num">Margin</span><span></span></div>
+  <div class="total"><b class="title">TOTAL</b>
+    <span><b>{{ totals.units|floatformat:"g" }}</b> pieces<br><b>{{ totals.lots|floatformat:"g" }}</b> lots</span>
+    <span><b>€{{ totals.sell_value|floatformat:"2g" }}</b><br><span class="muted">selling value</span></span>
+    <span><b>€{{ totals.cost_value|floatformat:"2g" }}</b><br><span class="muted">cost (FIFO){% if totals.units_without_cost %} · <span style="color:var(--warn)">{{ totals.units_without_cost|floatformat:"g" }} pieces without cost</span>{% endif %}</span></span></div>
+  <div class="lot head"><span></span>
+    {% with s=f.sort %}<a href="?{{ sort_query }}sort=item" {% if s == "item" %}class="on"{% endif %}>Item{% if s == "item" %} ↑{% endif %}</a><span>Colour</span><span>Cond.</span>
+    <a href="?{{ sort_query }}sort=location" {% if s == "location" %}class="on"{% endif %}>Location{% if s == "location" %} ↑{% endif %}</a>
+    <a class="num" href="?{{ sort_query }}sort=qty" {% if s == "qty" %}class="on"{% endif %}>{% if s == "qty" %}↓ {% endif %}Your qty</a>
+    <a class="num" href="?{{ sort_query }}sort=price" {% if s == "price" %}class="on"{% endif %}>{% if s == "price" %}↓ {% endif %}Price</a>{% endwith %}
+    <span class="num">Avg cost</span><span class="num">Margin</span><span></span></div>
   {% for lot in rows %}
   <a class="lot{% if not lot.qty %} zero{% endif %}" href="{% url 'inventory:lot' lot.pk %}">
     <span class="img">{% if lot.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ lot.image }}" alt="" loading="lazy">{% endif %}</span>
-    <span class="it"><b>{{ lot.item.item_type }} {{ lot.item.number }}</b>{% if lot.completeness %} <span class="tag" style="display:inline">{{ lot.get_completeness_display }}</span>{% endif %}{% if not lot.is_listed %} <span class="tag warn" style="display:inline">Stockroom</span>{% endif %}<span>{{ lot.item.name|default:"–" }}</span></span>
+    <span class="it"><span class="nm">{{ lot.item.name|default:"–" }}</span><span class="chips"><span class="chip">{{ lot.item.item_type }} {{ lot.item.number }}</span>{% if lot.completeness %}<span class="tag">{{ lot.get_completeness_display }}</span>{% endif %}{% if not lot.is_listed %}<span class="tag warn">Stockroom</span>{% endif %}</span></span>
     <span class="col" data-cond="{{ lot.condition }}">{% if lot.color_id %}<span class="sw" style="background:#{{ lot.color.rgb|default:'ccc' }}"></span>{{ lot.color.name }}{% else %}<span class="muted">–</span>{% endif %}</span>
     <span class="cd"><span class="cond {{ lot.condition }}">{{ lot.condition }}</span></span>
     <span class="locs">{% for c in lot.codes %}<span class="loc">{{ c }}</span>{% empty %}<span class="muted small">no location</span>{% endfor %}</span>
-    <span class="q num">{{ lot.qty }}</span>
+    <span class="q num">{{ lot.qty|floatformat:"g" }}</span>
     <span class="pr num">€{{ lot.price|floatformat:2 }}</span>
     <span class="cost num muted">{% if lot.avg_cost is not None %}€{{ lot.avg_cost|floatformat:3 }}{% else %}–{% endif %}</span>
     <span class="mg num {% if lot.margin is not None and lot.margin < 0 %}neg{% endif %}">{% if lot.margin is not None %}{{ lot.margin|floatformat:0 }}%{% else %}<span class="muted">–</span>{% endif %}</span>
@@ -74,5 +91,11 @@
 <script>
   const form = document.getElementById('filters');
   form.querySelectorAll('select').forEach(s => s.addEventListener('change', () => form.submit()));
+  // Hide filters (remembered on this device), like BL Metrics.
+  const tog = document.getElementById('togglefilters');
+  const setHidden = h => { form.hidden = h; tog.querySelector('span').textContent = h ? 'Show filters' : 'Hide filters'; };
+  let hidden = false; try { hidden = localStorage.getItem('besync.hideFilters') === '1'; } catch (e) {}
+  setHidden(hidden);
+  tog.addEventListener('click', () => { setHidden(!form.hidden); try { localStorage.setItem('besync.hideFilters', form.hidden ? '1' : '0'); } catch (e) {} });
 </script>
 {% endblock %}

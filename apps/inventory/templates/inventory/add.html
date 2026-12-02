@@ -1,13 +1,13 @@
 {% extends "sales/base.html" %}
 {% block title %}Add stock · Inventory{% endblock %}
-{% block header %}<h1>BeSync</h1>{% endblock %}
+{% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
   .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:12px; } @media (max-width:700px) { .steps { grid-template-columns:1fr; } }
   .steps .card { margin:0; } .steps b { display:flex; align-items:center; gap:8px; margin-bottom:4px; }
-  .steps .n { display:inline-flex; width:24px; height:24px; border-radius:999px; align-items:center; justify-content:center; background:var(--accent); color:#fff; font-size:13px; }
+  .steps .n { display:inline-flex; width:24px; height:24px; border-radius:999px; align-items:center; justify-content:center; background:var(--yellow); color:var(--ink); border:2px solid var(--ink); font-family:var(--title); font-size:13px; }
   .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; } @media (max-width:600px) { .row { grid-template-columns:1fr; } }
-  .drop { display:block; border:2px dashed var(--line); border-radius:12px; padding:22px; text-align:center; margin-bottom:12px; cursor:pointer; }
-  .drop:hover, .drop.over { border-color:var(--accent); background:var(--accent-soft); }
+  .drop { display:block; background:#fff; border:3px dashed #B9B2A2; border-radius:var(--brick); padding:22px; text-align:center; margin-bottom:12px; cursor:pointer; }
+  .drop:hover, .drop.over { border-color:var(--ink); background:var(--pale); }
   .drop input { display:block; margin:10px auto 0; }
   .draft { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); color:var(--text); } .draft:first-of-type { border-top:0; }
   .draft .t { flex:1; }
