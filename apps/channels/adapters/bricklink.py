@@ -82,6 +82,11 @@ def _when(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
+def _numbered(batches) -> list[dict]:
+    """BrickLink returns order items as a list of batches; keep which batch each item came in."""
+    return [{**i, "_batch": n} for n, batch in enumerate(batches, start=1) for i in batch]
+
+
 class BrickLinkAdapter(ChannelAdapter):
     service = "bricklink"
 
@@ -145,13 +150,13 @@ class BrickLinkAdapter(ChannelAdapter):
             order_id = s["order_id"]
             detail = self._call("GET", f"/orders/{order_id}", label="/orders/{id}")
             batches = self._call("GET", f"/orders/{order_id}/items", label="/orders/{id}/items") or []
-            orders.append(self._order(detail, [i for batch in batches for i in batch]))
+            orders.append(self._order(detail, _numbered(batches)))
         return orders
 
     def fetch_order(self, ref: str) -> RemoteOrder:
         detail = self._call("GET", f"/orders/{ref}", label="/orders/{id}")
         batches = self._call("GET", f"/orders/{ref}/items", label="/orders/{id}/items") or []
-        return self._order(detail, [i for batch in batches for i in batch])
+        return self._order(detail, _numbered(batches))
 
     @staticmethod
     def _order(d: dict, items: list[dict]) -> RemoteOrder:
@@ -201,6 +206,7 @@ class BrickLinkAdapter(ChannelAdapter):
                     quantity=int(i.get("quantity", 0)),
                     unit_price=dec(i.get("unit_price_final", i.get("unit_price"))),
                     description=i.get("item", {}).get("name", "")[:300],
+                    batch=i.get("_batch", 1),
                 )
                 for i in items
             ],

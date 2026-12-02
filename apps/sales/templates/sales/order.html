@@ -34,6 +34,13 @@
   .cond-N { color:var(--bad); } .cond-U { color:var(--accent); }
   .pq { display:inline-block; min-width:72px; text-align:center; padding:3px 10px; border-radius:999px; background:#6b7280; color:#fff; font-weight:700; font-size:13px; }
   .pq.done { background:var(--ok); } .pq.short { background:var(--warn); }
+  .stat { width:100%; border-collapse:collapse; margin-top:16px; }
+  .stat th, .stat td { padding:8px 6px; border-top:1px solid var(--line); text-align:right; }
+  .stat th { font-weight:600; } .stat td:first-child { text-align:left; color:var(--muted); }
+  details.batch > summary, #add > summary { cursor:pointer; list-style:none; } details.batch > summary::-webkit-details-marker { display:none; }
+  .addrow { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0; border-top:1px solid var(--line); }
+  .addrow > span { flex:1; min-width:200px; }
+  .addrow select { font:inherit; padding:8px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); }
   .warnbox { border-color:var(--warn); }
   main { max-width:1500px; }
   .layout { display:grid; grid-template-columns: 250px minmax(0,1fr); gap:20px; align-items:start; }
@@ -59,6 +66,7 @@
   <span class="mk {{ order.channel.kind|mk_class }}">{{ order.channel.kind|mk_label }}</span>
   <div class="grow"><h1>{{ order.channel }} #{{ order.channel_order_ref|default:order.number }}</h1>
     <div class="sub">
+      {% if order.payment_state == "partial" %}<span class="pill warn">Partially paid</span>{% endif %}
       {% if order.hold_reason %}<span class="pill warn">On hold</span>
       {% elif order.status == S.AWAITING_PAYMENT %}<span class="pill muted">Unpaid</span>
       {% elif order.status == S.TO_PICK %}{% if card.to_pick == 0 %}<span class="pill ok">Picked</span>{% elif card.incomplete %}<span class="pill warn">Incomplete</span>{% else %}<span class="pill">Ready</span>{% endif %}
@@ -140,9 +148,9 @@
       <button class="btn primary" name="action" value="ship">Mark as shipped</button></form>{% endif %}
   </div>
 
-  <div class="card"><h3>Administration</h3>
+  <div class="card"><h3>Order summary</h3>
     <div class="kv">
-      <span class="k">Method:</span><span>{{ order.payment_method|default:"–" }} {% if order.paid_at %}<span class="tag" title="{{ order.paid_at|date:'d/m/Y H:i' }}">Paid</span>{% else %}<span class="tag" style="background:var(--line);color:var(--text)">Unpaid</span>{% endif %}</span>
+      <span class="k">Method:</span><span>{{ order.payment_method|default:"–" }} {% if order.payment_state == "paid" %}<span class="tag">Paid</span>{% elif order.payment_state == "partial" %}<span class="tag" style="background:var(--warn)">Partially paid</span>{% else %}<span class="tag" style="background:var(--line);color:var(--text)">Unpaid</span>{% endif %}</span>
       <span class="k">Subtotal:</span><span>{{ order.subtotal|floatformat:2 }}</span>
       {% if order.shipping %}<span class="k">Shipping:</span><span>{{ order.shipping|floatformat:2 }}</span>{% endif %}
       {% if order.insurance %}<span class="k">Insurance:</span><span>{{ order.insurance|floatformat:2 }}</span>{% endif %}
@@ -150,16 +158,30 @@
       {% if order.discount %}<span class="k">Discount:</span><span>−{{ order.discount|floatformat:2 }}</span>{% endif %}
       {% if order.vat_amount %}<span class="k">VAT:</span><span>{{ order.vat_amount|floatformat:2 }}</span>{% endif %}
       <span class="k"><b>Total:</b></span><span><b>{% if order.currency == "EUR" %}€{% endif %}{{ order.grand_total|floatformat:2 }}{% if order.currency != "EUR" %} {{ order.currency }}{% endif %}</b></span>
-      {% if order.paid_at %}<span class="k">Paid on:</span><span>{{ order.paid_at|date:"d/m/Y H:i" }}</span>{% endif %}
-    </div></div>
+      {% for p in order.payments.all %}<span class="k">{% if forloop.first %}Payments:{% endif %}</span><span>{{ p.amount|floatformat:2 }} · {{ p.method|default:p.provider }} · {{ p.paid_at|date:"d/m/Y" }}</span>{% endfor %}
+      {% if order.payment_state == "partial" %}<span class="k" style="color:var(--warn)"><b>Outstanding:</b></span><span style="color:var(--warn)"><b>{{ order.outstanding|floatformat:2 }}</b></span>{% endif %}
+    </div>
+    <table class="stat"><tr><th></th><th>New</th><th>Used</th><th>Total</th></tr>
+      <tr><td>Lots:</td>{% for n in summary.lots %}<td>{{ n }}</td>{% endfor %}</tr>
+      <tr><td>Items:</td>{% for n in summary.items %}<td>{{ n }}</td>{% endfor %}</tr></table>
+    {% if order.payment_state != "paid" %}
+    <details style="margin-top:12px"><summary class="small" style="cursor:pointer">Record a payment</summary>
+    <form method="post" action="{% url 'sales:order_action' order.pk %}" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">{% csrf_token %}
+      <input type="text" name="amount" inputmode="decimal" value="{{ order.outstanding|floatformat:2 }}" aria-label="Amount">
+      <input type="text" name="method" value="{{ order.payment_method }}" placeholder="Method (PayPal, bank…)" aria-label="Method">
+      <input type="date" name="date" aria-label="Date">
+      <button class="btn" name="action" value="payment">Record payment</button></form></details>{% endif %}
+  </div>
 </div>
 
-<div class="card"><h3>Items <span class="count">{{ rows|length }}</span> <span class="small muted">{{ card.picked }} of {{ card.units }} picked</span></h3>
+{% for bt in batches %}
+<details class="card batch" open><summary><h3 style="display:inline">Batch {{ bt.n }}</h3> <span class="count">{{ bt.rows|length }}</span>
+  <span class="small muted">{{ bt.summary.items.2 }} item{{ bt.summary.items.2|pluralize }} · new {{ bt.summary.items.0 }} · used {{ bt.summary.items.1 }}</span></summary>
 <div style="overflow-x:auto"><table class="items">
   <tr><th></th><th>Item</th><th class="hide-sm">Colour</th><th>Condition</th><th class="num">P / Q</th><th class="num hide-sm">Qty left</th><th class="hide-sm">Bin</th><th class="num">Price</th></tr>
-  {% for l, d, left in rows %}<tr>
+  {% for l, d, left in bt.rows %}<tr>
     <td>{% if d.image %}<img src="{{ d.image }}" alt="" loading="lazy">{% endif %}</td>
-    <td>{% if l.lot_id %}{{ l.lot.item.get_item_type_display }} {{ d.item }}<div class="nm">{{ d.name }}</div>
+    <td>{% if l.lot_id %}{{ l.lot.item.get_item_type_display }} {{ d.item }}<div class="nm">{{ d.name }}{% if l.remote.added_by %} · <span style="color:var(--accent)">added by {{ l.remote.added_by }}</span>{% endif %}</div>
         {% else %}<b>{{ l.description }}</b><div class="nm">{% if l.remote_label %}{{ l.remote_label }} · {% endif %}<span style="color:var(--warn)">not linked to our stock</span></div>{% endif %}</td>
     <td class="hide-sm">{% if l.lot_id and l.lot.color_id %}<span class="colp" style="background:#{{ l.lot.color.rgb|default:'cccccc' }};color:{% if l.lot.color.rgb|is_dark %}#fff{% else %}#1d2430{% endif %}">{{ l.lot.color.name }}</span>{% endif %}</td>
     <td class="cond-{% if l.lot_id %}{{ l.lot.condition }}{% else %}{{ l.remote.condition }}{% endif %}">{{ d.condition|default:"" }}{% if not l.lot_id and l.remote.condition %}{% if l.remote.condition == "N" %}New{% else %}Used{% endif %}{% endif %}</td>
@@ -169,6 +191,29 @@
     <td class="num">{{ l.unit_price|floatformat:2 }}</td></tr>
   {% endfor %}
 </table></div>
-<p class="small muted">P / Q: picked / ordered. Qty left: units of that lot in stock. Bin: where the lot is stored.</p></div>
+<table class="stat" style="max-width:420px"><tr><th style="text-align:left">This batch</th><th>New</th><th>Used</th><th>Total</th></tr>
+  <tr><td>Lots:</td>{% for n in bt.summary.lots %}<td>{{ n }}</td>{% endfor %}</tr>
+  <tr><td>Items:</td>{% for n in bt.summary.items %}<td>{{ n }}</td>{% endfor %}</tr></table>
+</details>
+{% endfor %}
+<p class="small muted">P / Q: picked / ordered. Qty left: units of that lot in stock. Bin: where the lot is stored.</p>
+
+<details class="card" id="add" {% if find %}open{% endif %}><summary><h3 style="display:inline">Add items</h3> <span class="small muted">e.g. extra parts the buyer asked for by email</span></summary>
+  <form method="get" action="#add" class="inline" style="display:flex;gap:8px;margin:12px 0">
+    <input type="search" name="find" value="{{ find }}" placeholder="Item number or name (3001, Brick 2 x 4)" style="flex:1">
+    <button class="btn">Search stock</button></form>
+  {% if find and not found %}<p class="muted">No lot in stock matches "{{ find }}".</p>{% endif %}
+  {% for lot in found %}
+  <form method="post" action="{% url 'sales:order_action' order.pk %}" class="addrow">{% csrf_token %}
+    <input type="hidden" name="lot" value="{{ lot.pk }}">
+    <span><b>{{ lot.item.number }}</b> {{ lot.item.name }}<br><span class="small muted">{% if lot.color_id %}{{ lot.color.name }} · {% endif %}{{ lot.get_condition_display }} · {{ lot.q }} in stock</span></span>
+    <input type="number" name="quantity" value="1" min="1" max="{{ lot.q }}" inputmode="numeric" style="width:80px" aria-label="Quantity">
+    <input type="text" name="price" value="{{ lot.price|floatformat:2 }}" inputmode="decimal" style="width:90px" aria-label="Unit price">
+    <select name="batch" aria-label="Batch">{% for bt in batches %}<option value="{{ bt.n }}">Batch {{ bt.n }}</option>{% endfor %}
+      <option value="{{ next_batch }}" selected>New batch {{ next_batch }}</option></select>
+    <button class="btn soft" name="action" value="add_item">Add</button></form>
+  {% endfor %}
+  <p class="small muted">Adding here only changes BeSync: add the items on {{ order.channel }} too so the buyer is charged.</p>
+</details>
 </div></div>
 {% endblock %}

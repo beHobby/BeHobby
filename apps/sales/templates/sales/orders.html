@@ -8,6 +8,7 @@
   details.group > summary h2 { margin:0; font-size:17px; font-weight:600; flex:1; }
   .order { display:grid; grid-template-columns: 28px 30px 92px minmax(160px,1.4fr) minmax(190px,1fr) 56px minmax(90px,.8fr) 120px 80px 16px;
            align-items:center; gap:12px; padding:12px 16px; border-top:1px solid var(--line); color:var(--text); }
+  .order[data-href] { cursor:pointer; } .order .cb { cursor:default; align-self:stretch; display:flex; align-items:center; }
   .order:hover { background:color-mix(in srgb, var(--accent-soft) 45%, transparent); }
   .order:has(input:checked) { background:var(--accent-soft); }
   .order input[type=checkbox] { width:20px; height:20px; }
@@ -62,25 +63,25 @@
   <summary><span class="chev">⌃</span><h2>{{ label }} <span class="count">{{ cards|length }}</span></h2>
     {% if key == "to_pick" and cards %}<button type="button" class="btn soft" id="selall">Select all</button>{% endif %}</summary>
   {% for c in cards %}
-  <{% if key == "to_pick" %}label{% else %}a href="{% url 'sales:order' c.order.pk %}"{% endif %} class="order" data-ch="{{ c.order.channel }}"
+  <{% if key == "to_pick" %}div data-href="{% url 'sales:order' c.order.pk %}"{% else %}a href="{% url 'sales:order' c.order.pk %}"{% endif %} class="order" data-ch="{{ c.order.channel }}"
       data-s="{{ c.order.number }} {{ c.order.channel_order_ref }} {{ c.order.buyer_name }} {{ c.order.shipping_address.country_id }}">
-    <span class="cb">{% if key == "to_pick" %}<input type="checkbox" name="order" value="{{ c.order.pk }}" data-lots="{{ c.lots }}" data-units="{{ c.to_pick }}" data-sec="{{ c.seconds }}">{% endif %}</span>
+    <span class="cb">{% if key == "to_pick" %}<input type="checkbox" title="Select to pick together" aria-label="Select order {{ c.order.number }} to pick" name="order" value="{{ c.order.pk }}" data-lots="{{ c.lots }}" data-units="{{ c.to_pick }}" data-sec="{{ c.seconds }}">{% endif %}</span>
     <span class="mk-c"><span class="mk {{ c.order.channel.kind|mk_class }}" title="{{ c.order.channel }}">{{ c.order.channel.kind|mk_label }}</span></span>
     <span class="when" title="{{ c.order.ordered_at|date:'d/m/Y H:i' }}">{{ c.order.ordered_at|ago }}</span>
-    <span class="ref"><b>{{ c.order.channel }} #{{ c.order.channel_order_ref|default:c.order.number }}</b><span>{% if c.order.buyer_name %}{{ c.order.buyer_name }} · {% endif %}#{{ c.order.number }}</span></span>
+    <span class="ref"><b>{% if key == "to_pick" %}<a href="{% url 'sales:order' c.order.pk %}" style="color:inherit">{% endif %}{{ c.order.channel }} #{{ c.order.channel_order_ref|default:c.order.number }}{% if key == "to_pick" %}</a>{% endif %}</b><span>{% if c.order.buyer_name %}{{ c.order.buyer_name }} · {% endif %}#{{ c.order.number }}</span></span>
     <span class="act-c">{% if key == "to_pick" %}<button class="act" formaction="{% url 'sales:order_action' c.order.pk %}" name="action" value="pick">Open order in picker →</button>
       {% elif key == "waiting" %}<span class="act">Mark as paid →</span>
       {% elif key == "on_hold" %}<span class="act">{{ c.order.hold_reason }}{% if c.order.hold_until %} · {{ c.order.hold_until|date:"d/m" }}{% endif %}</span>
       {% elif key == "to_pack" %}<span class="act">Pack order →</span>{% else %}<span class="act">Mark as shipped →</span>{% endif %}</span>
     <span class="cty">🌐 {{ c.order.shipping_address.country_id|default:"–" }}</span>
     <span class="pay" title="{{ c.order.payment_method }}">{{ c.order.payment_method|default:"–" }}</span>
-    <span class="pill-c">{% if key == "waiting" %}<span class="pill muted">Unpaid</span>
+    <span class="pill-c">{% if c.order.payment_state == "partial" %}<span class="pill warn">Part paid</span>{% elif key == "waiting" %}<span class="pill muted">Unpaid</span>
       {% elif key == "on_hold" %}<span class="pill warn">On hold</span>
       {% elif key == "to_pick" %}{% if c.missing %}<span class="pill bad">Stock short</span>{% elif c.incomplete %}<span class="pill warn">Incomplete</span>{% else %}<span class="pill ready">Ready</span>{% endif %}
       {% elif key == "to_pack" %}<span class="pill ok">Picked</span>{% else %}<span class="pill ok">Packed</span>{% endif %}</span>
     <span class="amt">{% if c.order.currency == "EUR" %}€{{ c.value|floatformat:2 }}{% else %}{{ c.value|floatformat:2 }} {{ c.order.currency }}{% endif %}</span>
     <span class="go">›</span>
-  </{% if key == "to_pick" %}label{% else %}a{% endif %}>
+  </{% if key == "to_pick" %}div{% else %}a{% endif %}>
   {% empty %}<p class="muted small empty">None.</p>{% endfor %}
   {% if key == "to_pick" and cards %}<div class="bar"><div class="sum" id="sum">Select orders to pick together.</div>
     <button class="btn primary" id="go" disabled>Pick</button></div>{% endif %}
@@ -99,6 +100,14 @@
     go.disabled = !on.length; go.textContent = on.length ? `Pick ${on.length} order${on.length > 1 ? 's' : ''}` : 'Pick';
   }
   boxes.forEach(b => b.addEventListener('change', update)); update();
+  // A row opens its order; only the checkbox (and its cell) selects it for picking, the button opens the picker.
+  document.querySelectorAll('.order[data-href]').forEach(row => row.addEventListener('click', e => {
+    if (e.target.closest('.cb, button, a, input')) {
+      if (e.target.classList.contains('cb')) { const b = e.target.querySelector('input'); b.checked = !b.checked; update(); }
+      return;
+    }
+    location.href = row.dataset.href;
+  }));
   const selall = document.getElementById('selall');
   if (selall) selall.addEventListener('click', e => {
     e.preventDefault();

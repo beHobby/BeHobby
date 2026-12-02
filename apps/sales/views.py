@@ -1,5 +1,5 @@
 from django.contrib import messages
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.contrib.admin.views.decorators import staff_member_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -148,6 +148,30 @@ def pick_print(request, pk):
         "orders": orders, "lines": lines, "total_qty": sum(l.quantity for l in lines), "now": timezone.now()})
 
 
+def _summary(lines) -> dict:
+    """Lots and items per condition: {"lots": (new, used, total), "items": (...)}."""
+    stats = {"N": [0, 0], "U": [0, 0]}
+    for l in lines:
+        cond = l.lot.condition if l.lot_id else (l.remote or {}).get("condition")
+        if cond in stats:
+            stats[cond][0] += 1
+            stats[cond][1] += l.quantity
+    return {"lots": (stats["N"][0], stats["U"][0], stats["N"][0] + stats["U"][0]),
+            "items": (stats["N"][1], stats["U"][1], stats["N"][1] + stats["U"][1])}
+
+
+def _describe_line(line, bins) -> dict:
+    """Like picking._describe, but lines not linked to a lot still get the platform's picture."""
+    from types import SimpleNamespace
+
+    d = picking._describe(line, bins)
+    rd = line.remote or {}
+    if not line.lot_id and rd.get("item_type") and rd.get("number"):
+        d["image"] = picking.image_url(SimpleNamespace(item_type=rd["item_type"], number=rd["number"]),
+                                       rd.get("color_id") or 0)
+    return d
+
+
 @staff_member_required
 def order(request, pk):
     from apps.inventory.models import Lot
@@ -159,7 +183,18 @@ def order(request, pk):
     bins = picking.bins_for({l.lot_id for l in lines if l.lot_id})
     stock = dict(Lot.objects.filter(pk__in={l.lot_id for l in lines if l.lot_id}).annotate(
         q=Sum("batches__quantity_remaining")).values_list("pk", "q"))
-    rows = [(l, picking._describe(l, bins), stock.get(l.lot_id)) for l in lines]
+    rows = [(l, _describe_line(l, bins), stock.get(l.lot_id)) for l in lines]
+    summary = _summary(lines)
+    batches = []
+    for n in sorted({l.batch for l in lines}):
+        brows = [row for row in rows if row[0].batch == n]
+        batches.append({"n": n, "rows": brows, "summary": _summary([r[0] for r in brows])})
+    found = []
+    find = request.GET.get("find", "").strip()
+    if find:
+        found = list(Lot.objects.filter(Q(item__number__iexact=find) | Q(item__name__icontains=find))
+                     .select_related("item", "color").annotate(q=Sum("batches__quantity_remaining"))
+                     .filter(q__gt=0).order_by("item__number", "color__name", "condition")[:40])
     weight = sum((l.lot.item.weight_g or 0) * l.quantity for l in lines if l.lot_id)
     last_pick = order.pick_sessions.exclude(user=None).select_related("user").order_by("-started_at").first()
     username = ""
@@ -167,7 +202,8 @@ def order(request, pk):
         username = (order.customer.channel_usernames or {}).get(order.channel.kind, "")
     return render(request, "sales/order.html", {
         "order": order, "rows": rows, "card": picker._card(order), "shipments": order.shipments.all(),
-        "S": SalesOrder.Status, "weight": weight, "groups": picker.order_groups(request.user), "stages": STAGES, "picked_by": last_pick.user if last_pick else None,
+        "S": SalesOrder.Status, "weight": weight, "summary": summary, "batches": batches,
+        "find": find, "found": found, "next_batch": max((l.batch for l in lines), default=0) + 1, "groups": picker.order_groups(request.user), "stages": STAGES, "picked_by": last_pick.user if last_pick else None,
         "username": username,
         "phone": next((a.phone for a in (order.shipping_address, order.billing_address) if a and a.phone), ""),
         "unlinked": sum(1 for l in lines if not l.lot_id),
@@ -186,12 +222,39 @@ def order_action(request, pk):
         if session:
             return redirect("sales:pick", pk=session.pk)
         messages.warning(request, "Nothing left to pick, the order isn't paid, or it is on hold.")
-    elif action == "paid":
-        if order.status == SalesOrder.Status.AWAITING_PAYMENT:
-            order.status = SalesOrder.Status.TO_PICK
-            order.paid_at = order.paid_at or timezone.now()
-            order.save(update_fields=["status", "paid_at", "updated_at"])
-            messages.success(request, f"Order #{order.number} marked as paid.")
+    elif action in ("paid", "payment"):
+        from datetime import datetime, time
+        from decimal import Decimal, InvalidOperation
+
+        from .models import Payment
+
+        try:
+            amount = Decimal((request.POST.get("amount") or str(order.outstanding)).replace(",", "."))
+        except InvalidOperation:
+            amount = Decimal("-1")
+        method = (request.POST.get("method") or order.payment_method or "Manual").strip()[:30]
+        day = request.POST.get("date") or ""
+        try:
+            when = timezone.make_aware(datetime.combine(datetime.fromisoformat(day).date(), time(12)))
+        except (TypeError, ValueError):
+            when = timezone.now()
+        if amount <= 0 and action == "payment":
+            messages.warning(request, "Enter an amount above 0.")
+        else:
+            if amount > 0:
+                Payment.objects.create(order=order, provider="manual", method=method, currency=order.currency,
+                                       amount=amount, paid_at=when)
+            fields = ["updated_at"]
+            if order.status == SalesOrder.Status.AWAITING_PAYMENT and order.outstanding <= 0:
+                order.status = SalesOrder.Status.TO_PICK
+                fields.append("status")
+            if not order.paid_at:
+                order.paid_at = when
+                fields.append("paid_at")
+            order.save(update_fields=fields)
+            messages.success(request, f"Order #{order.number} marked as paid." if amount <= 0 else
+                             f"Payment of {amount:.2f} {order.currency} recorded" + (
+                f"; {order.outstanding:.2f} still outstanding." if order.outstanding > 0 else ": fully paid."))
     elif action == "hold":
         reason = request.POST.get("reason", "").strip()[:200] or "Pre-order"
         order.hold_reason = reason
@@ -208,6 +271,26 @@ def order_action(request, pk):
         n = relink_order(order)
         messages.success(request, f"{n} line{'s' if n != 1 else ''} linked to stock." if n else
                          "No more lines could be linked: the items aren't in our stock.")
+    elif action == "add_item":
+        from decimal import Decimal, InvalidOperation
+
+        from apps.inventory.models import Lot
+
+        lot = Lot.objects.filter(pk=_int(request.POST.get("lot"))).select_related("item").first()
+        qty = _int(request.POST.get("quantity"))
+        try:
+            price = Decimal(request.POST.get("price", "").replace(",", "."))
+        except InvalidOperation:
+            price = None
+        batch = _int(request.POST.get("batch")) or 1
+        if lot is None or not qty or qty < 1 or price is None or price < 0:
+            messages.warning(request, "Choose an item, a quantity of 1 or more and a price.")
+        else:
+            OrderLine.objects.create(order=order, lot=lot, quantity=qty, unit_price=price, batch=batch,
+                                     description=(lot.item.name or lot.item.number)[:300],
+                                     remote={"added_by": request.user.username})
+            messages.success(request, f"Added {qty} × {lot.item.number} to batch {batch}. "
+                             f"Add it on {order.channel} too, so the buyer is charged.")
     elif action == "pull":
         from apps.channels.credentials import MissingCredentials
         from apps.channels.http import ChannelUnavailable

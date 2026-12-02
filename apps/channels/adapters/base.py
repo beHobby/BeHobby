@@ -40,6 +40,7 @@ class RemoteOrderLine:
     description: str = ""
     completeness: str = ""
     sku: str = ""
+    batch: int = 1  # BrickLink: a buyer can add a second batch to an order
 
 
 @dataclass
