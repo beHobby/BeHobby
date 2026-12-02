@@ -234,3 +234,23 @@ def test_settings_save_filters_and_order_page_shows_history(staff, orders):
     SalesOrder.objects.filter(pk=orders[1].pk).update(ordered_at=datetime(2026, 11, 22, tzinfo=timezone.utc))
     assert b"1 earlier order" in staff.get(f"/orders/order/{orders[1].pk}/").content
     assert b"First order" in staff.get(f"/orders/order/{orders[0].pk}/").content
+
+
+def test_pre_order_on_hold_is_not_pickable_until_released(staff, orders):
+    first = orders[0]
+    url = f"/orders/order/{first.pk}/"
+    staff.post(url + "action/", {"action": "hold", "reason": "Pre-order", "until": "2027-01-15"})
+    first.refresh_from_db()
+    assert (first.hold_reason, str(first.hold_until)) == ("Pre-order", "2027-01-15")
+    groups = picker.order_groups()
+    assert [c.order for c in groups["on_hold"]] == [first] and first not in [c.order for c in groups["to_pick"]]
+    assert picker.start([first.pk]) is None
+    page = staff.get("/orders/").content.decode()
+    assert page.index('id="waiting"') < page.index('id="on_hold"') < page.index('id="to_pick"') \
+        < page.index('id="to_pack"') < page.index('id="packed"')
+    assert "Pre-order · 15/01" in page
+    assert b"Release: ready to pick" in staff.get(url).content
+    staff.post(url + "action/", {"action": "release"})
+    first.refresh_from_db()
+    assert first.hold_reason == "" and first.hold_until is None
+    assert first in [c.order for c in picker.order_groups()["to_pick"]]

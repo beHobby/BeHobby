@@ -74,8 +74,9 @@ def _card(order) -> OrderCard:
 
 
 def order_groups(user=None) -> dict[str, list[OrderCard]]:
-    """Open orders by stage: waiting for payment, to pick (paid), picked (to pack), packed (to ship)."""
-    groups = {"waiting": [], "to_pick": [], "to_pack": [], "packed": []}
+    """Open orders by stage, in process order: waiting for payment, on hold (e.g. pre-orders), to pick (paid),
+    picked (to pack), packed (to ship)."""
+    groups = {"waiting": [], "on_hold": [], "to_pick": [], "to_pack": [], "packed": []}
     per_lot = seconds_per_lot(user)
     short_lots = set(missing_stock())
     S = SalesOrder.Status
@@ -84,6 +85,8 @@ def order_groups(user=None) -> dict[str, list[OrderCard]]:
         card = _card(order)
         if order.status == S.AWAITING_PAYMENT:
             groups["waiting"].append(card)
+        elif order.hold_reason and order.status == S.TO_PICK:
+            groups["on_hold"].append(card)
         elif order.status == S.PACKED:
             groups["packed"].append(card)
         elif card.to_pick > 0:
@@ -97,7 +100,7 @@ def order_groups(user=None) -> dict[str, list[OrderCard]]:
 
 
 def pickable(order_ids) -> list[SalesOrder]:
-    orders = _orders(SalesOrder.objects.filter(pk__in=order_ids, status=SalesOrder.Status.TO_PICK))
+    orders = _orders(SalesOrder.objects.filter(pk__in=order_ids, status=SalesOrder.Status.TO_PICK, hold_reason=""))
     return [o for o in orders if _card(o).to_pick > 0]
 
 

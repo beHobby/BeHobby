@@ -13,7 +13,7 @@
 {% block content %}
 <div class="grid">
   <div class="card"><div class="muted small">Status</div>
-    <b>{{ order.get_status_display }}</b>{% if card.incomplete %} <span class="badge warn">Incomplete</span>{% endif %}
+    <b>{{ order.get_status_display }}</b>{% if order.hold_reason %} <span class="badge warn">On hold: {{ order.hold_reason }}{% if order.hold_until %}, expected {{ order.hold_until|date:"d/m/Y" }}{% endif %}</span>{% endif %}{% if card.incomplete %} <span class="badge warn">Incomplete</span>{% endif %}
     <div class="small muted">Ordered {{ order.ordered_at|date:"d/m/Y H:i" }}{% if order.paid_at %} · paid {{ order.paid_at|date:"d/m/Y" }}{% endif %}</div>
     <div>{{ card.picked }} of {{ card.units }} items picked · {{ card.value|floatformat:2 }} {{ order.currency }}</div></div>
   <div class="card"><div class="muted small">Customer</div>
@@ -29,7 +29,9 @@
   {% if order.status == S.AWAITING_PAYMENT %}
     <form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}<button class="btn" name="action" value="paid">Mark as paid</button></form>
   {% endif %}
-  {% if order.status == S.TO_PICK and card.to_pick %}
+  {% if order.hold_reason %}
+    <form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}<button class="btn primary" name="action" value="release">Release: ready to pick</button></form>
+  {% elif order.status == S.TO_PICK and card.to_pick %}
     <form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}<button class="btn primary" name="action" value="pick">Open in picker</button></form>
   {% endif %}
   {% if order.status == S.TO_PICK %}
@@ -38,6 +40,12 @@
   {% endif %}
   <a class="btn soft" href="{% url 'sales:packing_list' order.pk %}" target="_blank">Packing list</a>
 </div>
+{% if order.status == S.AWAITING_PAYMENT or order.status == S.TO_PICK %}{% if not order.hold_reason %}
+<details style="margin-top:10px"><summary class="small">Put on hold (pre-order, waiting for stock)</summary>
+<form method="post" action="{% url 'sales:order_action' order.pk %}" class="ship">{% csrf_token %}
+  <input type="text" name="reason" value="Pre-order" maxlength="200">
+  <label class="small muted">Expected <input type="date" name="until"></label>
+  <button class="btn" name="action" value="hold">Put on hold</button></form></details>{% endif %}{% endif %}
 {% if order.status == S.PACKED %}
 <form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}
   <div class="ship"><input type="text" name="carrier" placeholder="Carrier (bpost, PostNL…)">
