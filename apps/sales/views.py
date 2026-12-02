@@ -2,6 +2,7 @@ import json
 from django.contrib import messages
 from django.db.models import Q, Sum
 from django.contrib.admin.views.decorators import staff_member_required
+from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -180,7 +181,19 @@ def audit(request, pk, location_pk):
 def picker_settings(request):
     from apps.channels.market import MARKETS  # channels depend on sales; import late
 
+    from apps.channels import pricing as channel_pricing
+
     prefs = picker.settings_for(request.user)
+    if request.method == "POST" and request.POST.get("action") == "marketplace_pricing":
+        try:
+            changed = channel_pricing.set_percentages(
+                {int(k[4:]): v for k, v in request.POST.items() if k.startswith("pct_")})
+        except ValueError as exc:
+            messages.warning(request, str(exc))
+        else:
+            messages.success(request, ("Marketplace pricing saved: " + ", ".join(changed) + ".") if changed
+                             else "Marketplace pricing: nothing changed.")
+        return redirect(reverse("sales:settings") + "#marketplace-pricing")
     if request.method == "POST":
         if request.POST.get("labels") in PickerSettings.Labels.values:
             prefs.labels = request.POST["labels"]
@@ -196,7 +209,7 @@ def picker_settings(request):
         return redirect(request.POST.get("next") or "sales:orders")
     return render(request, "sales/settings.html", {
         "prefs": prefs, "Labels": PickerSettings.Labels, "Confirm": PickerSettings.Confirm,
-        "markets": MARKETS,
+        "markets": MARKETS, "marketplaces": channel_pricing.percentages(),
         "next": request.GET.get("next", "")})
 
 

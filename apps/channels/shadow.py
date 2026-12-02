@@ -20,7 +20,7 @@ from apps.inventory.models import Lot
 from .adapters import ChannelAdapter
 from .matching import LotMatcher
 from .models import Channel, Listing
-from .pricing import channel_price, channel_rule, rounding_tie_alternative
+from .pricing import bricqer_tie_alternative, channel_price, channel_rule, rounding_tie_alternative
 
 EXAMPLES = 20000  # differences kept per kind in the job summary (all, in practice)
 
@@ -176,6 +176,8 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
             report.quantity_differences.append({**desc, "lot_id": lot_id, "our_quantity": expected})
         expected_price = channel_price(lot.price, channel, rule)
         tie = rounding_tie_alternative(lot.price, channel, rule)
+        if tie is None and lot.managed_by == Lot.ManagedBy.BRICQER:
+            tie = bricqer_tie_alternative(expected_price)  # the price came from Bricqer + 10%, see from_bricqer
         if (channel.currency == "EUR" and abs(expected_price - r.price) > price_tolerance
                 and not (tie is not None and abs(tie - r.price) <= price_tolerance)):
             report.price_differences.append({**desc, "lot_id": lot_id, "our_price": _money(expected_price),

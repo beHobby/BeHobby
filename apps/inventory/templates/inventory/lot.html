@@ -96,7 +96,7 @@
     <div><span>Sell-through</span><b>{% if market.sell_through is not None %}{{ market.sell_through }}%{% else %}–{% endif %}</b><em>last 6 months</em></div>
   </div></div>
 
-{% if lot.managed_by == "bricqer" %}<div class="card notice small">This lot still comes from Bricqer. Until the switch-over, the next Bricqer import puts back Bricqer's price, comments and quantities, so change those in Bricqer too.</div>{% endif %}
+{% if lot.managed_by == "bricqer" %}<div class="card notice small">This lot still comes from Bricqer. Until the switch-over, the next Bricqer import puts back Bricqer's price, comments and quantities, so change those in Bricqer too. BeSync shows the price buyers see: Bricqer's price + its 10%.</div>{% endif %}
 
 <nav class="ltabs" id="ltabs">
   <a href="#stock" data-tab="stock">Stock &amp; price</a>

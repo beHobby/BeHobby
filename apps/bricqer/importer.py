@@ -30,6 +30,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.catalog.models import CatalogItem, Color, ItemType
+from apps.channels.pricing import from_bricqer
 from apps.inventory.models import Location, Lot, LotLocation, StockBatch, StockMovement
 from apps.purchasing.models import Completeness, Purchase, PurchaseLine, Supplier, SupplierAlias
 
@@ -208,7 +209,8 @@ def import_export(path: Path, *, correction_purchases: set[int] | None = None, r
             if is_correction:
                 report.correction_purchases.append(purchase_no)
 
-        price = _decimal(row["Price"]) or Decimal("0")
+        base_price = _decimal(row["Price"]) or Decimal("0")  # Bricqer's price, before its 10% per platform
+        price = from_bricqer(base_price)
         definition_no = int(row["(Definition #)"])
         lot = lots.get(definition_no)
         completeness = row["Completeness"].strip()
@@ -270,12 +272,12 @@ def import_export(path: Path, *, correction_purchases: set[int] | None = None, r
         report.units_received += quantity
         report.units_remaining += remaining
         report.units_remaining_by_type[item_type.label] += remaining
-        report.value_at_price += price * remaining
+        report.value_at_price += base_price * remaining  # matches Bricqer's own stock value
         if unit_cost is None:
             report.rows_without_cost += 1
         else:
             report.value_at_cost += unit_cost * remaining
-            if item_type == ItemType.SET and unit_cost > price:
+            if item_type == ItemType.SET and unit_cost > base_price:
                 report.set_batches_cost_above_price += 1
 
     return report
@@ -329,7 +331,7 @@ def _refresh(rows, lots, locations, report: ImportReport, force: bool):
         if lot is None or lot.managed_by != Lot.ManagedBy.BRICQER:
             continue
         changed = []
-        price = _decimal(row["Price"]) or Decimal("0")
+        price = from_bricqer(_decimal(row["Price"]) or Decimal("0"))
         if price != lot.price:
             lot.price = price
             changed.append("price")
