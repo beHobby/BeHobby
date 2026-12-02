@@ -34,6 +34,9 @@
   .cond-N { color:var(--bad); } .cond-U { color:var(--accent); }
   .pq { display:inline-block; min-width:72px; text-align:center; padding:3px 10px; border-radius:999px; background:#6b7280; color:#fff; font-weight:700; font-size:13px; }
   .pq.done { background:var(--ok); } .pq.short { background:var(--warn); }
+  .stat { width:100%; border-collapse:collapse; margin-top:16px; }
+  .stat th, .stat td { padding:8px 6px; border-top:1px solid var(--line); text-align:right; }
+  .stat th { font-weight:600; } .stat td:first-child { text-align:left; color:var(--muted); }
   .warnbox { border-color:var(--warn); }
   main { max-width:1500px; }
   .layout { display:grid; grid-template-columns: 250px minmax(0,1fr); gap:20px; align-items:start; }
@@ -140,7 +143,7 @@
       <button class="btn primary" name="action" value="ship">Mark as shipped</button></form>{% endif %}
   </div>
 
-  <div class="card"><h3>Administration</h3>
+  <div class="card"><h3>Order summary</h3>
     <div class="kv">
       <span class="k">Method:</span><span>{{ order.payment_method|default:"–" }} {% if order.paid_at %}<span class="tag" title="{{ order.paid_at|date:'d/m/Y H:i' }}">Paid</span>{% else %}<span class="tag" style="background:var(--line);color:var(--text)">Unpaid</span>{% endif %}</span>
       <span class="k">Subtotal:</span><span>{{ order.subtotal|floatformat:2 }}</span>
@@ -151,7 +154,11 @@
       {% if order.vat_amount %}<span class="k">VAT:</span><span>{{ order.vat_amount|floatformat:2 }}</span>{% endif %}
       <span class="k"><b>Total:</b></span><span><b>{% if order.currency == "EUR" %}€{% endif %}{{ order.grand_total|floatformat:2 }}{% if order.currency != "EUR" %} {{ order.currency }}{% endif %}</b></span>
       {% if order.paid_at %}<span class="k">Paid on:</span><span>{{ order.paid_at|date:"d/m/Y H:i" }}</span>{% endif %}
-    </div></div>
+    </div>
+    <table class="stat"><tr><th></th><th>New</th><th>Used</th><th>Total</th></tr>
+      <tr><td>Lots:</td>{% for n in summary.lots %}<td>{{ n }}</td>{% endfor %}</tr>
+      <tr><td>Items:</td>{% for n in summary.items %}<td>{{ n }}</td>{% endfor %}</tr></table>
+  </div>
 </div>
 
 <div class="card"><h3>Items <span class="count">{{ rows|length }}</span> <span class="small muted">{{ card.picked }} of {{ card.units }} picked</span></h3>

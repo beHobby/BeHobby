@@ -172,6 +172,14 @@ def order(request, pk):
     stock = dict(Lot.objects.filter(pk__in={l.lot_id for l in lines if l.lot_id}).annotate(
         q=Sum("batches__quantity_remaining")).values_list("pk", "q"))
     rows = [(l, _describe_line(l, bins), stock.get(l.lot_id)) for l in lines]
+    stats = {"N": [0, 0], "U": [0, 0]}
+    for l in lines:
+        cond = l.lot.condition if l.lot_id else (l.remote or {}).get("condition")
+        if cond in stats:
+            stats[cond][0] += 1
+            stats[cond][1] += l.quantity
+    summary = {"lots": (stats["N"][0], stats["U"][0], stats["N"][0] + stats["U"][0]),
+               "items": (stats["N"][1], stats["U"][1], stats["N"][1] + stats["U"][1])}
     weight = sum((l.lot.item.weight_g or 0) * l.quantity for l in lines if l.lot_id)
     last_pick = order.pick_sessions.exclude(user=None).select_related("user").order_by("-started_at").first()
     username = ""
@@ -179,7 +187,7 @@ def order(request, pk):
         username = (order.customer.channel_usernames or {}).get(order.channel.kind, "")
     return render(request, "sales/order.html", {
         "order": order, "rows": rows, "card": picker._card(order), "shipments": order.shipments.all(),
-        "S": SalesOrder.Status, "weight": weight, "groups": picker.order_groups(request.user), "stages": STAGES, "picked_by": last_pick.user if last_pick else None,
+        "S": SalesOrder.Status, "weight": weight, "summary": summary, "groups": picker.order_groups(request.user), "stages": STAGES, "picked_by": last_pick.user if last_pick else None,
         "username": username,
         "phone": next((a.phone for a in (order.shipping_address, order.billing_address) if a and a.phone), ""),
         "unlinked": sum(1 for l in lines if not l.lot_id),

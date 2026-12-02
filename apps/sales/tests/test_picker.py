@@ -308,3 +308,10 @@ def test_unlinked_line_shows_platform_picture(staff, orders):
                              remote={"item_type": "S", "number": "76342-1", "condition": "N"})
     page = staff.get(f"/orders/order/{orders[0].pk}/").content.decode()
     assert "https://img.bricklink.com/ItemImage/SN/0/76342-1.png" in page
+
+
+def test_order_summary_counts_lots_and_items_by_condition(staff, orders):
+    page = staff.get(f"/orders/order/{orders[0].pk}/").content.decode()
+    assert "Order summary" in page and "Administration" not in page
+    assert "<td>Lots:</td><td>0</td><td>2</td><td>2</td>" in page  # set + part, both used
+    assert "<td>Items:</td><td>0</td><td>31</td><td>31</td>" in page
