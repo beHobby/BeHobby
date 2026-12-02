@@ -88,11 +88,24 @@ def inventory(request):
             if lot.avg_cost is not None and lot.price else None
     params = request.GET.copy()
     params.pop("page", None)
+    by_type = browse.type_counts(f)
+    tabs = [("", "All", sum(by_type.values()))] + [(v, label + "s", by_type[v]) for v, label in ItemType.choices
+                                                     if by_type.get(v) or f.type == v]
     return render(request, "inventory/list.html", {
-        "f": f, "page": page, "rows": rows, "totals": browse.totals(qs),
+        "f": f, "page": page, "rows": rows, "totals": browse.totals(qs), "tabs": tabs,
         "types": ItemType.choices, "stocks": browse.STOCK_FILTERS, "sorts": browse.SORTS,
         "query": params.urlencode(), "drafts": _drafts(),
+        "base_query": _without(request.GET, "page", "type"), "sort_query": _without(request.GET, "page", "sort"),
     })
+
+
+def _without(get, *names) -> str:
+    """The current filters as a query string, minus some parameters (for the type tabs and column sorting)."""
+    params = get.copy()
+    for name in names:
+        params.pop(name, None)
+    text = params.urlencode()
+    return text + "&" if text else ""
 
 
 @staff_member_required

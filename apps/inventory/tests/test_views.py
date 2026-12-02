@@ -34,6 +34,15 @@ def test_list_shows_stock_with_totals_and_filters(staff, stock):
     assert [lot.pk for lot in staff.get(reverse("inventory:list"), {"location": "B"}).context["rows"]] == [stock["part"].pk]
 
 
+def test_type_tabs_count_lots_with_the_other_filters(staff, stock):
+    resp = staff.get(reverse("inventory:list"), {"type": "P", "condition": "U"})
+    assert [(v, n) for v, _, n in resp.context["tabs"]] == [("", 2), ("S", 1), ("P", 1)]
+    assert [lot.pk for lot in resp.context["rows"]] == [stock["part"].pk]
+    assert resp.context["base_query"] == "condition=U&"  # the tabs keep the filters but not the type
+    page = resp.content.decode()
+    assert 'href="?condition=U&amp;type=S"' in page and "Hide filters" in page
+
+
 def test_sold_out_filter(staff, stock):
     stock["part"].batches.update(quantity_remaining=0)
     assert [lot.pk for lot in staff.get(reverse("inventory:list")).context["rows"]] == [stock["set"].pk]

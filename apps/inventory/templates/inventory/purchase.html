@@ -1,7 +1,7 @@
 {% extends "sales/base.html" %}
 {% load sales_tags %}
 {% block title %}Purchase #{{ purchase.number }} · Inventory{% endblock %}
-{% block header %}<h1>BeSync</h1>{% endblock %}
+{% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
   .row4 { display:grid; grid-template-columns:2fr 1fr 2fr 1fr; gap:10px; } @media (max-width:820px) { .row4 { grid-template-columns:1fr 1fr; } }
   table.grid input.cell { font:inherit; font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); width:90px; text-align:right; }
@@ -9,7 +9,7 @@
   table.grid input.cell.missing { border-color:var(--warn); background:color-mix(in srgb, var(--warn) 12%, var(--card)); }
   table.grid tr.off td { opacity:.45; }
   table.grid td.it b { font-weight:600; white-space:nowrap; } table.grid td.it span { display:block; color:var(--muted); font-size:13px; max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .bar { position:sticky; bottom:0; display:flex; flex-wrap:wrap; align-items:center; gap:10px; background:var(--card); border:2px solid var(--accent-soft);
+  .bar { position:sticky; bottom:0; display:flex; flex-wrap:wrap; align-items:center; gap:10px; background:var(--card); border:2px solid var(--ink);
          border-radius:12px; padding:12px 16px; box-shadow:0 -6px 20px rgba(0,0,0,.06); }
   .bar .sum { flex:1; min-width:200px; } .bar .sum b { display:block; } .bar .del { background:none; border:0; color:var(--bad); font:inherit; cursor:pointer; padding:8px; }
   .ok { color:var(--ok); } .warnc { color:var(--warn); }
