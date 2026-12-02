@@ -323,4 +323,6 @@ def test_bricklink_messages_feedback_and_remarks_are_kept_once(bl_channel, stock
 def test_woo_customer_note_is_kept(woo_channel, stock):
     import_orders(woo_channel, WooCommerceAdapter(woo_channel, session=FakeSession().add(
         "GET", r"/orders$", [WOO_ORDER | {"customer_note": "Separate bags please"}])))
-    assert SalesOrder.objects.get().notes_for_picking() == ["Buyer: Separate bags please"]
+    order = SalesOrder.objects.get()
+    assert order.buyer_note == "Separate bags please"
+    assert order.notes_for_picking() == []  # only internal notes show while picking

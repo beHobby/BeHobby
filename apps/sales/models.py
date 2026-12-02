@@ -125,9 +125,8 @@ class SalesOrder(TimeStamped):
         return sum((p.amount for p in payments), 0)
 
     def notes_for_picking(self) -> list[str]:
-        """What the picker should see: the buyer's note and our internal notes."""
-        notes = [f"Buyer: {self.buyer_note}"] if self.buyer_note.strip() else []
-        return notes + [m.body for m in self.messages.all() if m.kind == OrderMessage.Kind.INTERNAL]
+        """What the picker should see: our internal notes only."""
+        return [m.body for m in self.messages.all() if m.kind == OrderMessage.Kind.INTERNAL]
 
     @property
     def has_batches(self) -> bool:
