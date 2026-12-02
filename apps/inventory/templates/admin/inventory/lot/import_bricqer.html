@@ -7,7 +7,7 @@
 {% endblock %}
 {% block content %}
 <p>Export your inventory from Bricqer as an <strong>unconsolidated CSV</strong> and upload it here. New batches are added;
-lots Bricqer still manages get its current prices, comments, bins and quantities, and batches no longer in the
+lots Bricqer still manages get its current prices, comments, locations and quantities, and batches no longer in the
 file (sold out) go to 0. A file that would empty more than 20% of the batches in stock is refused, unless you tick
 "partial file is OK".</p>
 <form method="post" enctype="multipart/form-data">{% csrf_token %}

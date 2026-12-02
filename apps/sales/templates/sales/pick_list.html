@@ -4,7 +4,7 @@
 <h1>Pick list</h1>
 <div class="meta">{{ now|date:"d/m/Y H:i" }} · {{ orders|length }} order{{ orders|length|pluralize }}: {% for o in orders %}#{{ o.number }}{% if not forloop.last %}, {% endif %}{% endfor %} · {{ lines|length }} lot{{ lines|length|pluralize }}, {{ total_qty }} item{{ total_qty|pluralize }}</div>
 <table>
-  <thead><tr><th class="tick"></th><th>Bin</th><th class="img"></th><th>Item</th><th>Colour / condition</th><th style="text-align:right">Qty</th><th>Orders</th></tr></thead>
+  <thead><tr><th class="tick"></th><th>Location</th><th class="img"></th><th>Item</th><th>Colour / condition</th><th style="text-align:right">Qty</th><th>Orders</th></tr></thead>
   <tbody>
   {% for l in lines %}
   <tr>

@@ -370,7 +370,7 @@ def set_quantity(lot, value: int, mode: str, user=None, reason="") -> int:
 
     total = value + in_trays(lot) if mode == "left" else value
     return set_lot_quantity(lot, total, reference=f"picker:{mode}", user=user,
-                            reason=reason or ("Left in bin after picking" if mode == "left" else "Total corrected"))
+                            reason=reason or ("Left in location after picking" if mode == "left" else "Total corrected"))
 
 
 def bin_contents(location) -> list[tuple]:
@@ -389,7 +389,7 @@ def audit_bin(location, counts: dict[int, int], user=None) -> list[tuple]:
     for lot, expected in bin_contents(location):
         if lot.pk in counts and counts[lot.pk] != expected:
             changed.append((lot, set_quantity(lot, counts[lot.pk], "left", user=user,
-                                              reason=f"Bin audit {location.code}")))
+                                              reason=f"Location audit {location.code}")))
     return changed
 
 

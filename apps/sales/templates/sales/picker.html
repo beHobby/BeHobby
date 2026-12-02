@@ -62,7 +62,7 @@
   <select name="condition" {% if prefs.condition %}class="on"{% endif %} onchange="this.form.submit()" aria-label="Condition">
     <option value="">All conditions</option><option value="N" {% if prefs.condition == "N" %}selected{% endif %}>New only</option>
     <option value="U" {% if prefs.condition == "U" %}selected{% endif %}>Used only</option></select>
-  <input type="text" name="bins" value="{{ prefs.bins }}" placeholder="All locations (or bins: A, B)" size="22" aria-label="Bins starting with" onchange="this.form.submit()">
+  <input type="text" name="bins" value="{{ prefs.bins }}" placeholder="All locations (or starting with: A, B)" size="22" aria-label="Locations starting with" onchange="this.form.submit()">
   <label class="chk"><input type="checkbox" name="reverse" value="1" {% if prefs.reverse_route %}checked{% endif %} onchange="this.form.submit()"> Reverse route</label>
 </form>
 <form method="get"><input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="country" value="{{ country }}"><input type="hidden" name="sort" value="{{ sort }}">
@@ -82,7 +82,7 @@
       {% if c.to_pick %}<span class="tick">✓</span>{% endif %}</span></span>
 </label>
 {% endwith %}{% empty %}
-<div class="card empty muted">No orders to pick{% if prefs.filtered %} in your route (condition or bins){% endif %}{% if q or country %} with these filters{% endif %}.</div>
+<div class="card empty muted">No orders to pick{% if prefs.filtered %} in your route (condition or locations){% endif %}{% if q or country %} with these filters{% endif %}.</div>
 {% endfor %}
 
 <div class="pbar"><div class="sum"><b>{{ cards|length }} order{{ cards|length|pluralize }} total</b>

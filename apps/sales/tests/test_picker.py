@@ -167,7 +167,7 @@ def test_pick_screen_options_and_bin_audit(staff, orders, stock):
     session = picker.start([o.pk for o in orders])
     url = f"/orders/pick/{session.pk}/"
     page = staff.get(url).content.decode()
-    assert "Count bin A01" in page and "catalogitem.page?P=3001#T=S&amp;C=11" in page
+    assert "Count location A01" in page and "catalogitem.page?P=3001#T=S&amp;C=11" in page
     assert "brickowl.com/search/catalog?query=3001" in page
     step = picker.current(session)
     staff.post(url, {"action": "set_qty", "lot": step.lot.pk, "mode": "total", "value": "90"})
@@ -478,3 +478,15 @@ def test_picker_page_all_orders_can_pick_unpaid_and_on_hold(staff, orders):
     assert set(PickSession.objects.get().orders.values_list("pk", flat=True)) == {first.pk, second.pk}
     # without "all", unpaid / on hold orders are still refused
     assert picker.start([first.pk, second.pk]) is None
+
+
+def test_pick_box_shows_batch_when_order_has_several(staff, orders, stock):
+    from apps.sales.models import OrderLine
+
+    first = orders[0]
+    OrderLine.objects.create(order=first, lot=stock["part"], description="3001", quantity=2, unit_price=1, batch=2)
+    session = picker.start([first.pk])
+    page = staff.get(f"/orders/pick/{session.pk}/").content.decode()
+    assert "Batch 1" in page and "Batch 2" in page
+    second = picker.start([orders[1].pk])
+    assert 'class="batchtag"' not in staff.get(f"/orders/pick/{second.pk}/").content.decode()
