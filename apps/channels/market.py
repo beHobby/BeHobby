@@ -5,6 +5,7 @@ API calls; a refresh costs 4 calls of the daily 5,000.
 
 from collections import OrderedDict
 from datetime import timedelta
+from datetime import timezone as dt_timezone
 from decimal import Decimal
 
 from django.utils import timezone
@@ -12,7 +13,7 @@ from django.utils import timezone
 from apps.catalog.models import CatalogItem, ItemType
 
 from .adapters.bricklink import TYPE_TO_BL
-from .models import Channel, MarketInfo
+from .models import Channel, MarketInfo, MarketSale, MarketSnapshot
 
 MAX_AGE = timedelta(days=7)
 # BrickLink price guide filters: a region, or an ISO country code. It filters on where the seller is.
@@ -80,7 +81,63 @@ def refresh(item: CatalogItem, color_id: int, condition: str, adapter=None, mark
     for kind, data in answers.items():
         MarketInfo.objects.update_or_create(**_key(item, color_id, condition, kind, market),
                                             defaults={"data": data or {}, "fetched_at": now})
+        if kind in ("sold", "stock"):
+            record_history(item, color_id, condition, kind, market, data or {}, now)
     return cached(item, color_id, condition, market)
+
+
+def _when(value):
+    from django.utils.dateparse import parse_datetime
+
+    if not value:
+        return None
+    when = parse_datetime(str(value).replace("Z", "+00:00"))
+    if when is not None and timezone.is_naive(when):
+        when = when.replace(tzinfo=dt_timezone.utc)
+    return when
+
+
+def record_history(item: CatalogItem, color_id: int, condition: str, kind: str, market: str, data: dict, now=None):
+    """Keep what a price guide fetch showed: a snapshot of its figures for today, and for "sold" every sale.
+
+    Sales are merged: those from the oldest sale in this answer onwards are replaced by the answer (BrickLink
+    shows all of them), older ones are kept, so the history grows beyond BrickLink's 6 months."""
+    from django.db import transaction
+
+    now = now or timezone.now()
+    key = _key(item, color_id, condition, kind, market)
+    base = {"item": item, "color_id": key["color_id"], "condition": condition, "market": market}
+    with transaction.atomic():
+        MarketSnapshot.objects.update_or_create(
+            **base, kind=kind, day=timezone.localdate(now),
+            defaults={"lots": int(data.get("unit_quantity") or 0), "quantity": int(data.get("total_quantity") or 0),
+                      "min_price": _d(data.get("min_price")), "avg_price": _d(data.get("avg_price")),
+                      "qty_avg_price": _d(data.get("qty_avg_price")), "max_price": _d(data.get("max_price"))})
+        if kind != "sold":
+            return
+        sales = []
+        for r in data.get("price_detail") or []:
+            when, price = _when(r.get("date_ordered")), _d(r.get("unit_price"))
+            if when is None or price is None:
+                continue
+            sales.append(MarketSale(**base, ordered_at=when, quantity=int(r.get("quantity") or 0), unit_price=price,
+                                    seller_country=(r.get("seller_country_code") or "")[:2],
+                                    buyer_country=(r.get("buyer_country_code") or "")[:2]))
+        if not sales:
+            return
+        start = min(s.ordered_at for s in sales)
+        MarketSale.objects.filter(**base, ordered_at__gte=start).delete()
+        MarketSale.objects.bulk_create(sales, batch_size=2000)
+
+
+def stored_monthly_sales(item: CatalogItem, color_id: int, condition: str, market: str, since: str) -> list[dict]:
+    """Like monthly_sales, from the kept history (which can go back further than BrickLink's 6 months)."""
+    color = color_id if item.item_type == ItemType.PART else 0
+    rows = (MarketSale.objects.filter(item=item, color_id=color, condition=condition, market=market)
+            .order_by("ordered_at").values("ordered_at", "quantity", "unit_price"))
+    return monthly_sales({"price_detail": [{"date_ordered": r["ordered_at"].strftime("%Y-%m-%dT%H:%M:%S"),
+                                            "quantity": r["quantity"], "unit_price": r["unit_price"]} for r in rows]},
+                         since)
 
 
 def _d(value) -> Decimal | None:
@@ -141,10 +198,22 @@ def contains(data) -> dict:
 
 
 def _six_months_before(when) -> str:
-    year, month = when.year, when.month - 5
-    if month <= 0:
+    return _months_before(when, 6)
+
+
+def _months_before(when, n: int) -> str:
+    """The first month of the last n months, counting the month of `when` ('2026-07' for 6 months to Dec)."""
+    year, month = when.year, when.month - (n - 1)
+    while month <= 0:
         year, month = year - 1, month + 12
     return f"{year:04d}-{month:02d}"
+
+
+def _history_from(item: CatalogItem, color_id: int, condition: str, market: str):
+    color = color_id if item.item_type == ItemType.PART else 0
+    first = (MarketSale.objects.filter(item=item, color_id=color, condition=condition, market=market)
+             .order_by("ordered_at").values_list("ordered_at", flat=True).first())
+    return first.date() if first else None
 
 
 def panel(item: CatalogItem, color_id: int, condition: str, price: Decimal, market: str = "") -> dict:
@@ -157,7 +226,11 @@ def panel(item: CatalogItem, color_id: int, condition: str, price: Decimal, mark
     if sold_sum and stock and stock.data.get("total_quantity"):
         sell_through = round(100 * sold_sum["qty"] / (sold_sum["qty"] + stock.data["total_quantity"]))
     sup = appears_in(rows["supersets"].data) if "supersets" in rows else None
-    months = monthly_sales(sold.data, _six_months_before(sold.fetched_at)) if sold else []
+    months = []
+    if sold:
+        months = stored_monthly_sales(item, color_id, condition, market, _months_before(sold.fetched_at, 12))
+        if not months:
+            months = monthly_sales(sold.data, _six_months_before(sold.fetched_at))
     top_qty = max((m["qty"] for m in months), default=0)
     top_price = max([m["avg"] for m in months if m["avg"] is not None] + [price], default=price)
     for m in months:
@@ -170,7 +243,7 @@ def panel(item: CatalogItem, color_id: int, condition: str, price: Decimal, mark
         "sold": sold_sum, "stock": guide_summary(stock.data) if stock else None,
         "sell_through": sell_through, "appears": sup,
         "contains": contains(rows["subsets"].data) if "subsets" in rows else None,
-        "months": months, "price_pct": round(100 * price / top_price) if top_price else 0,
+        "months": months, "history_from": _history_from(item, color_id, condition, market), "price_pct": round(100 * price / top_price) if top_price else 0,
     }
 
 
