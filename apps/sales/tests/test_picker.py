@@ -167,7 +167,7 @@ def test_pick_screen_options_and_bin_audit(staff, orders, stock):
     session = picker.start([o.pk for o in orders])
     url = f"/orders/pick/{session.pk}/"
     page = staff.get(url).content.decode()
-    assert "Count bin A01" in page and "catalogitem.page?P=3001#T=S&amp;C=11" in page
+    assert "Count location A01" in page and "catalogitem.page?P=3001#T=S&amp;C=11" in page
     assert "brickowl.com/search/catalog?query=3001" in page
     step = picker.current(session)
     staff.post(url, {"action": "set_qty", "lot": step.lot.pk, "mode": "total", "value": "90"})

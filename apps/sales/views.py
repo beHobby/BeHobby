@@ -158,7 +158,7 @@ def audit(request, pk, location_pk):
         except InsufficientStock as e:
             messages.warning(request, str(e))
             return redirect("sales:audit", pk=pk, location_pk=location_pk)
-        messages.success(request, f"Bin {location.code} audited: " + (
+        messages.success(request, f"Location {location.code} audited: " + (
             ", ".join(f"{lot.item.number} {chg:+d}" for lot, chg in changed) or "everything matched") + ".")
         return redirect("sales:pick", pk=pk)
     rows = [(lot, expected, picking.image_url(lot.item, lot.color_id)) for lot, expected in picker.bin_contents(location)]

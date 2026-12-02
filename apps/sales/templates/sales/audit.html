@@ -7,7 +7,7 @@
   .lot input { width:90px; font-size:20px; text-align:center; font-weight:700; }
   .lot.diff { border-color:var(--warn); box-shadow:0 0 0 2px var(--warn) inset; }
 </style>{% endblock %}
-{% block header %}<a href="{% url 'sales:pick' session.pk %}">‹ Back to pick</a><h1>Count bin {{ location.code }}</h1>{% endblock %}
+{% block header %}<a href="{% url 'sales:pick' session.pk %}">‹ Back to pick</a><h1>Count location {{ location.code }}</h1>{% endblock %}
 {% block content %}
 <p class="muted">Count what is on the shelf now. Units already picked into trays are not counted here. Leave a field empty to keep it as it is.</p>
 <form method="post">{% csrf_token %}
@@ -17,7 +17,7 @@
       <span class="small muted">{{ lot.item.number }}{% if lot.color_id %} · {{ lot.color.name }}{% endif %} · {{ lot.get_condition_display }} · expected {{ expected }}</span></div>
     <input type="number" inputmode="numeric" min="0" name="c{{ lot.pk }}" placeholder="{{ expected }}">
   </div>
-{% empty %}<p class="muted">No lots in this bin.</p>{% endfor %}
+{% empty %}<p class="muted">No lots in this location.</p>{% endfor %}
 <button class="btn primary wide">Save counts</button>
 </form>
 <script>
