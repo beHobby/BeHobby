@@ -25,6 +25,10 @@ class Customer(TimeStamped):
         return self.company_name or self.name
 
 
+PICKUP_WORDS = ("pick-up", "pickup", "pick up", "relay", "relais", "point", "parcel shop", "parcelshop",
+                "locker", "servicepunt", "afhaalpunt")
+
+
 class Address(models.Model):
     """A snapshot address. Orders keep their own copies so later edits never change history."""
 
@@ -106,8 +110,24 @@ class SalesOrder(TimeStamped):
         ]
 
     @property
+    def paid_on_platform(self) -> bool:
+        """Paid according to the platform, but no payment recorded (e.g. imported before payments were kept)."""
+        return bool(self.paid_at or self.status in (self.Status.TO_PICK, self.Status.PACKED, self.Status.SHIPPED,
+                                                    self.Status.COMPLETED))
+
+    @property
     def paid_amount(self):
-        return sum((p.amount for p in self.payments.all()), 0)
+        payments = list(self.payments.all())
+        if not payments and self.paid_on_platform:
+            return self.grand_total
+        return sum((p.amount for p in payments), 0)
+
+    @property
+    def is_pickup(self) -> bool:
+        """Sent to a pick-up point (Mondial Relay, parcel shop…). For now from the shipping method's name;
+        later from the shipping options."""
+        m = self.shipping_method.lower()
+        return any(w in m for w in PICKUP_WORDS)
 
     @property
     def outstanding(self):
@@ -122,8 +142,9 @@ class SalesOrder(TimeStamped):
         due = {n: sum((l.line_total for l in lines if l.batch == n), Decimal(0)) for n in numbers}
         due[numbers[0]] += self.grand_total - sum(due.values())
         paid = {n: Decimal(0) for n in numbers}
-        loose = Decimal(0)
-        for p in self.payments.all():
+        payments = list(self.payments.all())
+        loose = self.grand_total if not payments and self.paid_on_platform else Decimal(0)
+        for p in payments:
             if p.batch in paid:
                 paid[p.batch] += p.amount
             else:
@@ -141,14 +162,24 @@ class SalesOrder(TimeStamped):
         """unpaid / partial / paid, from the payments recorded against the order total."""
         paid = self.paid_amount
         if paid <= 0:
-            return "paid" if self.paid_at and not self.grand_total else "unpaid"
+            return "paid" if self.paid_on_platform else "unpaid"
         return "paid" if paid >= self.grand_total else "partial"
 
     @property
     def buyer_name(self):
         if self.customer_id and self.customer.name:
             return self.customer.name
-        return self.shipping_address.name if self.shipping_address_id else ""
+        a = self.shipping_address or self.billing_address
+        return a.name if a else ""
+
+    @property
+    def country_code(self) -> str:
+        a = self.shipping_address or self.billing_address
+        return a.country_id if a else ""
+
+    @property
+    def needs_pickup_point(self) -> bool:
+        return self.is_pickup and not self.shipping_address_id
 
     def __str__(self):
         return f"#{self.number} {self.channel} {self.channel_order_ref}".strip()

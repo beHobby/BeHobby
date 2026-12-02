@@ -63,6 +63,7 @@
   #paydlg .box { border:1px solid var(--line); border-radius:10px; padding:16px; display:grid; grid-template-columns:auto 1fr; gap:10px 14px; align-items:center; }
   #paydlg .box label { font-weight:600; } #paydlg .box input, #paydlg .box select { width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; background:var(--card); color:var(--text); }
   @media (max-width:520px) { #paydlg .box { grid-template-columns:1fr; } #paydlg .big { font-size:38px; } }
+  .pickupf { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-top:8px; } .pickupf .wide, .pickupf button { grid-column:1 / -1; } .pickupf input { width:100%; min-width:0; box-sizing:border-box; }
 </style>{% endblock %}
 {% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1></h1>{% endblock %}
 {% block content %}
@@ -145,12 +146,23 @@
   <div class="card"><h3>Shipping</h3>
     <div class="kv">
       <span class="k">Method:</span><span>{{ order.shipping_method|default:"–" }}</span>
-      <span class="k">Ship to:</span><span>{% with a=order.shipping_address %}{% if a %}{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}<br>{{ a.country.name|default:a.country_id }}{% else %}–{% endif %}{% endwith %}
+      <span class="k">Ship to:</span><span>{% with a=order.shipping_address %}{% if a %}{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}<br>{{ a.country.name|default:a.country_id }}{% if order.is_pickup and order.pickup_point_id %}<br><span class="small muted">Point {{ order.pickup_point_id }}</span>{% endif %}{% elif order.needs_pickup_point %}<span style="color:var(--warn)"><b>Pick-up point not known yet.</b> Ask the buyer which one, then fill it in below.</span>{% else %}–{% endif %}{% endwith %}
         {% if order.pickup_point_address %}<br><span class="small muted">Pickup point {{ order.pickup_point_id }}: {{ order.pickup_point_address }}</span>{% endif %}</span>
       <span class="k">Insured:</span><span>{% if order.insurance %}✓ €{{ order.insurance|floatformat:2 }} <span class="tag">Customer requested</span>{% else %}–{% endif %}</span>
       <span class="k">Weight:</span><span>{% if weight %}{{ weight|floatformat:2 }} g{% else %}–{% endif %}</span>
       <span class="k">Track & trace:</span><span>{% for s in shipments %}{{ s.carrier }} {{ s.tracking_number|default:"–" }}{% if s.weight_g %} · {{ s.weight_g }} g{% endif %}{% if s.shipped_at %} · {{ s.shipped_at|date:"d/m" }}{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</span>
     </div>
+    {% if order.is_pickup %}
+    <details style="margin-top:12px" {% if order.needs_pickup_point %}open{% endif %}><summary class="small" style="cursor:pointer">{% if order.needs_pickup_point %}Fill in the pick-up point{% else %}Change the pick-up point{% endif %}</summary>
+    <form method="post" action="{% url 'sales:order_action' order.pk %}" class="pickupf">{% csrf_token %}
+      <input type="text" name="point_id" placeholder="Point number" value="{{ order.pickup_point_id }}" maxlength="60" aria-label="Point number">
+      <input type="text" name="point_name" placeholder="Point name" value="{{ order.shipping_address.company }}" maxlength="200" required aria-label="Point name">
+      <input type="text" name="line1" placeholder="Street and number" value="{{ order.shipping_address.line1 }}" maxlength="200" required class="wide" aria-label="Street">
+      <input type="text" name="postal_code" placeholder="Postcode" value="{{ order.shipping_address.postal_code }}" maxlength="20" required aria-label="Postcode">
+      <input type="text" name="city" placeholder="City" value="{{ order.shipping_address.city }}" maxlength="100" required aria-label="City">
+      <input type="text" name="country" placeholder="Country (BE)" value="{{ order.country_code }}" maxlength="2" required aria-label="Country code">
+      <button class="btn primary" name="action" value="set_pickup">Save pick-up point</button>
+    </form></details>{% endif %}
     {% if order.status == S.PACKED %}
     <form id="shipform" method="post" action="{% url 'sales:order_action' order.pk %}" style="display:grid;gap:8px;margin-top:14px">{% csrf_token %}
       <input type="text" name="carrier" placeholder="Carrier (bpost, PostNL, Mondial Relay…)">

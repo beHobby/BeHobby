@@ -343,7 +343,8 @@ def test_mark_batch_paid_with_method(staff, orders, stock):
                                  "batch": "2"})
     first.refresh_from_db()
     batch1 = sum(l.line_total for l in first.lines.filter(batch=1))
-    SalesOrder.objects.filter(pk=first.pk).update(grand_total=batch1 + Decimal("3.00") + Decimal("5.00"))
+    SalesOrder.objects.filter(pk=first.pk).update(grand_total=batch1 + Decimal("3.00") + Decimal("5.00"),
+                                                   status="awaiting_payment", paid_at=None)
     first.refresh_from_db()
     parts = first.batch_parts()
     assert [p["due"] for p in parts] == [batch1 + Decimal("3.00"), Decimal("5.00")]  # shipping sits on batch 1
@@ -378,3 +379,44 @@ def test_add_item_to_order_as_new_batch(staff, orders, stock):
     page = staff.get(url).content.decode()
     assert "Batch 1" in page and "Batch 2" in page and "added by yves" in page
     assert picker._card(SalesOrder.objects.get(pk=first.pk)).to_pick == 35
+
+
+def test_pickup_point_filled_in_later(staff, orders):
+    from apps.sales.models import Address
+
+    first = orders[0]
+    billing = first.shipping_address
+    SalesOrder.objects.filter(pk=first.pk).update(shipping_method="Mondial Relay pick-up point",
+                                                  billing_address=billing, shipping_address=None)
+    url = f"/orders/order/{first.pk}/"
+    page = staff.get(url).content.decode()
+    assert "Pick-up point not known yet" in page and "Fill in the pick-up point" in page
+    assert "Pick-up point not known yet" in staff.get(url + "packing-list/").content.decode()
+    staff.post(url + "action/", {"action": "set_pickup", "point_id": "BE12345", "point_name": "Press Shop Leuven",
+                                 "line1": "Bondgenotenlaan 1", "postal_code": "3000", "city": "Leuven",
+                                 "country": "be"})
+    first = SalesOrder.objects.get(pk=first.pk)
+    a = first.shipping_address
+    assert (a.name, a.company, a.city, a.country_id, first.pickup_point_id) == (
+        billing.name, "Press Shop Leuven", "Leuven", "BE", "BE12345")
+    assert first.billing_address == billing and not first.needs_pickup_point
+    page = staff.get(url).content.decode()
+    assert "Press Shop Leuven" in page and "Change the pick-up point" in page
+    assert Address.objects.filter(company="Press Shop Leuven").count() == 1
+
+
+def test_paid_on_platform_without_payment_records_counts_as_paid(orders):
+    first = SalesOrder.objects.get(pk=orders[0].pk)
+    assert first.status == "to_pick" and not first.payments.exists()
+    assert first.payment_state == "paid" and first.outstanding == 0
+
+
+def test_split_buyer_address_for_older_orders(orders):
+    from apps.sales.order_import import split_buyer_address
+
+    first = SalesOrder.objects.get(pk=orders[0].pk)
+    addr = first.shipping_address_id
+    first.shipping_method = "Mondial Relay pick-up point"
+    assert first.channel.kind == "bricklink" and split_buyer_address(first)
+    assert first.billing_address_id == addr and first.shipping_address_id is None
+    assert not split_buyer_address(first)  # only once

@@ -271,6 +271,26 @@ def order_action(request, pk):
                              f"Payment of {amount:.2f} {order.currency} ({method}) recorded"
                              + (f" for batch {batch}" if batch else "") + (
                 f"; {order.outstanding:.2f} still outstanding." if order.outstanding > 0 else ": fully paid."))
+    elif action == "set_pickup":
+        from apps.core.models import Country
+
+        from .models import Address
+
+        f = {k: (request.POST.get(k) or "").strip() for k in ("point_id", "point_name", "line1", "postal_code",
+                                                               "city", "country")}
+        code = f["country"].upper()[:2]
+        if not (f["point_name"] and f["line1"] and f["postal_code"] and f["city"] and len(code) == 2):
+            messages.warning(request, "Fill in the point name, street, postcode, city and country code.")
+        else:
+            country, _ = Country.objects.get_or_create(code=code, defaults={"name": code})
+            buyer = order.billing_address
+            order.shipping_address = Address.objects.create(
+                name=order.buyer_name[:200] or "-", company=f["point_name"][:200], line1=f["line1"][:200],
+                postal_code=f["postal_code"][:20], city=f["city"][:100], country=country,
+                phone=buyer.phone if buyer else "")
+            order.pickup_point_id = f["point_id"][:60]
+            order.save(update_fields=["shipping_address", "pickup_point_id", "updated_at"])
+            messages.success(request, f"Pick-up point saved: {f['point_name']}, {f['city']}.")
     elif action == "hold":
         reason = request.POST.get("reason", "").strip()[:200] or "Pre-order"
         order.hold_reason = reason

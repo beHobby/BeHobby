@@ -27,7 +27,7 @@ from apps.core.models import Country, JobRun
 from apps.inventory.models import Lot
 from apps.inventory.services import Consumption, InsufficientStock, consume_fifo, return_to_batches
 
-from .models import Address, Customer, OrderLine, OrderLineCost, SalesOrder
+from .models import PICKUP_WORDS, Address, Customer, OrderLine, OrderLineCost, SalesOrder
 
 CURSOR_OVERLAP = timedelta(minutes=10)
 TAKES_STOCK = {SalesOrder.Status.AWAITING_PAYMENT, SalesOrder.Status.TO_PICK, SalesOrder.Status.PACKED,
@@ -173,6 +173,20 @@ def _relink_lines(order: SalesOrder, r: RemoteOrder | None, matcher: LotMatcher)
 AMOUNTS = ["subtotal", "shipping", "insurance", "surcharge", "discount", "vat_amount", "grand_total"]
 
 
+BUYER_ADDRESS_ONLY = ("bricklink", "brickowl")
+
+
+def split_buyer_address(order: SalesOrder) -> bool:
+    """BrickLink / BrickOwl: their one address is the billing address; for a pick-up point the shipping
+    address stays empty until we know the point. For orders imported before this rule."""
+    if order.channel.kind not in BUYER_ADDRESS_ONLY or order.billing_address_id or not order.shipping_address_id:
+        return False
+    order.billing_address_id = order.shipping_address_id
+    if order.is_pickup and not order.pickup_point_id:
+        order.shipping_address_id = None
+    return True
+
+
 def _sync_payments(order: SalesOrder, r: RemoteOrder) -> bool:
     """Record what the platform says is paid. An order can be paid in parts (a batch added and paid later,
     or several payment methods): when the platform reports it paid and the total grew, the difference is
@@ -261,6 +275,8 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
             if getattr(r, f, None) is not None and getattr(order, f) != getattr(r, f):
                 setattr(order, f, getattr(r, f))  # e.g. a batch added: the platform's totals grow
                 changed = True
+        if split_buyer_address(order):
+            changed = True
         if _add_new_batches(order, r, matcher, flags):
             changed = True
         if _relink_lines(order, r, matcher):
@@ -301,6 +317,10 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
     flags: list = []
     shipping = _address(r.shipping_address)
     billing = _address(r.billing_address) if r.billing_address else None
+    if channel.kind in BUYER_ADDRESS_ONLY and not billing:
+        billing = shipping  # BrickLink / BrickOwl give one address: the buyer's
+        if any(w in r.shipping_method.lower() for w in PICKUP_WORDS):
+            shipping = None  # the pick-up point is filled in once the buyer has told us which one
     order = SalesOrder(
         number=_next_number(), channel=channel, channel_order_ref=r.ref, customer=_customer(channel, r),
         ordered_at=r.ordered_at or timezone.now(), paid_at=r.paid_at, status=remote_status,
