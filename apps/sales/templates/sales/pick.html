@@ -97,7 +97,7 @@
     <div class="row" style="border-left-color:{{ r.color }}" data-need="{{ r.line.to_pick }}">
       <span class="letter big" style="background:{{ r.color }}">{{ r.letter }}</span>
       <div class="who"><b>{{ r.order.buyer_name }}</b>
-        <span class="small muted">{{ r.order.channel }} {{ r.order.channel_order_ref }}{% if r.order.shipping_method %} · {{ r.order.shipping_method }}{% endif %}</span>
+        <span class="small muted">{{ r.order.channel }} {{ r.order.channel_order_ref }}</span>
         <span class="state"></span></div>
       <input type="number" inputmode="numeric" min="0" max="{{ r.line.to_pick }}" name="q{{ r.line.pk }}"
              {% if prefs.confirm_with == "quantity" %}value="" placeholder="{{ r.line.to_pick }}"{% else %}value="{{ r.line.to_pick }}"{% endif %}>
