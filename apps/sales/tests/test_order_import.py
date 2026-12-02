@@ -270,3 +270,28 @@ def test_old_order_with_two_batches_is_not_duplicated_on_full_reimport(bl_channe
     bl_channel.order_cursor = ""
     import_orders(bl_channel, BrickLinkAdapter(bl_channel, session=two))
     assert sorted(order.lines.values_list("batch", "quantity")) == [(1, 30), (2, 20)]
+
+
+def test_fix_batch_duplicates_command(bl_channel, stock):
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    from apps.sales.models import OrderLine
+
+    import_orders(bl_channel, BrickLinkAdapter(bl_channel, session=bl_orders()))
+    order = SalesOrder.objects.get()
+    first = order.lines.get()
+    second_old = OrderLine.objects.create(order=order, lot=first.lot, quantity=20, unit_price=first.unit_price,
+                                          description=first.description)  # old import: batch 2 kept as batch 1
+    dup = OrderLine.objects.create(order=order, lot=first.lot, quantity=20, unit_price=first.unit_price,
+                                   description=first.description, batch=2, picked_quantity=5)  # the bug
+    out = StringIO()
+    call_command("fix_batch_duplicates", stdout=out)
+    assert "1 duplicated line(s)" in out.getvalue() and order.lines.count() == 3
+    call_command("fix_batch_duplicates", "--apply", stdout=out)
+    assert sorted(order.lines.values_list("id", "batch", "quantity", "picked_quantity")) == [
+        (first.id, 1, 30, 0), (second_old.id, 2, 20, 5)]
+    assert not OrderLine.objects.filter(pk=dup.pk).exists()
+    call_command("fix_batch_duplicates", stdout=out)
+    assert "No duplicated lines found." in out.getvalue()
