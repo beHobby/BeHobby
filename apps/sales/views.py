@@ -244,6 +244,17 @@ def picker_settings(request):
             inv.archive_after_months = int(_setting_number(p.get("archive_after_months"), "Archive after", 0, 120,
                                                            whole=True))
             floor = _setting_number(p.get("price_floor"), "Price floor", 0, 1000)
+            if any(k.startswith("rule_str_") for k in p):
+                rows = []
+                for i in range(6):
+                    start = p.get(f"rule_str_{i}", "").strip()
+                    if not start:
+                        continue
+                    nums = [None if not p.get(f"rule_{k}_{i}", "").strip()
+                            else int(_setting_number(p.get(f"rule_{k}_{i}"), "Low-stock rule", 0, 10**6, whole=True))
+                            for k in ("parts", "other")]
+                    rows.append([int(_setting_number(start, "Low-stock rule: sell-through", 0, 100, whole=True)), *nums])
+                inv.low_stock_rules = sorted(rows, key=lambda r: -r[0])
         except ValueError as exc:
             messages.warning(request, f"Not saved: {exc}")
             return redirect(reverse("sales:settings") + "#inventory")
@@ -282,6 +293,7 @@ def picker_settings(request):
         "markets": MARKETS, "marketplaces": channel_pricing.percentages(), "shop": shop, "inv": inv,
         "location_strategies": InventorySettings.LocationStrategy.choices, "new_lot_prices": InventorySettings.NewLotPrice.choices,
         "cost_spreads": InventorySettings.CostSpread.choices, "formula": PricingFormula.current(),
+        "low_rules": (list(inv.low_stock_rules or []) + [[None, None, None]] * 6)[:min(max(len(inv.low_stock_rules or []) + 2, 4), 6)],
         "next": request.GET.get("next", "")})
 
 

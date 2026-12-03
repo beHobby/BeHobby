@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "Low-stock rules by sell-through",
+     "Settings › Inventory: set low-stock quantities by BrickLink sell-through rate (parts and minifigs/sets "
+     "separately), so you don't have to fill in every lot. A lot's own \"Low stock at\" still wins.",
+     "sales:settings", ()),
     (date(2026, 12, 3), "More inventory settings",
      "Settings › Inventory: a quantity safety margin from a quantity you choose, fix marketplace differences "
      "automatically, how a purchase total is spread, a price floor (with a filter for lots under it), low-stock "

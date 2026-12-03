@@ -55,3 +55,50 @@ def archive_sold_out(now=None, settings: InventorySettings | None = None) -> int
              .filter(Q(last__lt=cutoff) | Q(last__isnull=True, created_at__lt=cutoff)))
     ids = list(stale.values_list("pk", flat=True))
     return Lot.objects.filter(pk__in=ids).update(status=Lot.Status.ARCHIVED, updated_at=timezone.now())
+
+
+FIGS_SETS = ("M", "S")
+
+
+def low_stock_rules(settings: InventorySettings | None = None) -> list[tuple[int, int | None, int | None]]:
+    """The rules, highest sell-through first: (from %, pieces for parts, pieces for minifigs and sets)."""
+    settings = settings or InventorySettings.current()
+    out = []
+    for row in settings.low_stock_rules or []:
+        try:
+            out.append((int(row[0]), None if row[1] is None else int(row[1]), None if row[2] is None else int(row[2])))
+        except (TypeError, ValueError, IndexError):
+            continue
+    return sorted(out, key=lambda r: -r[0])
+
+
+def rule_for(item_type: str, guide_str: int | None, rules) -> tuple[int, int] | None:
+    """(pieces, from %) of the first rule the sell-through rate reaches, for this item type; None = no alert."""
+    if guide_str is None:
+        return None
+    for start, parts, other in rules:
+        if guide_str >= start:
+            n = other if item_type in FIGS_SETS else parts
+            return (n, start) if n is not None else None
+    return None
+
+
+def low_stock_at(settings: InventorySettings | None = None):
+    """A database expression for each lot's low-stock quantity: its own "Low stock at", else the rule for its
+    sell-through rate and type, else NULL (no alert)."""
+    from django.db.models import Case, IntegerField, Q, Value, When
+    from django.db.models.functions import Coalesce
+
+    whens = []
+    for start, parts, other in low_stock_rules(settings):
+        if parts is not None:
+            whens.append(When(Q(guide_str__gte=start) & ~Q(item__item_type__in=FIGS_SETS), then=Value(parts)))
+        if other is not None:
+            whens.append(When(Q(guide_str__gte=start) & Q(item__item_type__in=FIGS_SETS), then=Value(other)))
+        # a rule that has no number for a type stops lower rules for it
+        if parts is None:
+            whens.append(When(Q(guide_str__gte=start) & ~Q(item__item_type__in=FIGS_SETS), then=Value(None)))
+        if other is None:
+            whens.append(When(Q(guide_str__gte=start) & Q(item__item_type__in=FIGS_SETS), then=Value(None)))
+    rule = Case(*whens, default=Value(None), output_field=IntegerField()) if whens else Value(None, IntegerField())
+    return Coalesce("reorder_point", rule, output_field=IntegerField())
