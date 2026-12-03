@@ -1,6 +1,6 @@
 {% extends "sales/base.html" %}
 {% block title %}{{ d.label }} · BeSync status{% endblock %}
-{% block header %}<h1>{{ d.label }}</h1>{% endblock %}
+{% block header %}<h1>{{ d.label }}</h1>{% include "sales/_checked.html" %}{% endblock %}
 {% block head %}<style>
   .backbtn { background:var(--ink); color:#fff !important; border-color:var(--ink); font-weight:700; }
   .tbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 14px; }

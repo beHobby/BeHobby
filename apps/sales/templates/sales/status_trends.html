@@ -1,7 +1,7 @@
 {% extends "sales/base.html" %}
 {% load sales_tags %}
 {% block title %}Trends{% endblock %}
-{% block header %}<h1>Status</h1>{% endblock %}
+{% block header %}<h1>Status</h1>{% include "sales/_checked.html" %}{% endblock %}
 {% block head %}<style>
   .tbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 14px; }
   .tbar p { margin:0; flex:1; min-width:240px; font-size:14px; color:var(--muted); }
@@ -93,4 +93,5 @@
 </div>
 {% empty %}<div class="card"><p class="muted">No marketplaces yet.</p></div>
 {% endfor %}
+{% include "sales/_autorefresh.html" %}
 {% endblock %}

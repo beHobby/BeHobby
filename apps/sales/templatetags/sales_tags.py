@@ -138,3 +138,11 @@ def shop_profile():
     from apps.core.models import ShopProfile
 
     return ShopProfile.current()
+
+
+@register.simple_tag
+def besync_badge():
+    """The badge on the Status › BeSync tab (down, incident, maintenance, failed runs), or None."""
+    from apps.core.health import badge
+
+    return badge()

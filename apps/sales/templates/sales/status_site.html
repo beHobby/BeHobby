@@ -1,6 +1,6 @@
 {% extends "sales/base.html" %}
 {% block title %}Website history · {{ channel.name }}{% endblock %}
-{% block header %}<h1>{{ channel.name }} website history</h1>{% endblock %}
+{% block header %}<h1>{{ channel.name }} website history</h1>{% include "sales/_checked.html" %}{% endblock %}
 {% block head %}<style>
   .backbtn { background:var(--ink); color:#fff !important; border-color:var(--ink); font-weight:700; }
   .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin:14px 0; }

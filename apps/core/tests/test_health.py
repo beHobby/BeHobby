@@ -138,3 +138,21 @@ def test_besync_pages_refresh_every_minute(client, django_user_model, bl_channel
     for url in (reverse("sales:status_besync"), reverse("sales:status_besync_job", args=["outbox"]),
                 reverse("sales:status_site", args=[bl_channel.pk])):
         assert "location.reload()" in client.get(url).content.decode(), url
+
+
+@pytest.mark.django_db
+def test_besync_tab_badge(client, django_user_model):
+    assert health.badge() is None
+    j = JobRun.objects.create(name="outbox:BrickLink", status="failed", error="BrickLink: HTTP 503")
+    assert health.badge() == {"text": "1 failed", "level": "warn"}
+    Incident.objects.create(kind="maintenance", state="planned", title="Update",
+                            starts_at=timezone.now() + timedelta(days=2))
+    assert health.badge()["text"] == "1 failed"
+    j.delete()
+    assert health.badge() == {"text": "maintenance planned", "level": "info"}
+    Incident.objects.create(title="Sync delayed", starts_at=timezone.now())
+    assert health.badge() == {"text": "incident", "level": "bad"}
+    HealthPoll.objects.create(ok=False, status="down")
+    assert health.badge()["text"] == "down"
+    client.force_login(django_user_model.objects.create_user("shop", password="x", is_staff=True))
+    assert 'BeSync <span class="tn bad">down</span>' in client.get(reverse("sales:status")).content.decode()
