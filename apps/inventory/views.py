@@ -27,7 +27,7 @@ from apps.sales.picker import settings_for
 from apps.sales.picking import image_url
 
 from . import backup, browse, brickognize, columns, export, phone, restore, rules
-from .models import CostAdjustment, InventorySettings, Lot, LotLocation, StockBatch, StockMovement
+from .models import CostAdjustment, InventorySettings, Lot, LotLocation, PricingFormula, StockBatch, StockMovement
 from .services import InsufficientStock, set_batch_quantity, set_locations, update_lot
 
 PER_PAGE = 50
@@ -110,7 +110,7 @@ def inventory(request):
         "colors": colors, "categories": browse.category_counts(f),
         "purchases": browse.purchase_choices(f), "scan_kinds": brickognize.KINDS,
         "columns": shown, "chooser": columns.chooser(shown), "next": request.get_full_path(),
-        "export_formats": export.FORMATS, "export_query": _without(request.GET, "page", "format"),
+        "export_formats": export.FORMATS, "floor_pct": PricingFormula.current().min_markup_pct, "export_query": _without(request.GET, "page", "format"),
         "color_name": _picked_name(colors, "color_id", "color__name", f.color) if f.color is not None else "",
         "category_name": (Category.objects.filter(pk=f.category).values_list("name", flat=True).first() or "")
         if f.category else "",
@@ -319,6 +319,8 @@ def lot_detail(request, pk):
                     "price_locked": request.POST.get("price_locked") == "1",
                     "min_price": _money(request.POST.get("min_price")),
                     "bulk": max(_whole(request.POST.get("bulk"), "Bulk"), 1),
+                    "reorder_point": (_whole(request.POST.get("reorder_point"), "Low stock")
+                                      if request.POST.get("reorder_point", "").strip() else None),
                     "sale_percent": _percent(request.POST.get("sale_percent")),
                 }
                 if lot.item.item_type == ItemType.SET and request.POST.get("completeness") in Completeness.values:
@@ -601,7 +603,8 @@ def purchase_detail(request, pk):
             _save_draft(purchase, request.POST)
             if action == "spread":
                 allocate_by_price(purchase)
-                messages.success(request, "Invoice total spread over the lines by selling price.")
+                how = InventorySettings.current().get_cost_spread_display()
+                messages.success(request, f"Invoice total spread over the lines {how}.")
             elif action == "post":
                 lots = post_purchase(purchase, user=request.user)
                 units = purchase.lines.filter(included=True).aggregate(n=Sum("quantity"))["n"] or 0
@@ -620,6 +623,7 @@ def purchase_detail(request, pk):
     with_batch = [l for l in lines if l.has_batch and l.included]
     return render(request, "inventory/purchase.html", {
         "purchase": purchase, "is_draft": is_draft, "lines": lines, "can_correct": bool(with_batch),
+        "spread_label": InventorySettings.current().get_cost_spread_display(),
         "batch_total": sum((l.stock_batch.quantity_received * (l.stock_batch.unit_cost or 0) for l in with_batch), Decimal(0)),
         "units": sum(l.quantity for l in included), "total_cost": total_cost, "sell_value": sell,
         "new_lots": sum(1 for l in included if l.lot is None),

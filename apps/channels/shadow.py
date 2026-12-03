@@ -42,10 +42,12 @@ class ShadowReport:
     only_in_our_stock: list = field(default_factory=list)
     unmapped_items: list = field(default_factory=list)
     ambiguous: list = field(default_factory=list)
+    auto_fixed: int = 0  # lots queued to be put right (Settings › Inventory: fix sync errors automatically)
 
     def summary(self) -> dict:
         return {
             "channel": self.channel,
+            "auto_fixed": self.auto_fixed,
             "remote_lots": self.remote_lots,
             "matched": self.matched,
             "matched_by": dict(self.matched_by),
@@ -91,6 +93,8 @@ class ShadowReport:
         }
         for key, label in labels.items():
             lines.append(f"{label:<27}{s['counts'][key]:,}")
+        if self.auto_fixed:
+            lines.append(f"{'Fixed automatically:':<27}{self.auto_fixed:,} (queued)")
         return lines
 
 
@@ -98,11 +102,31 @@ def _money(value) -> str:
     return f"{Decimal(value):.4f}"
 
 
+def auto_fix(channel: Channel, report: ShadowReport) -> int:
+    """Settings › Inventory, "fix sync errors automatically": queue the right quantity and price for every lot
+    BeSync manages that differs on a live marketplace or is missing there. Lots Bricqer still manages, and
+    marketplaces in shadow mode, are only reported."""
+    from apps.inventory.models import InventorySettings
+
+    from .outbox import queue_lot
+
+    if channel.mode != Channel.Mode.LIVE or not InventorySettings.current().auto_fix_sync:
+        return 0
+    ids = {row["lot_id"] for key in ("quantity_differences", "price_differences", "only_in_our_stock")
+           for row in getattr(report, key) if row.get("lot_id")}
+    fixed = 0
+    for lot in Lot.objects.filter(pk__in=ids, managed_by=Lot.ManagedBy.OWN):
+        if queue_lot(lot, channels=[channel]):
+            fixed += 1
+    return fixed
+
+
 def compare_inventory(channel: Channel, adapter: ChannelAdapter, *, price_tolerance=Decimal("0.0005")) -> ShadowReport:
     job = JobRun.objects.create(name=f"shadow_compare:{channel.name}")
     try:
         remote = adapter.fetch_inventory()
         report = _compare(channel, remote, price_tolerance)
+        report.auto_fixed = auto_fix(channel, report)
     except BaseException as exc:  # also Ctrl+C or a closed SSH session, so no run stays "running" forever
         job.status, job.error, job.finished_at = JobRun.Status.FAILED, (str(exc) or type(exc).__name__)[:5000], timezone.now()
         job.save()
@@ -163,7 +187,7 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
     rule = channel_rule(channel)
 
     def expected_qty(lot) -> int:
-        return max(lot.qty - channel.safety_stock, 0) if lot.is_listed else 0
+        return channel.shown_quantity(lot.qty) if lot.is_listed else 0
 
     def link(r, desc, lot_id, how):
         seen_lots.add(lot_id)
@@ -189,7 +213,7 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
         listing.pushed_quantity, listing.pushed_price, listing.pushed_at = r.quantity, r.price, now
         listing.save(update_fields=["external_id", "pushed_quantity", "pushed_price", "pushed_at", "updated_at"])
 
-        expected = max(lot.qty - channel.safety_stock, 0) if lot.is_listed else 0
+        expected = channel.shown_quantity(lot.qty) if lot.is_listed else 0
         if expected != r.quantity:
             row = {**desc, "lot_id": lot_id, "our_quantity": expected}
             if reserved.get(lot_id) and r.quantity == expected + reserved[lot_id]:
@@ -239,7 +263,7 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
             same_qty = [
                 c for c in matcher.candidates(r.item_type, r.number, r.color_id, r.condition, r.completeness)
                 if c not in seen_lots and c in lots
-                and (max(lots[c].qty - channel.safety_stock, 0) if lots[c].is_listed else 0) == r.quantity
+                and (channel.shown_quantity(lots[c].qty) if lots[c].is_listed else 0) == r.quantity
             ]
             if len(same_qty) == 1:
                 lot_id, how = same_qty[0], "quantity"
@@ -268,7 +292,7 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
         for lot_id, lot in lots.items():
             if lot_id in seen_lots or not (lot.is_listed and lot.qty > 0 and lot.status == Lot.Status.ACTIVE):
                 continue
-            key = (lot.item.item_type, lot.color_id, lot.condition, max(lot.qty - channel.safety_stock, 0),
+            key = (lot.item.item_type, lot.color_id, lot.condition, channel.shown_quantity(lot.qty),
                    channel_price(lot.price, channel, rule))
             free.setdefault(key, []).append(lot_id)
         wanted = {}
