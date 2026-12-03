@@ -130,3 +130,11 @@ def test_job_detail_page(client, django_user_model, bl_channel):
     assert "Error on the marketplace&#x27;s side" in html and "Never finished" in html and "down (1 of 1" in html
     assert url in client.get(reverse("sales:status_besync")).content.decode()
     assert client.get(reverse("sales:status_besync_job", args=["nope"])).status_code == 404
+
+
+@pytest.mark.django_db
+def test_besync_pages_refresh_every_minute(client, django_user_model, bl_channel):
+    client.force_login(django_user_model.objects.create_user("shop", password="x", is_staff=True))
+    for url in (reverse("sales:status_besync"), reverse("sales:status_besync_job", args=["outbox"]),
+                reverse("sales:status_site", args=[bl_channel.pk])):
+        assert "location.reload()" in client.get(url).content.decode(), url

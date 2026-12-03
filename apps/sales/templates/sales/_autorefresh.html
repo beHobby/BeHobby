@@ -1,0 +1,15 @@
+{# Reload the page every minute (reads only BeSync's own database), but not while it is in the background or
+   someone is typing or has something open. `busy` = extra CSS selector that means "don't reload now". #}
+<script>
+  (function () {
+    const loaded = Date.now();
+    function busy() {
+      const a = document.activeElement;
+      return (a && a.matches("input, textarea, select")) || {% if busy %}document.querySelector("{{ busy|escapejs }}") || {% endif %}
+        [...document.querySelectorAll("form.keep input[type=text], form.keep input:not([type]), form.keep textarea")].some(e => e.value !== e.defaultValue);
+    }
+    function refresh() { if (!document.hidden && !busy() && Date.now() - loaded >= 60000) location.reload(); }
+    setInterval(refresh, 10000);
+    document.addEventListener("visibilitychange", refresh);
+  })();
+</script>

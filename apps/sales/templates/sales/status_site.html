@@ -83,4 +83,5 @@
       <td><small>{{ o.errors|join:" · "|truncatechars:160 }}</small></td></tr>{% endfor %}</table>
   {% else %}<p class="ok" style="margin:4px 0">✓ No outages since {{ h.since|date:"j M Y" }}.</p>{% endif %}
 </div>
+{% include "sales/_autorefresh.html" %}
 {% endblock %}

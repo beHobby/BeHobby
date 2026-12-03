@@ -59,4 +59,5 @@
   {% if d.failed|length == 200 %}<p class="small muted">The 200 latest failed runs.</p>{% endif %}
 </div>
 {% else %}<div class="card allgood">✓ No failed runs in this period.</div>{% endif %}
+{% include "sales/_autorefresh.html" with busy="details.tech[open]" %}
 {% endblock %}
