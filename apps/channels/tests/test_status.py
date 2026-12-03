@@ -161,6 +161,19 @@ def test_check_page_explains_and_downloads(staff, stock, bl_channel):
     resp = staff.get(url, {"download": "all"})
     assert resp["Content-Disposition"].startswith('attachment; filename="besync-check-BrickLink-')
     lines = resp.content.decode("utf-8-sig").splitlines()
-    assert lines[0].startswith("Difference;Item;Name") and len(lines) == 3
-    assert lines[1] == f"Quantity differs;P3001;Brick 2 x 4;Red;Used;111;7;0,10;5;;{lot.pk}"
+    assert lines[0].startswith("Marketplace;Difference;Item;Name;Colour;Condition;Marketplace lot ID;Quantity on the marketplace")
+    assert len(lines) == 3
+    lot_url = "http://testserver" + reverse("inventory:lot", args=[lot.pk])
+    assert lines[1].startswith(f"BrickLink;Quantity differs;P3001;Brick 2 x 4;Red;Used;111;7;0,10;5;;{lot_url};Once BeSync")
+    assert lines[2].startswith("BrickLink;Only on the marketplace;P3001;Brick 2 x 4;Red;New;222;5;0,25;"
+                               "not in BeSync;not in BeSync;not in BeSync;Look for the item")
+    assert "not in BeSync" in html
+    # every marketplace in one file
+    Channel.objects.create(name="BrickOwl", kind=Channel.Kind.BRICKOWL)
+    JobRun.objects.create(name="shadow_compare:BrickOwl", status=JobRun.Status.OK, summary={
+        "counts": {"only_in_our_stock": 1}, "examples": {"only_in_our_stock": [
+            {"lot_id": lot.pk, "item": "P3001", "color_id": 5, "condition": "U", "our_quantity": 5, "our_price": "0.1"}]}})
+    both = staff.get(reverse("sales:status_check_all")).content.decode("utf-8-sig").splitlines()
+    assert [l.split(";")[0] for l in both[1:]] == ["BrickLink", "BrickLink", "BrickOwl"]
+    assert both[3].startswith("BrickOwl;Only in BeSync;P3001;Brick 2 x 4;Red;Used;not on BrickOwl;not on BrickOwl;not on BrickOwl;5;0,10;")
     assert len(staff.get(url, {"download": "only_on_platform"}).content.decode("utf-8-sig").splitlines()) == 2

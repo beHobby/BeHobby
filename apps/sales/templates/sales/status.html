@@ -60,6 +60,7 @@
   <a href="#jobs" data-tab="jobs">Background jobs{% if late_jobs %} <span class="tn warn">{{ late_jobs }} late</span>{% endif %}</a>
 </nav>
 <section class="tab" id="tab-marketplaces">
+<p class="small" style="margin:0 0 10px;text-align:right"><a href="{% url 'sales:status_check_all' %}">⬇ Differences of all marketplaces (CSV)</a></p>
 <div class="mps">{% for s in channels %}
   <div class="card mp"><div class="top"><span class="mk {{ s.channel.kind|mk_class }}">{{ s.channel.kind|mk_label }}</span><b>{{ s.channel.name }}</b>
       <span class="mode {{ s.channel.mode }}" title="{% if s.channel.mode == 'shadow' %}BeSync watches and compares, but does not send changes yet{% endif %}">{{ s.channel.get_mode_display }}</span></div>

@@ -42,8 +42,7 @@ KINDS = {  # summary key: (title, what it means, what to do)
         "Merge the lots in BeSync, or give them different conditions or prices."),
 }
 
-CSV_COLUMNS = ["Difference", "Item", "Name", "Colour", "Condition", "Marketplace lot", "Marketplace quantity",
-               "Marketplace price", "BeSync quantity", "BeSync price", "BeSync lot"]
+
 
 
 def _split_item(code: str) -> tuple[str, str]:
@@ -89,18 +88,62 @@ def _price(value) -> str:
     return f"{float(value):.2f}"
 
 
-def as_csv(job, kinds=None) -> str:
-    """Semicolon CSV (opens straight in Excel with Belgian settings), with a BOM for the accents."""
+def latest_jobs():
+    """The last finished check of each marketplace that is not paused."""
+    from apps.core.models import JobRun
+
+    from .models import Channel
+    from .status import HIDDEN_KINDS
+
+    out = []
+    for ch in Channel.objects.exclude(kind__in=HIDDEN_KINDS).exclude(mode=Channel.Mode.PAUSED).order_by("name"):
+        job = (JobRun.objects.filter(name=f"shadow_compare:{ch.name}", status=JobRun.Status.OK)
+               .order_by("-started_at").first())
+        if job:
+            out.append(job)
+    return out
+
+
+def as_csv(job, kinds=None, base_url="") -> str:
+    return as_csv_many([job], kinds, base_url)
+
+
+def as_csv_many(jobs, kinds=None, base_url="") -> str:
+    """Semicolon CSV (opens straight in Excel with Belgian settings), with a BOM for the accents. Every line
+    names the marketplace, and says "not in BeSync" / "not on <marketplace>" instead of leaving cells empty."""
     buf = io.StringIO()
-    buf.write("﻿")
+    buf.write("\ufeff")
     w = csv.writer(buf, delimiter=";")
-    w.writerow(CSV_COLUMNS)
-    for kind, rs in rows(job, kinds).items():
-        for r in rs:
-            w.writerow([KINDS[kind][0], r["item"], r["name"], r["colour"], r["condition"], r["external_id"],
-                        _n(r["remote_quantity"]), r["remote_price"].replace(".", ","), _n(r["our_quantity"]),
-                        r["our_price"].replace(".", ","), r["lot_id"] or ""])
+    w.writerow(["Marketplace", "Difference", "Item", "Name", "Colour", "Condition", "Marketplace lot ID",
+                "Quantity on the marketplace", "Price on the marketplace", "Quantity in BeSync", "Price in BeSync",
+                "BeSync lot", "What to do", "Checked"])
+    for job in jobs:
+        _write_job(w, job, kinds, base_url)
     return buf.getvalue()
+
+
+def _write_job(w, job, kinds, base_url):
+    channel = job.name.split(":", 1)[1]
+    from django.utils import timezone
+
+    checked = f"{timezone.localtime(job.started_at):%d/%m/%Y %H:%M}"
+    for kind, rs in rows(job, kinds).items():
+        title, _, todo = KINDS[kind]
+        for r in rs:
+            if kind == "only_in_our_stock":
+                theirs = [f"not on {channel}"] * 3
+            else:
+                theirs = [r["external_id"], _n(r["remote_quantity"]), _eu(r["remote_price"])]
+            if kind in ("only_on_platform", "unmapped_items"):
+                ours = ["not in BeSync"] * 3
+            else:
+                ours = [_n(r["our_quantity"]), _eu(r["our_price"]), base_url + r["lot_url"] if r["lot_url"] else ""]
+            w.writerow([channel, title, r["item"], r["name"], r["colour"], r["condition"], *theirs, *ours, todo,
+                        checked])
+
+
+def _eu(price: str) -> str:
+    return price.replace(".", ",")
 
 
 def _n(v):
