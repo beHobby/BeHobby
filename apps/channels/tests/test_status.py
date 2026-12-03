@@ -168,6 +168,9 @@ def test_check_page_explains_and_downloads(staff, stock, bl_channel):
     assert lines[2].startswith("BrickLink;Only on the marketplace;P3001;Brick 2 x 4;Red;New;222;5;0,25;"
                                "not in BeSync;not in BeSync;not in BeSync;Look for the item")
     assert "not in BeSync" in html
+    # the Status tabs stay on the check page, and Status stays lit in the top menu
+    assert 'data-tab="problems" class="on"' in html and f'href="{reverse("sales:status")}#marketplaces"' in html
+    assert 'data-tab="marketplaces" class="on"' in staff.get(url, {"from": "marketplaces"}).content.decode()
     # every marketplace in one file
     Channel.objects.create(name="BrickOwl", kind=Channel.Kind.BRICKOWL)
     JobRun.objects.create(name="shadow_compare:BrickOwl", status=JobRun.Status.OK, summary={

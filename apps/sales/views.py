@@ -462,6 +462,19 @@ def packing_list(request, pk):
     return render(request, "sales/packing_list.html", {"pages": picking.packing_lists(orders)})
 
 
+def _status_context() -> dict:
+    """What the Status tabs show (counts on the tabs too), for the Status page and the pages under it."""
+    from apps.channels import status as st
+
+    channels = st.channel_statuses()
+    jobs = st.timeline()
+    shown, hidden = st.split_ignored(st.problems(channels, jobs))
+    return {"channels": channels, "jobs": jobs, "problems": shown, "ignored_now": hidden,
+            "down": sum(1 for c in channels if c.health in ("down", "errors")),
+            "bad_problems": sum(1 for p in shown if p.level == "bad"),
+            "late_jobs": sum(1 for j in jobs if j["late"])}
+
+
 @staff_member_required
 def status(request):
     """Marketplace health, last and next sync runs, and the problems to tackle (with ignore / archive)."""
@@ -486,14 +499,9 @@ def status(request):
                 cleared_at=timezone.now(), cleared_reason="restored")
             messages.success(request, "Alert shown again.")
         return redirect(reverse("sales:status") + ("#ignored" if request.POST.get("action") == "restore" else "#problems"))
-    channels = st.channel_statuses()
-    jobs = st.timeline()
-    shown, hidden = st.split_ignored(st.problems(channels, jobs))
+    ctx = _status_context()
     return render(request, "sales/status.html", {
-        "channels": channels, "jobs": jobs, "problems": shown, "ignored_now": hidden,
-        "down": sum(1 for c in channels if c.health in ("down", "errors")),
-        "bad_problems": sum(1 for p in shown if p.level == "bad"), "late_jobs": sum(1 for j in jobs if j["late"]),
-        "archive": IgnoredAlert.objects.select_related("ignored_by")[:100], "now": timezone.now()})
+        **ctx, "archive": IgnoredAlert.objects.select_related("ignored_by")[:100], "now": timezone.now()})
 
 
 @staff_member_required
@@ -519,7 +527,10 @@ def status_check(request, pk):
     sections = [{"key": k, "title": t, "means": m, "todo": d, "count": counts.get(k, len(data[k])),
                  "rows": data[k][:100], "more": max(0, len(data[k]) - 100)}
                 for k, (t, m, d) in checkreport.KINDS.items()]
+    ctx = _status_context()
     return render(request, "sales/status_check.html", {
+        "down": ctx["down"], "problems": ctx["problems"], "bad_problems": ctx["bad_problems"],
+        "late_jobs": ctx["late_jobs"], "back": "marketplaces" if request.GET.get("from") == "marketplaces" else "problems",
         "job": job, "channel": channel, "s": summary, "sections": sections,
         "found": [x for x in sections if x["count"]], "clean": [x for x in sections if not x["count"]],
         "total": sum(x["count"] for x in sections)})
