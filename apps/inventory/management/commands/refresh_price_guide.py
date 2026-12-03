@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand
 
-from apps.inventory.repricing import refresh_guides
+from apps.inventory.repricing import refresh_guides, store_all
 
 
 class Command(BaseCommand):
@@ -14,3 +14,4 @@ class Command(BaseCommand):
         r = refresh_guides(max_calls=calls)
         self.stdout.write(f"{r.fetched} price guides fetched ({r.world} also worldwide), {r.calls} calls, "
                           f"{r.left} still to fetch" + (f"; stopped: {r.stopped}" if r.stopped else ""))
+        self.stdout.write(f"{store_all():,} smart prices stored")

@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "Filter and sort on the smart price",
+     "Inventory › Smart price filter: lots where the price formula suggests a higher or lower price (at least "
+     "x% away), the same price, or none, and by the market's sell-through rate. The Smart price, 6m avg and STR "
+     "columns now sort too.", "inventory:list", ()),
     (date(2026, 12, 3), "Choose your inventory columns",
      "Inventory › Columns: tick the columns you want (smart price, 6-month average, sell-through, last sold, "
      "sold quantity, sale %, bulk, comments, profit…) and drag them into your order. Click any header to sort, "

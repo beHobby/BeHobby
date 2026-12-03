@@ -220,6 +220,44 @@ def run(formula: PricingFormula | None = None, lots=None, ignore_lock: bool = Fa
     return out
 
 
+SMART_FIELDS = ["smart_price", "smart_skipped", "guide_avg", "guide_str", "smart_at"]
+
+
+def smart_values(s: Suggestion) -> dict:
+    g = s.guide
+    total = (g.sold_qty + g.stock_qty) if g else 0
+    return {"smart_price": s.price, "smart_skipped": (s.skipped or "")[:30],
+            "guide_avg": g.sold_avg.quantize(Decimal("0.0001")) if g and g.sold_avg is not None else None,
+            "guide_str": min(round(100 * g.sold_qty / total), 100) if total else None}
+
+
+def store(suggestions: list[Suggestion], only_changed: bool = False) -> int:
+    """Keep each lot's suggestion on the lot (for filtering and sorting the Inventory list)."""
+    from django.utils import timezone
+
+    now, todo = timezone.now(), []
+    for s in suggestions:
+        values = smart_values(s)
+        if only_changed and all(getattr(s.lot, k, None) == v for k, v in values.items()):
+            continue
+        for k, v in values.items():
+            setattr(s.lot, k, v)
+        s.lot.smart_at = now
+        todo.append(s.lot)
+    Lot.objects.bulk_update(todo, SMART_FIELDS, batch_size=500)
+    return len(todo)
+
+
+def store_all(formula: PricingFormula | None = None) -> int:
+    """Work out and keep the suggestion of every active lot with stock (nightly, and after a formula change).
+    Lots that are sold out or archived lose theirs."""
+    result = run(formula, ignore_lock=True)
+    done = store(result.suggestions)
+    Lot.objects.exclude(pk__in=[s.lot.pk for s in result.suggestions]).exclude(smart_at=None).update(
+        smart_price=None, smart_skipped="", guide_avg=None, guide_str=None, smart_at=None)
+    return done
+
+
 @transaction.atomic
 def apply(suggestions: list[Suggestion]) -> int:
     """Set the suggested prices on lots BeSync manages, log them, and queue the marketplaces."""

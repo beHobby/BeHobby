@@ -241,6 +241,7 @@ def lot_detail(request, pk):
             elif action == "market":
                 try:
                     market.refresh(lot.item, lot.color_id, lot.condition, market=_market_for(request.user))
+                    _store_smart(lot)
                     messages.success(request, "BrickLink price guide updated.")
                 except Exception as exc:  # no channel, no credentials, budget, BrickLink down: say so, change nothing
                     messages.warning(request, f"Couldn't reach BrickLink: {exc}")
@@ -560,6 +561,12 @@ def _num(n):
     return int(n) if float(n).is_integer() else n
 
 
+def _store_smart(lot):
+    from . import repricing
+
+    repricing.store(repricing.run(lots=Lot.objects.filter(pk=lot.pk), ignore_lock=True).suggestions)
+
+
 def _smart_price(lot):
     """The price formula's suggestion for this lot (the 'smart price'), with how it got there."""
     from . import repricing
@@ -605,10 +612,12 @@ def pricing(request):
                 if formula.daily_refresh_calls > 4000:
                     raise ValueError("BrickLink allows 5,000 calls a day and BeSync keeps 1,000 for orders and stock")
                 formula.save()
+                repricing.store_all(formula)
                 messages.success(request, "Price formula saved.")
             elif action == "apply":
                 result = repricing.run(formula)
                 done = repricing.apply(result.changes)
+                repricing.store_all(formula)
                 messages.success(request, f"{done:,} lot price{'s' if done != 1 else ''} changed; "
                                           "the marketplaces get them with the next sync.")
         except ValueError as exc:

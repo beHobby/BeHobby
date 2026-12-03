@@ -64,6 +64,12 @@ class Lot(TimeStamped):
     managed_by = models.CharField(max_length=10, choices=ManagedBy.choices, default=ManagedBy.BRICQER)
     locations = models.ManyToManyField(Location, through="LotLocation", blank=True)
     bricqer_definition_no = models.PositiveIntegerField(null=True, blank=True, unique=True)
+    # The price formula's last answer for this lot, kept so the Inventory list can filter and sort on it.
+    smart_price = money_field(null=True, blank=True, help_text="Price formula suggestion (EUR incl. VAT)")
+    smart_skipped = models.CharField(max_length=30, blank=True, help_text="Why there is no suggestion")
+    guide_avg = money_field(null=True, blank=True, help_text="Price guide 6-month sold average used")
+    guide_str = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Price guide sell-through %")
+    smart_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["item__item_type", "item__number", "color_id"]
