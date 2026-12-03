@@ -5,6 +5,13 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "Inventory backups and restore",
+     "Inventory › Backups: save your whole inventory with a note (\"Before repricing\") and restore it later. "
+     "Restore lets you pick what to put back (prices, lot details, locations, quantities) and shows every "
+     "change first. Applying the price formula makes a backup first.", "inventory:backups", ()),
+    (date(2026, 12, 3), "Export your inventory",
+     "Inventory › Export: the lots matching your filters as Excel, CSV, BrickLink XML or BrickStore (.bsx).",
+     "inventory:list", ()),
     (date(2026, 12, 3), "Photo search: pick a camera, use your phone, auto-recognize",
      "Photo search now lets you switch between cameras (remembered), use your phone as the camera (scan the "
      "QR code or type the short code; the matches show on the computer and the phone), and Auto-recognize: "

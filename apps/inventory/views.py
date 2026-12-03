@@ -26,7 +26,7 @@ from apps.purchasing.posting import PostingError, allocate_by_price, post_purcha
 from apps.sales.picker import settings_for
 from apps.sales.picking import image_url
 
-from . import browse, brickognize, columns, phone
+from . import backup, browse, brickognize, columns, export, phone, restore
 from .models import CostAdjustment, Lot, LotLocation, StockBatch, StockMovement
 from .services import InsufficientStock, set_batch_quantity, set_locations, update_lot
 
@@ -110,6 +110,7 @@ def inventory(request):
         "colors": colors, "categories": browse.category_counts(f),
         "purchases": browse.purchase_choices(f), "scan_kinds": brickognize.KINDS,
         "columns": shown, "chooser": columns.chooser(shown), "next": request.get_full_path(),
+        "export_formats": export.FORMATS, "export_query": _without(request.GET, "page", "format"),
         "color_name": _picked_name(colors, "color_id", "color__name", f.color) if f.color is not None else "",
         "category_name": (Category.objects.filter(pk=f.category).values_list("name", flat=True).first() or "")
         if f.category else "",
@@ -142,6 +143,83 @@ def save_columns(request):
     prefs.save()
     back = request.POST.get("next", "")
     return redirect(back if back.startswith("/inventory/") else reverse("inventory:list"))
+
+
+@staff_member_required
+def export_lots(request):
+    """Inventory › Export: the lots matching the list's filters (every page) in the chosen format."""
+    from django.http import HttpResponse
+
+    fmt = request.GET.get("format", "excel")
+    if fmt not in {f[0] for f in export.FORMATS}:
+        fmt = "excel"
+    f = browse.Filters.from_request(request.GET)
+    content, media, ext = export.render(fmt, browse.lots(f))
+    name = f"besync-inventory-{timezone.localtime():%Y-%m-%d}" + (f"-{f.type}" if f.type else "")
+    response = HttpResponse(content, content_type=media)
+    response["Content-Disposition"] = f'attachment; filename="{name}.{ext}"'
+    return response
+
+
+@staff_member_required
+def backups(request):
+    """Inventory › Backups: make a backup by hand (with a note why), download or delete one."""
+    if request.method == "POST":
+        if request.POST.get("action") == "make":
+            path = backup.make(note=request.POST.get("note", ""), user=request.user.get_username())
+            messages.success(request, f"Backup made: {path.name}.")
+        elif request.POST.get("action") == "delete" and backup.delete(request.POST.get("name", "")):
+            messages.success(request, "Backup deleted.")
+        elif request.POST.get("action") == "upload" and request.FILES.get("file"):
+            try:
+                path = backup.upload(request.FILES["file"])
+                messages.success(request, f"Backup added: {path.name}.")
+            except ValueError as e:
+                messages.error(request, str(e))
+        return redirect("inventory:backups")
+    return render(request, "inventory/backups.html", {"backups": backup.backups(), "drafts": _drafts()})
+
+
+@staff_member_required
+def backup_restore(request, name):
+    """Restore from one backup: pick what to put back, see what would change, then do it."""
+    from django.http import Http404
+
+    chosen = backup.backups_by_name().get(name)
+    if chosen is None:
+        raise Http404("No such backup")
+    keys = [k for k, _, _ in restore.PARTS]
+    source = request.POST if request.method == "POST" else request.GET
+    parts = [k for k in source.getlist("part") if k in keys] if "parts" in source else list(restore.DEFAULT_PARTS)
+    if request.method == "POST":
+        try:
+            done, safety = restore.run(name, parts, user=request.user)
+        except restore.RestoreError as e:
+            messages.error(request, str(e))
+            return redirect("inventory:backups")
+        messages.success(request, f"Restored {done.lots} lots from the backup of "
+                                  f"{timezone.localtime(chosen.made):%d/%m/%Y %H:%M}. The inventory as it was just "
+                                  f"before is saved as a backup too, so you can go back.")
+        return redirect("inventory:backups")
+    try:
+        p = restore.plan(chosen.path, parts)
+    except restore.RestoreError as e:
+        messages.error(request, str(e))
+        return redirect("inventory:backups")
+    return render(request, "inventory/restore.html", {
+        "b": chosen, "plan": p, "parts": [(k, label, help, k in parts) for k, label, help in restore.PARTS],
+        "sample": p.sample(), "drafts": _drafts(),
+    })
+
+
+@staff_member_required
+def backup_download(request, name):
+    from django.http import FileResponse, Http404
+
+    path = backup.path_for(name)
+    if path is None:
+        raise Http404("No such backup")
+    return FileResponse(open(path, "rb"), as_attachment=True, filename=path.name, content_type="application/zip")
 
 
 @staff_member_required
@@ -672,6 +750,8 @@ def pricing(request):
                 repricing.store_all(formula)
                 messages.success(request, "Price formula saved.")
             elif action == "apply":
+                if request.POST.get("backup"):
+                    backup.make(note="Before applying the price formula", user=request.user.get_username())
                 result = repricing.run(formula)
                 done = repricing.apply(result.changes)
                 repricing.store_all(formula)

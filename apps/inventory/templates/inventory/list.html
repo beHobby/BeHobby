@@ -32,6 +32,9 @@
   .chip { font-size:12px; font-weight:700; padding:0 7px; border-radius:6px; border:1.5px solid #CFC9BA; color:var(--muted); background:#fff; }
   .fpanel { padding:14px 16px 6px; } .fpanel .search { border:2px solid #CFC9BA; } .fpanel[hidden] { display:none; }
   .chipsrow { margin-top:-4px; }
+  .dd.exp > summary.linkbtn { border:0; background:none; padding:8px; font-size:15px; font-family:var(--title); font-weight:500; color:var(--ink); }
+  .expop { left:auto; right:0; width:340px; } .expop .ph { margin:2px 6px 8px; font-size:13px; color:var(--muted); }
+  .expop a.opt { display:block; color:var(--ink); } .expop a.opt:hover { text-decoration:none; } .expop small { font-size:12.5px; }
   .dd { position:relative; } .dd > summary { list-style:none; cursor:pointer; font-size:14px; padding:8px 14px; border:2px solid #CFC9BA; border-radius:999px; background:#fff; color:var(--text); white-space:nowrap; user-select:none; }
   .dd > summary::-webkit-details-marker { display:none; } .dd > summary.on { background:var(--pale); color:var(--ink); border-color:var(--ink); font-weight:700; }
   .dd[open] > summary { border-color:var(--ink); }
@@ -85,6 +88,9 @@
 <div class="phead"><div class="t"><h2>Inventory</h2>
   <p class="muted">{{ totals.lots|floatformat:"g" }} lot{{ totals.lots|pluralize }} · {{ totals.units|floatformat:"g" }} pieces{% if f.active %} matching your filters{% endif %}</p></div>
   <button type="button" class="linkbtn" id="togglefilters"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg> <span>Hide filters</span></button>
+  <details class="dd exp"><summary class="linkbtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg> Export</summary>
+    <div class="pop list expop"><p class="ph">The {{ totals.lots|floatformat:"g" }} lot{{ totals.lots|pluralize }} {% if f.active %}matching your filters{% else %}in stock{% endif %}, every page.</p>
+      {% for v, label, help in export_formats %}<a class="opt" href="{% url 'inventory:export' %}?{{ export_query }}format={{ v }}"><span><b>{{ label }}</b><br><small class="muted">{{ help }}</small></span></a>{% endfor %}</div></details>
   <button type="button" class="linkbtn" id="opencols"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 4h18v16H3zM9 4v16M15 4v16"/></svg> <span>Columns</span></button>
   <a class="btn primary" href="{% url 'inventory:add' %}">＋ Add stock</a></div>
 {% include "inventory/_subnav.html" %}
@@ -197,7 +203,7 @@
     const q = inp.value.trim().toLowerCase();
     inp.parentNode.querySelectorAll('.opt[data-name]').forEach(o => { o.hidden = q && !o.dataset.name.includes(q); });
   }));
-  const dds = [...form.querySelectorAll('details.dd')];
+  const dds = [...document.querySelectorAll('details.dd')];
   dds.forEach(d => d.addEventListener('toggle', () => {
     if (d.open) { dds.forEach(o => { if (o !== d) o.open = false; }); const f = d.querySelector('.find, input'); if (f) f.focus(); }
   }));

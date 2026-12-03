@@ -46,7 +46,8 @@
 
 <div class="actions">
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="apply">
-    <button class="btn primary" {% if not own %}disabled title="No lot BeSync manages has a new price"{% endif %}>Apply to {{ own|floatformat:"g" }} BeSync lot{{ own|pluralize }}</button></form>
+    <button class="btn primary" {% if not own %}disabled title="No lot BeSync manages has a new price"{% endif %}>Apply to {{ own|floatformat:"g" }} BeSync lot{{ own|pluralize }}</button>
+    <label class="small" title="Inventory › Backups: restore the old prices if you change your mind"><input type="checkbox" name="backup" value="1" checked> Make a backup first</label></form>
   {% if bricqer %}<a class="btn" href="?export=bricqer">Download {{ bricqer|floatformat:"g" }} new prices for Bricqer (CSV)</a>{% endif %}
   <span class="small muted">{% if bricqer %}Bricqer still prices {{ bricqer|floatformat:"g" }} of these lots until the switch-over, so BeSync leaves them alone. The CSV has their new Bricqer price (before Bricqer's 10%).{% endif %}</span>
 </div>
