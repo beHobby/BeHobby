@@ -11,3 +11,4 @@ staticfiles/
 !apps/**/tests/fixtures/*.csv
 *.xlsx
 *.bsx
+backups/

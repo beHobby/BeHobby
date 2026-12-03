@@ -98,6 +98,8 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Inventory backups made by hand (Inventory › Backups)
+BACKUP_DIR = env("BACKUP_DIR", str(BASE_DIR / "backups"))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
