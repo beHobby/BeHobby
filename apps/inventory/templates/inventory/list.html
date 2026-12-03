@@ -130,11 +130,14 @@
     <span><b>€{{ totals.sell_value|floatformat:"2g" }}</b><br><span class="muted">selling value incl. VAT</span></span>
     <span><b>€{{ totals.cost_value|floatformat:"2g" }}</b><br><span class="muted">cost (FIFO) excl. VAT{% if totals.units_without_cost %} · <span style="color:var(--warn)">{{ totals.units_without_cost|floatformat:"g" }} pieces without cost</span>{% endif %}</span></span></div>
   <div class="lot head"><span></span>
-    {% with s=f.sort %}<a href="?{{ sort_query }}sort=item" {% if s == "item" %}class="on"{% endif %}>Item{% if s == "item" %} ↑{% endif %}</a><span>Colour</span><span>Cond.</span>
-    <a href="?{{ sort_query }}sort=location" {% if s == "location" %}class="on"{% endif %}>Location{% if s == "location" %} ↑{% endif %}</a>
-    <a class="num" href="?{{ sort_query }}sort=qty" {% if s == "qty" %}class="on"{% endif %}>{% if s == "qty" %}↓ {% endif %}Your qty</a>
-    <a class="num" href="?{{ sort_query }}sort=price" {% if s == "price" %}class="on"{% endif %}>{% if s == "price" %}↓ {% endif %}Price <span class="vat">incl. VAT</span></a>{% endwith %}
-    <span class="num">Avg cost <span class="vat">excl. VAT</span></span><span class="num">On cost</span><span></span></div>
+    {% with h=heads %}<a href="{{ h.item.href }}" title="Sort by item number"{% if h.item.on %} class="on"{% endif %}>Item {{ h.item.arrow }}</a>
+    <a href="{{ h.color.href }}"{% if h.color.on %} class="on"{% endif %}>Colour {{ h.color.arrow }}</a>
+    <a href="{{ h.cond.href }}"{% if h.cond.on %} class="on"{% endif %}>Cond. {{ h.cond.arrow }}</a>
+    <a href="{{ h.location.href }}"{% if h.location.on %} class="on"{% endif %}>Location {{ h.location.arrow }}</a>
+    <a class="num{% if h.qty.on %} on{% endif %}" href="{{ h.qty.href }}">{{ h.qty.arrow }} Your qty</a>
+    <a class="num{% if h.price.on %} on{% endif %}" href="{{ h.price.href }}">{{ h.price.arrow }} Price <span class="vat">incl. VAT</span></a>
+    <a class="num{% if h.cost.on %} on{% endif %}" href="{{ h.cost.href }}">{{ h.cost.arrow }} Avg cost <span class="vat">excl. VAT</span></a>
+    <a class="num{% if h.markup.on %} on{% endif %}" href="{{ h.markup.href }}">{{ h.markup.arrow }} On cost</a>{% endwith %}<span></span></div>
   {% for lot in rows %}
   <a class="lot{% if not lot.qty %} zero{% endif %}" href="{% url 'inventory:lot' lot.pk %}">
     <span class="img">{% if lot.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ lot.image }}" alt="" loading="lazy">{% endif %}</span>

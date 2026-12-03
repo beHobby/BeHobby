@@ -388,3 +388,26 @@ def test_photo_search_errors(staff, db, monkeypatch):
     photo = SimpleUploadedFile("p.jpg", b"\xff\xd8", content_type="image/jpeg")
     assert "can't be reached" in staff.post(url, {"photo": photo}).json()["error"]
     assert staff.get(url).status_code == 405
+
+
+def test_every_column_sorts_both_ways(staff, stock):
+    from apps.inventory.models import Location
+
+    LotLocation.objects.create(lot=stock["set"], location=Location.objects.create(code="Z9"))
+    LotLocation.objects.create(lot=stock["part"], location=Location.objects.create(code="A1"))
+    url = reverse("inventory:list")
+    part, set_ = stock["part"].pk, stock["set"].pk
+
+    def order(**params):
+        return [lot.pk for lot in staff.get(url, params).context["rows"]]
+
+    # set: 3 pcs, €499.99, avg cost 313.33 (on cost +29%); part: 100 pcs, €0.05, cost 0.02 (on cost +107%)
+    for key, first in [("item", part), ("name", part), ("location", part), ("qty", part),
+                       ("price", set_), ("cost", set_), ("markup", part), ("value", set_)]:
+        assert order(sort=key)[0] == first, key
+        flipped = "asc" if key in ("qty", "price", "cost", "markup", "value") else "desc"
+        assert order(sort=key, dir=flipped)[0] != first, key
+    assert order(sort="color") == order(sort="color", dir="desc")[::-1]
+    heads = staff.get(url, {"sort": "price", "type": "P"}).context["heads"]
+    assert heads["price"] == {"href": "?type=P&sort=price&dir=asc", "on": True, "arrow": "↓"}
+    assert heads["color"]["href"] == "?type=P&sort=color" and heads["qty"]["href"] == "?type=P&sort=qty"

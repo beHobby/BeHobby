@@ -100,13 +100,25 @@ def inventory(request):
         "f": f, "page": page, "rows": rows, "totals": browse.totals(qs), "tabs": tabs,
         "types": ItemType.choices, "stocks": browse.STOCK_FILTERS, "sorts": browse.SORTS,
         "query": params.urlencode(), "drafts": _drafts(),
-        "base_query": _without(request.GET, "page", "type"), "sort_query": _without(request.GET, "page", "sort"),
+        "base_query": _without(request.GET, "page", "type"), "heads": _sort_heads(f, _without(request.GET, "page", "sort", "dir")),
         "colors": colors, "categories": browse.category_counts(f),
         "purchases": browse.purchase_choices(f), "scan_kinds": brickognize.KINDS,
         "color_name": _picked_name(colors, "color_id", "color__name", f.color) if f.color is not None else "",
         "category_name": (Category.objects.filter(pk=f.category).values_list("name", flat=True).first() or "")
         if f.category else "",
     })
+
+
+def _sort_heads(f, query: str) -> dict:
+    """Each column header's link: the first click sorts the usual way, clicking the sorted column again flips it."""
+    heads = {}
+    for key, _ in browse.SORTS:
+        usual_desc = key in browse.DESC_FIRST
+        on = f.sort == key
+        desc = (not f.desc) if on else usual_desc
+        href = f"?{query}sort={key}" + (("&dir=desc" if desc else "&dir=asc") if desc != usual_desc else "")
+        heads[key] = {"href": href, "on": on, "arrow": ("↓" if f.desc else "↑") if on else ""}
+    return heads
 
 
 def _picked_name(rows, key, name, value) -> str:

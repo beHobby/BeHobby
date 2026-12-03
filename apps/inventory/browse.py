@@ -6,15 +6,19 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum, Value
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, NullIf
 
 from apps.catalog.models import ItemType
+from apps.core import vat
 
 from .models import Lot, LotLocation, StockBatch
 
 STOCK_FILTERS = [("in", "In stock"), ("out", "Sold out"), ("all", "All")]
-SORTS = [("item", "Item number"), ("qty", "Most pieces"), ("value", "Highest stock value"),
-         ("price", "Highest price"), ("location", "Location"), ("new", "Newest first")]
+SORTS = [("item", "Item number"), ("name", "Name"), ("color", "Colour"), ("cond", "Condition"), ("location", "Location"),
+         ("qty", "Pieces"), ("price", "Price"), ("cost", "Average cost"), ("markup", "On cost"),
+         ("value", "Stock value"), ("new", "Newest")]
+# The direction a column sorts in on the first click: numbers biggest first, text A to Z.
+DESC_FIRST = {"qty", "price", "cost", "markup", "value", "new"}
 SKU = re.compile(r"^([SPMIGBOC])(\d.*)$", re.IGNORECASE)
 MONEY = DecimalField(max_digits=14, decimal_places=4)
 
@@ -29,6 +33,7 @@ class Filters:
     listed: str = ""  # "" all, "listed", "stockroom"
     managed: str = ""  # "" all, "own", "bricqer"
     sort: str = "item"
+    dir: str = ""  # "asc" / "desc"; empty = the column's usual direction
     color: int | None = None  # BrickLink colour id
     category: int | None = None  # BrickLink category id (its sub-categories too)
     qmin: int | None = None
@@ -57,6 +62,7 @@ class Filters:
             listed=pick("listed", ("listed", "stockroom")),
             managed=pick("managed", ("own", "bricqer")),
             sort=pick("sort", dict(SORTS), "item"),
+            dir=pick("dir", ("asc", "desc")),
             color=_int(get.get("color")),
             category=_int(get.get("category")),
             qmin=_int(get.get("qmin")),
@@ -76,6 +82,10 @@ class Filters:
         return any([self.q, self.type, self.condition, self.location, self.stock != "in", self.listed, self.managed,
                     self.color is not None, self.category, self.qty_active, self.price_active, self.purchase,
                     self.note_active])
+
+    @property
+    def desc(self) -> bool:
+        return self.dir == "desc" if self.dir else self.sort in DESC_FIRST
 
     @property
     def qty_active(self) -> bool:
@@ -168,13 +178,18 @@ def lots(f: Filters):
         qs = qs.filter(qty__gte=f.qmin)
     if f.qmax is not None:
         qs = qs.filter(qty__lte=f.qmax)
-    order = {
-        "item": ["item__item_type", "item__number", "color__name", "condition"],
-        "qty": ["-qty", "item__number"],
-        "value": [F("sell_value").desc(nulls_last=True), "item__number"],
-        "price": ["-price", "item__number"],
-        "location": [F("first_location").asc(nulls_last=True), "item__number"],
-        "new": ["-created_at"],
+    key = {
+        "item": ["item__item_type", "item__number"],
+        "name": ["item__name"],
+        "color": ["color__name"],
+        "cond": ["condition"],
+        "location": ["first_location"],
+        "qty": ["qty"],
+        "price": ["price"],
+        "cost": ["avg_cost"],
+        "markup": ["markup"],
+        "value": ["sell_value"],
+        "new": ["created_at"],
     }[f.sort]
     if f.sort == "value":
         qs = qs.annotate(sell_value=ExpressionWrapper(F("qty") * F("price"), output_field=MONEY))
@@ -182,6 +197,14 @@ def lots(f: Filters):
         # A subquery, not a join: a second location would double the summed quantities.
         qs = qs.annotate(first_location=Subquery(
             LotLocation.objects.filter(lot=OuterRef("pk")).order_by("location__code").values("location__code")[:1]))
+    if f.sort in ("cost", "markup"):
+        qs = qs.annotate(avg_cost=ExpressionWrapper(F("cost_value") / NullIf(F("qty"), 0), output_field=MONEY))
+    if f.sort == "markup":
+        net = ExpressionWrapper(F("price") / Value(vat.factor()), output_field=MONEY)
+        qs = qs.annotate(markup=ExpressionWrapper((net - F("avg_cost")) / NullIf(F("avg_cost"), 0), output_field=MONEY))
+    # Lots without a value (no location, no cost) always come last; ties keep the item order.
+    order = [F(k).desc(nulls_last=True) if f.desc else F(k).asc(nulls_last=True) for k in key]
+    order += [k for k in ("item__item_type", "item__number", "color__name", "condition", "pk") if k not in key]
     return qs.select_related("item", "color").order_by(*order)
 
 
