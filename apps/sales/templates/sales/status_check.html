@@ -1,6 +1,6 @@
 {% extends "sales/base.html" %}
 {% block title %}Check {{ channel }}{% endblock %}
-{% block header %}<h1>BeSync vs {{ channel }}</h1>{% endblock %}
+{% block header %}<h1>BeSync vs {{ channel }}</h1>{% include "sales/_checked.html" %}{% endblock %}
 {% block head %}<style>
   .backbtn { background:var(--ink); color:#fff !important; border-color:var(--ink); font-weight:700; }
   .backbtn:hover { background:#000; text-decoration:none; }
@@ -60,4 +60,5 @@
 {% endfor %}
 {% if found and clean %}<p class="clean">No differences in: {% for k in clean %}{{ k.title }}{% if not forloop.last %}, {% endif %}{% endfor %} ✓</p>{% endif %}
 <p style="margin:22px 0 0"><a class="btn backbtn" href="{% url 'sales:status' %}#{{ back }}">← Back to {% if back == "marketplaces" %}Marketplaces{% else %}Problems to tackle{% endif %}</a></p>
+{% include "sales/_autorefresh.html" %}
 {% endblock %}

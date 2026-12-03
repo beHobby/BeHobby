@@ -1,6 +1,6 @@
 {% extends "sales/base.html" %}
 {% block title %}BeSync status{% endblock %}
-{% block header %}<h1>Status</h1>{% endblock %}
+{% block header %}<h1>Status</h1>{% include "sales/_checked.html" %}{% endblock %}
 {% block head %}<style>
   .tbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 14px; }
   .tbar p { margin:0; flex:1; min-width:240px; font-size:14px; color:var(--muted); }
@@ -35,7 +35,7 @@
 {% block content %}
 {% include "sales/_status_tabs.html" with active="besync" %}
 <div class="tbar">
-  <p>BeSync's own health, open to every shop: whether BeSync answers, seen from outside by HetrixTools, whether its background work ran, and any incident or maintenance. Refreshes every minute.</p>
+  <p>BeSync's own health, open to every shop: whether BeSync answers, seen from outside by HetrixTools, whether its background work ran, and any incident or maintenance.</p>
   <nav class="periods" aria-label="Period">{% for key, label in periods %}<a href="?period={{ key }}"{% if h.period == key %} class="on"{% endif %}>{{ label }}</a>{% endfor %}</nav>
 </div>
 

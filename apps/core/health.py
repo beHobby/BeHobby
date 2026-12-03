@@ -337,3 +337,24 @@ def banner():
     return list(Incident.objects.exclude(state=Incident.State.RESOLVED).filter(
         Q(kind=Incident.Kind.INCIDENT) | Q(starts_at__lte=now + timedelta(days=7))).exclude(
         kind=Incident.Kind.MAINTENANCE, ends_at__lt=now)[:3])
+
+
+def badge() -> dict | None:
+    """What the BeSync tab shows next to its name, most urgent first: down, open incident, maintenance going
+    on, background runs that failed in the last 24 hours, maintenance coming up. None when all is well."""
+    now = timezone.now()
+    last = HealthPoll.objects.order_by("-at").first()
+    if last and last.ok is False and now - last.at < timedelta(minutes=15):
+        return {"text": "down", "level": "bad"}
+    open_ = Incident.objects.exclude(state=Incident.State.RESOLVED)
+    if open_.filter(kind=Incident.Kind.INCIDENT).exists():
+        return {"text": "incident", "level": "bad"}
+    maint = open_.filter(kind=Incident.Kind.MAINTENANCE).exclude(ends_at__lt=now)
+    if maint.filter(starts_at__lte=now).exists():
+        return {"text": "maintenance", "level": "info"}
+    failed = JobRun.objects.filter(started_at__gte=now - timedelta(hours=24)).filter(_is_failed_q()).count()
+    if failed:
+        return {"text": f"{failed} failed", "level": "warn"}
+    if maint.filter(starts_at__lte=now + timedelta(days=7)).exists():
+        return {"text": "maintenance planned", "level": "info"}
+    return None

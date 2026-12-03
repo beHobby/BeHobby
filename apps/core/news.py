@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "BeSync tab badge, every Status page refreshes",
+     "The BeSync tab shows a badge when BeSync is down, has an incident or maintenance, or runs failed in the "
+     "last 24 hours. Every Status page now says when it was checked and refreshes every minute.",
+     "sales:status_besync", ()),
     (date(2026, 12, 3), "Why did a background job fail?",
      "Status › BeSync › click a job: each failed run in plain words (marketplace too slow, error on their side, "
      "login refused, stopped by an update…), what to do, and whether the marketplace's website was down then.",
