@@ -1,4 +1,5 @@
-"""Is each marketplace's public website up? One GET of its home page every 5 minutes.
+"""Is each marketplace's public website up? One GET of its home page every 5 minutes,
+kept for a year.
 
 Up = an answer below HTTP 500 within the timeout (a 403 from bot protection still means the site
 answers). Slow = up but slower than SLOW_MS. Down = 5xx, timeout or no connection.
@@ -17,7 +18,7 @@ from .models import Channel, SiteCheck
 
 TIMEOUT = 15
 SLOW_MS = 5000
-KEEP_DAYS = 30
+KEEP_DAYS = 365  # Yves 3 Dec: a year of history (~105,000 rows per marketplace)
 DEFAULT_URLS = {
     Channel.Kind.BRICKLINK: "https://www.bricklink.com/",
     Channel.Kind.BRICKOWL: "https://www.brickowl.com/",
@@ -87,54 +88,82 @@ def summary(channel: Channel) -> dict:
                       "error": r["error"]} for r in reversed(rows[:48])]}
 
 
-def history(channel: Channel, day=None) -> dict:
-    """The website history of one marketplace: one entry per day of the last KEEP_DAYS days (uptime,
-    response times, outages), and for `day` (a date) its checks one by one, grouped per hour."""
+PERIODS = {"month": 30, "quarter": 91, "year": KEEP_DAYS}  # Yves 3 Dec: view by month, quarter or year
+
+
+def history(channel: Channel, day=None, period: str = "month") -> dict:
+    """The website history of one marketplace: per day (counted in the database) over KEEP_DAYS, per month,
+    and for the chosen period (month / quarter / year) its numbers and outages; for `day` (a date) its checks
+    one by one, grouped per hour."""
     from datetime import datetime, time as dtime
+
+    from django.db.models import Avg, Count, Max, Q
+    from django.db.models.functions import TruncDate
 
     tz = timezone.get_current_timezone()
     today = timezone.localdate()
-    start = datetime.combine(today - timedelta(days=KEEP_DAYS - 1), dtime.min, tzinfo=tz)
-    rows = list(SiteCheck.objects.filter(channel=channel, at__gte=start).order_by("at")
-                .values("at", "ok", "ms", "status_code", "error"))
-    days = {today - timedelta(days=i): [] for i in range(KEEP_DAYS - 1, -1, -1)}
-    for r in rows:
-        r["at"] = timezone.localtime(r["at"])
-        r["slow"] = r["ok"] and (r["ms"] or 0) > SLOW_MS
-        days.setdefault(r["at"].date(), []).append(r)
-    summary = []
-    for d, checks in days.items():
-        ms = sorted(c["ms"] for c in checks if c["ok"] and c["ms"] is not None)
-        down = sum(1 for c in checks if not c["ok"])
-        slow = sum(1 for c in checks if c["slow"])
-        summary.append({
-            "day": d, "checks": len(checks), "down": down, "slow": slow,
-            "uptime": round(100 * (len(checks) - down) / len(checks), 1) if checks else None,
-            "avg_ms": round(sum(ms) / len(ms)) if ms else None, "max_ms": ms[-1] if ms else None,
-            "state": "none" if not checks else "down" if down else "slow" if slow else "up"})
-    outages, current = [], None
-    for r in rows:  # consecutive failed checks = one outage
-        if not r["ok"]:
-            if current is None:
-                current = {"start": r["at"], "end": r["at"], "checks": 0, "errors": []}
-                outages.append(current)
-            current["end"], current["checks"] = r["at"], current["checks"] + 1
-            if r["error"] and r["error"] not in current["errors"]:
-                current["errors"].append(r["error"])
-        elif current is not None:
-            current["back"] = r["at"]
-            current = None
-    for o in outages:
-        o["minutes"] = round(((o.get("back") or timezone.localtime()) - o["start"]).total_seconds() / 60)
-    checked = [r for r in rows if r["ok"] and r["ms"] is not None]
-    out = {"url": url_for(channel), "days": summary, "outages": list(reversed(outages)),
-           "uptime": round(100 * sum(1 for r in rows if r["ok"]) / len(rows), 2) if rows else None,
-           "checks": len(rows), "avg_ms": round(sum(r["ms"] for r in checked) / len(checked)) if checked else None,
-           "day": day, "hours": []}
+    first = today - timedelta(days=KEEP_DAYS - 1)
+    start = datetime.combine(first, dtime.min, tzinfo=tz)
+    qs = SiteCheck.objects.filter(channel=channel, at__gte=start)
+    ok_q = Q(ok=True)
+    per_day = {r["d"]: r for r in qs.annotate(d=TruncDate("at", tzinfo=tz)).values("d").annotate(
+        n=Count("id"), down=Count("id", filter=~ok_q), slow=Count("id", filter=ok_q & Q(ms__gt=SLOW_MS)),
+        avg=Avg("ms", filter=ok_q), mx=Max("ms", filter=ok_q))}
+    days = []
+    for i in range(KEEP_DAYS - 1, -1, -1):
+        d = today - timedelta(days=i)
+        r = per_day.get(d)
+        n, down, slow = (r["n"], r["down"], r["slow"]) if r else (0, 0, 0)
+        days.append({"day": d, "checks": n, "down": down, "slow": slow,
+                     "uptime": round(100 * (n - down) / n, 1) if n else None,
+                     "avg_ms": round(r["avg"]) if r and r["avg"] is not None else None,
+                     "max_ms": r["mx"] if r else None,
+                     "state": "none" if not n else "down" if down else "slow" if slow else "up"})
+    months = []  # newest month first, each with its days by day number
+    for d in days:
+        key = (d["day"].year, d["day"].month)
+        if not months or months[-1]["key"] != key:
+            months.append({"key": key, "first": d["day"], "days": {}, "checks": 0, "down": 0})
+        m = months[-1]
+        m["days"][d["day"].day] = d
+        m["checks"] += d["checks"]
+        m["down"] += d["down"]
+    for m in months:
+        m["cells"] = [m["days"].get(n) for n in range(1, 32)]
+        m["uptime"] = round(100 * (m["checks"] - m["down"]) / m["checks"], 2) if m["checks"] else None
+    months.reverse()
+
+    period = period if period in PERIODS else "month"
+    pfirst = today - timedelta(days=PERIODS[period] - 1)
+    pqs = qs.filter(at__gte=datetime.combine(pfirst, dtime.min, tzinfo=tz))
+    outages, current = [], None  # failed checks less than 2 intervals apart = one outage
+    for r in pqs.filter(ok=False).order_by("at").values("at", "error"):
+        at = timezone.localtime(r["at"])
+        if current is None or at - current["end"] > timedelta(minutes=11):
+            current = {"start": at, "end": at, "checks": 0, "errors": []}
+            outages.append(current)
+        current["end"], current["checks"] = at, current["checks"] + 1
+        if r["error"] and r["error"] not in current["errors"]:
+            current["errors"].append(r["error"])
+    outages.reverse()
+    for o in outages[:100]:
+        back = qs.filter(ok=True, at__gt=o["end"]).order_by("at").values_list("at", flat=True).first()
+        o["back"] = timezone.localtime(back) if back else None
+        o["minutes"] = round(((o["back"] or timezone.localtime()) - o["start"]).total_seconds() / 60)
+
+    total = pqs.aggregate(n=Count("id"), up=Count("id", filter=ok_q), avg=Avg("ms", filter=ok_q))
+    out = {"url": url_for(channel), "days": days, "last30": days[-30:], "months": months,
+           "period": period, "period_days": days[-PERIODS[period]:], "outages": outages[:100],
+           "outage_count": len(outages), "checks": total["n"],
+           "uptime": round(100 * total["up"] / total["n"], 2) if total["n"] else None,
+           "avg_ms": round(total["avg"]) if total["avg"] is not None else None, "since": pfirst,
+           "day": day, "hours": [], "day_summary": None}
     if day is not None:
         hours = {h: [] for h in range(24)}
-        for r in days.get(day, []):
+        for r in qs.filter(at__date=day).order_by("at").values("at", "ok", "ms", "error") if first <= day <= today else []:
+            r["at"] = timezone.localtime(r["at"])
+            r["slow"] = r["ok"] and (r["ms"] or 0) > SLOW_MS
             hours[r["at"].hour].append(r)
         out["hours"] = [{"hour": h, "checks": c} for h, c in hours.items()]
-        out["day_summary"] = next((s for s in summary if s["day"] == day), None)
+        out["day_summary"] = next((s for s in days if s["day"] == day), None)
     return out

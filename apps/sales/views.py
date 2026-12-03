@@ -627,8 +627,28 @@ def shop_logo(request):
 
 
 @staff_member_required
+def status_trends(request):
+    """Per marketplace over a month, quarter or year: home page answer time, API calls per day and the
+    differences found by the nightly check, each against the period before."""
+    from apps.channels import trends
+    from apps.channels.models import Channel
+    from apps.channels.status import HIDDEN_KINDS
+
+    period = request.GET.get("period", "month")
+    ctx = _status_context()
+    return render(request, "sales/status_trends.html", {
+        "down": ctx["down"], "problems": ctx["problems"], "bad_problems": ctx["bad_problems"],
+        "late_jobs": ctx["late_jobs"], "shop": trends.shop_trends(period),
+        "rows": [trends.trends(ch, period) for ch in
+                 Channel.objects.exclude(kind__in=HIDDEN_KINDS).exclude(mode=Channel.Mode.PAUSED).order_by("name")],
+        "period": period if period in ("month", "quarter", "year") else "month",
+        "periods": [("month", "Month"), ("quarter", "Quarter"), ("year", "Year")]})
+
+
+@staff_member_required
 def status_site(request, pk):
-    """30 days of website checks of one marketplace: a bar per day, the outages, and one day check by check."""
+    """A year of website checks of one marketplace, shown per month, quarter or year: bars per day or a month
+    grid, the outages, and one day check by check."""
     from datetime import date
 
     from apps.channels import sitecheck
@@ -643,4 +663,5 @@ def status_site(request, pk):
     return render(request, "sales/status_site.html", {
         "down": ctx["down"], "problems": ctx["problems"], "bad_problems": ctx["bad_problems"],
         "late_jobs": ctx["late_jobs"], "back": "marketplaces", "channel": channel,
-        "h": sitecheck.history(channel, day), "slow_ms": sitecheck.SLOW_MS, "keep_days": sitecheck.KEEP_DAYS})
+        "h": sitecheck.history(channel, day, request.GET.get("period", "month")), "slow_ms": sitecheck.SLOW_MS, "keep_days": sitecheck.KEEP_DAYS,
+        "periods": [("month", "Month"), ("quarter", "Quarter"), ("year", "Year")]})

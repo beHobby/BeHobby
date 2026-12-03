@@ -252,7 +252,7 @@ class IgnoredAlert(models.Model):
 
 
 class SiteCheck(models.Model):
-    """One look at a marketplace's public home page (every 5 minutes, kept 30 days)."""
+    """One look at a marketplace's public home page (every 5 minutes, kept a year)."""
 
     channel = models.ForeignKey(Channel, on_delete=models.CASCADE, related_name="site_checks")
     at = models.DateTimeField(auto_now_add=True)

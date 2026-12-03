@@ -209,3 +209,32 @@ class PricingFormula(TimeStamped):
     @classmethod
     def current(cls) -> "PricingFormula":
         return cls.objects.order_by("pk").first() or cls.objects.create()
+
+
+class StockSnapshot(models.Model):
+    """What was in stock at the end of a day and what was sold that day, for the trends and later Insight
+    (Yves 3 Dec: kept with no end date). The night run (04:30) writes the day before; the Trends page writes
+    today so far, and the next night overwrites it with the full day."""
+
+    day = models.DateField(unique=True)
+    taken_at = models.DateTimeField(auto_now=True)
+    lots = models.PositiveIntegerField()
+    items = models.PositiveIntegerField(help_text="Different catalogue items")
+    units = models.PositiveIntegerField()
+    sell_value = models.DecimalField(max_digits=14, decimal_places=2, help_text="EUR incl. VAT at lot prices")
+    cost_value = models.DecimalField(max_digits=14, decimal_places=2, help_text="EUR excl. VAT, known costs only")
+    by_type = models.JSONField(default=dict, blank=True, help_text="{item type: {lots, units, sell}}")
+    # Sales of that day, frozen as they were that night (orders can still be cancelled or changed later)
+    orders = models.PositiveIntegerField(default=0, help_text="Orders placed that day, cancelled left out")
+    units_sold = models.PositiveIntegerField(default=0)
+    revenue = models.DecimalField(max_digits=14, decimal_places=2, default=0, help_text="EUR incl. VAT, items")
+    month_orders = models.PositiveIntegerField(default=0, help_text="Month to date, this day included")
+    month_revenue = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    revenue_per_day = models.DecimalField(max_digits=14, decimal_places=2, default=0, help_text="Month to date / days")
+    sales_by_channel = models.JSONField(default=dict, blank=True, help_text="{marketplace: {orders, units, revenue}}")
+
+    class Meta:
+        ordering = ["day"]
+
+    def __str__(self):
+        return f"Stock {self.day}: {self.units} units in {self.lots} lots"

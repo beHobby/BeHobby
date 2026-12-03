@@ -13,6 +13,18 @@
   .dayaxis { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-top:4px; }
   .legend { display:flex; flex-wrap:wrap; gap:14px; font-size:13px; color:var(--muted); margin-top:8px; }
   .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:4px; }
+  .periods { display:inline-flex; border:2px solid var(--ink); border-radius:999px; overflow:hidden; margin-left:auto; }
+  .periods a { padding:4px 14px; font-weight:700; font-size:14px; color:var(--ink); }
+  .periods a.on { background:var(--ink); color:#fff; } .periods a:hover { text-decoration:none; background:var(--pale); } .periods a.on:hover { background:var(--ink); }
+  .daybars.thin { gap:1px; }
+  .ygrid { display:grid; grid-template-columns:70px 1fr 64px; gap:5px 10px; align-items:center; font-size:13px; }
+  .ygrid .lab { color:var(--muted); text-align:right; } .ygrid .up { text-align:right; font-weight:700; }
+  .ygrid .cells { display:grid; grid-template-columns:repeat(31, 1fr); gap:2px; height:18px; }
+  .ygrid .cells a, .ygrid .cells i { border-radius:2px; background:var(--ok); opacity:.85; }
+  .ygrid .cells a.down { background:var(--bad); opacity:1; } .ygrid .cells a.slow { background:var(--warn); opacity:1; }
+  .ygrid .cells a.none { background:#E4E1D8; } .ygrid .cells i { background:transparent; }
+  .ygrid .cells a:hover { outline:2px solid var(--ink); } .ygrid .cells a.on { outline:2px solid var(--ink); }
+  .ygrid .head { color:var(--muted); font-size:11px; } .ygrid .head span { text-align:center; }
   .hours { display:grid; grid-template-columns:44px 1fr 90px; gap:4px 10px; align-items:center; font-size:13px; }
   .hours .lab { color:var(--muted); text-align:right; } .hours .ms { color:var(--muted); }
   .strip { display:grid; grid-template-columns:repeat(12, 1fr); gap:2px; height:16px; }
@@ -23,22 +35,34 @@
 </style>{% endblock %}
 {% block content %}
 {% include "sales/_status_tabs.html" with active="marketplaces" %}
-<p style="margin:0 0 14px"><a class="btn backbtn" href="{% url 'sales:status' %}#marketplaces">← Back to Marketplaces</a></p>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px"><a class="btn backbtn" href="{% url 'sales:status' %}#marketplaces">← Back to Marketplaces</a>
+  <nav class="periods" aria-label="Period">{% for key, label in periods %}<a href="?period={{ key }}{% if h.day %}&amp;day={{ h.day|date:'Y-m-d' }}{% endif %}"{% if h.period == key %} class="on"{% endif %}>{{ label }}</a>{% endfor %}</nav></div>
 
-<div class="card"><p style="margin:0">Every 5 minutes BeSync opens <b>{{ h.url }}</b>, the way a buyer would, and notes whether it answers and how fast. The last {{ keep_days }} days are kept.</p></div>
+<div class="card"><p style="margin:0">Every 5 minutes BeSync opens <b>{{ h.url }}</b>, the way a buyer would, and notes whether it answers and how fast. A year of checks is kept; choose Month, Quarter or Year above.</p></div>
 <div class="tiles">
-  <div class="card tile"><b>{% if h.uptime is not None %}{{ h.uptime|floatformat:"-2" }}%{% else %}–{% endif %}</b><span>up over {{ keep_days }} days</span></div>
-  <div class="card tile"><b>{{ h.outages|length }}</b><span>outage{{ h.outages|length|pluralize }}</span></div>
+  <div class="card tile"><b>{% if h.uptime is not None %}{{ h.uptime|floatformat:"-2" }}%{% else %}–{% endif %}</b><span>up since {{ h.since|date:"j M Y" }}</span></div>
+  <div class="card tile"><b>{{ h.outage_count }}</b><span>outage{{ h.outage_count|pluralize }}</span></div>
   <div class="card tile"><b>{% if h.avg_ms is not None %}{{ h.avg_ms|floatformat:"0g" }} ms{% else %}–{% endif %}</b><span>average answer time</span></div>
   <div class="card tile"><b>{{ h.checks|floatformat:"0g" }}</b><span>checks</span></div>
 </div>
 
-<div class="card">
-  <div class="hd"><h2>Day by day</h2><span class="info" tabindex="0">i<span class="tip">One bar per day, oldest on the left, today on the right. <b>Green</b>: every check worked. <b>Orange</b>: up, but at least one check took over {{ slow_ms|floatformat:"0" }} ms. <b>Red</b>: down at least once. <b>Grey</b>: no checks that day. Click a bar to see that day check by check.</span></span></div>
-  <div class="daybars">{% for d in h.days %}<a href="?day={{ d.day|date:'Y-m-d' }}" class="{{ d.state }}{% if d.day == h.day %} on{% endif %}" title="{{ d.day|date:'D d/m' }} · {% if d.checks %}{{ d.uptime|floatformat:'-1' }}% up{% if d.down %}, {{ d.down }} failed check{{ d.down|pluralize }}{% endif %}{% if d.slow %}, {{ d.slow }} slow{% endif %}{% if d.avg_ms %} · avg {{ d.avg_ms }} ms{% endif %}{% else %}no checks{% endif %}"></a>{% endfor %}</div>
-  <div class="dayaxis"><span>{{ h.days.0.day|date:"d/m" }}</span><span>today</span></div>
+{% if h.period == "year" %}<div class="card">
+  <div class="hd"><h2>Month by month</h2><span class="info" tabindex="0">i<span class="tip">One row per month, newest on top, one square per day (1 to 31). <b>Green</b>: every check worked. <b>Orange</b>: up, but at least one check took over {{ slow_ms|floatformat:"0" }} ms. <b>Red</b>: down at least once. <b>Grey</b>: no checks that day. The right column is the month's uptime. Click a square to see that day check by check.</span></span></div>
+  <div class="ygrid">
+    <span></span><div class="cells head">{% for d in h.months.0.cells %}<span>{% if forloop.counter == 1 or forloop.counter|divisibleby:5 %}{{ forloop.counter }}{% endif %}</span>{% endfor %}</div><span class="lab" style="text-align:right">up</span>
+    {% for m in h.months %}<span class="lab">{{ m.first|date:"M Y" }}</span>
+    <div class="cells">{% for d in m.cells %}{% if d %}<a href="?period=year&amp;day={{ d.day|date:'Y-m-d' }}" class="{{ d.state }}{% if d.day == h.day %} on{% endif %}" title="{{ d.day|date:'D d/m/Y' }} · {% if d.checks %}{{ d.uptime|floatformat:'-1' }}% up{% if d.down %}, {{ d.down }} failed check{{ d.down|pluralize }}{% endif %}{% if d.slow %}, {{ d.slow }} slow{% endif %}{% else %}no checks{% endif %}"></a>{% else %}<i></i>{% endif %}{% endfor %}</div>
+    <span class="up">{% if m.uptime is not None %}{{ m.uptime|floatformat:"-2" }}%{% else %}–{% endif %}</span>{% endfor %}
+  </div>
   <div class="legend"><span><i style="background:var(--ok)"></i>up</span><span><i style="background:var(--warn)"></i>slow</span><span><i style="background:var(--bad)"></i>down</span><span><i style="background:#E4E1D8"></i>no checks</span></div>
 </div>
+{% else %}<div class="card">
+  <div class="hd"><h2>Day by day</h2><span class="info" tabindex="0">i<span class="tip">One bar per day over the last {% if h.period == "quarter" %}3 months{% else %}30 days{% endif %}, oldest on the left, today on the right. <b>Green</b>: every check worked. <b>Orange</b>: up, but at least one check took over {{ slow_ms|floatformat:"0" }} ms. <b>Red</b>: down at least once. <b>Grey</b>: no checks that day. Click a bar to see that day check by check.</span></span></div>
+  <div class="daybars{% if h.period == "quarter" %} thin{% endif %}">{% for d in h.period_days %}<a href="?period={{ h.period }}&amp;day={{ d.day|date:'Y-m-d' }}" class="{{ d.state }}{% if d.day == h.day %} on{% endif %}" title="{{ d.day|date:'D d/m' }} · {% if d.checks %}{{ d.uptime|floatformat:'-1' }}% up{% if d.down %}, {{ d.down }} failed check{{ d.down|pluralize }}{% endif %}{% if d.slow %}, {{ d.slow }} slow{% endif %}{% if d.avg_ms %} · avg {{ d.avg_ms }} ms{% endif %}{% else %}no checks{% endif %}"></a>{% endfor %}</div>
+  <div class="dayaxis"><span>{{ h.period_days.0.day|date:"d/m" }}</span><span>today</span></div>
+  <div class="legend"><span><i style="background:var(--ok)"></i>up</span><span><i style="background:var(--warn)"></i>slow</span><span><i style="background:var(--bad)"></i>down</span><span><i style="background:#E4E1D8"></i>no checks</span></div>
+</div>
+{% endif %}
 
 {% if h.day_summary %}<div class="card">
   <div class="hd"><h2>{{ h.day|date:"l d/m/Y" }}</h2><span class="info left" tabindex="0">i<span class="tip">One row per hour, one stripe per 5-minute check (12 per hour). Point at a stripe for its time, answer time and any error. The right column is the hour's average answer time.</span></span></div>
@@ -52,10 +76,11 @@
 
 <div class="card">
   <div class="hd"><h2>Outages</h2><span class="info left" tabindex="0">i<span class="tip">Checks in a row where the site did not answer (an error from the server, no answer within 15 seconds, or no connection) count as one outage. The duration runs from the first failed check until the first check that worked again.</span></span></div>
+  {% if h.outage_count > h.outages|length %}<p class="small muted" style="margin:0 0 8px">The {{ h.outages|length }} latest of {{ h.outage_count }}.</p>{% endif %}
   {% if h.outages %}<table class="ot"><tr><th>Started</th><th>Back</th><th>Duration</th><th>Failed checks</th><th>Error</th></tr>
     {% for o in h.outages %}<tr><td>{{ o.start|date:"D d/m H:i" }}</td><td>{% if o.back %}{{ o.back|date:"H:i" }}{% else %}<b class="bad">still down</b>{% endif %}</td>
       <td>{% if o.minutes < 60 %}{{ o.minutes }} min{% else %}{% widthratio o.minutes 60 1 %} h{% endif %}</td><td>{{ o.checks }}</td>
       <td><small>{{ o.errors|join:" · "|truncatechars:160 }}</small></td></tr>{% endfor %}</table>
-  {% else %}<p class="ok" style="margin:4px 0">✓ No outages in the last {{ keep_days }} days.</p>{% endif %}
+  {% else %}<p class="ok" style="margin:4px 0">✓ No outages since {{ h.since|date:"j M Y" }}.</p>{% endif %}
 </div>
 {% endblock %}

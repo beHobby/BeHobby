@@ -5,6 +5,13 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "Trends",
+     "Status › Trends: your stock and sales (value, units, lots, orders, revenue, average per day), and per "
+     "marketplace the home page answer time, the API calls and the nightly check differences, by month, quarter "
+     "or year, compared with the period before. Stock and sales are kept every night, with no end date.", "sales:status_trends", ()),
+    (date(2026, 12, 3), "A year of website history",
+     "BeSync now keeps a year of website checks. The history page shows them per month, quarter or year, with "
+     "the uptime and outages of the chosen period.", "sales:status", ()),
     (date(2026, 12, 3), "Website history and info balloons",
      "Click a marketplace's website bar for 30 days of history: a bar per day, each check of a day, and the outages. "
      "The ⓘ balloons on the Status page explain what each badge, bar and number means.", "sales:status", ()),

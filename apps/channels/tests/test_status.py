@@ -211,4 +211,36 @@ def test_website_history(staff, bl_channel):
     html = staff.get(url).content.decode()
     assert "BrickLink website history" in html and "HTTP 503" in html and 'data-tab="marketplaces" class="on"' in html
     assert staff.get(url, {"day": "nonsense"}).status_code == 200
+    assert len(h["period_days"]) == 30 and h["months"][0]["first"].month == timezone.localdate().month
+    assert len(sitecheck.history(bl_channel, None, "quarter")["period_days"]) == 91
+    y = staff.get(url, {"period": "year"}).content.decode()
+    assert "Month by month" in y and 'class="on">Year' in y
+    assert staff.get(url, {"period": "bogus"}).status_code == 200
     assert url in staff.get(reverse("sales:status")).content.decode()  # linked from the card
+
+
+@pytest.mark.django_db
+def test_trends(staff, bl_channel):
+    from apps.channels import trends
+    from apps.channels.models import ApiCall, SiteCheck
+    from apps.core.models import JobRun
+
+    SiteCheck.objects.create(channel=bl_channel, url="https://www.bricklink.com/", ok=True, ms=400)
+    for _ in range(3):
+        ApiCall.objects.create(channel=bl_channel, service="bricklink", method="GET", endpoint="/x", status_code=200)
+    ApiCall.objects.create(channel=bl_channel, service="bricklink", method="GET", endpoint="/x", status_code=503)
+    job = JobRun.objects.create(name=f"shadow_compare:{bl_channel.name}", status="ok",
+                                summary={"counts": {"quantity_differences": 4, "price_differences": 2}})
+    old = JobRun.objects.create(name=f"shadow_compare:{bl_channel.name}", status="ok",
+                                summary={"counts": {"quantity_differences": 12}})
+    JobRun.objects.filter(pk=old.pk).update(started_at=timezone.now() - timedelta(days=40))
+    t = trends.trends(bl_channel, "month")
+    assert (t["site_ms"], t["calls"], t["call_errors"], t["diffs_last"]) == (400, 4, 1, 6)
+    assert len(t["site_bars"]) == 30 and t["site_bars"][-1]["pct"] == 100
+    assert t["diffs_bars"][-1]["job"] == job.pk and t["diffs_trend"]["pct"] == -50 and t["diffs_trend"]["good"]
+    assert len(trends.trends(bl_channel, "year")["calls_bars"]) in (53, 54)
+    url = reverse("sales:status_trends")
+    for period in ("month", "quarter", "year", "nonsense"):
+        html = staff.get(url, {"period": period}).content.decode()
+        assert "Home page answer time" in html and "50% vs before" in html or period != "month"
+    assert url in staff.get(reverse("sales:status")).content.decode()

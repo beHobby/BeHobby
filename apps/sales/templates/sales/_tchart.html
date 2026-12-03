@@ -1,0 +1,8 @@
+{# One trend chart. Params: title, tip, s (series dict: bars, top, now, trend), unit ("€" before, else after), what (tooltip word), weekly, first, sum (weekly totals) #}
+<div class="ch">
+  <h3>{{ title }} <span class="info{% if left %} left{% endif %}" tabindex="0">i<span class="tip">{{ tip }}</span></span></h3>
+  <div class="big">{% if s.now is not None %}<b>{% if unit == "€" %}€{{ s.now|floatformat:"0g" }}{% else %}{{ s.now|floatformat:"0g" }}{% endif %}</b><span>{{ sub }}</span>{% include "sales/_trend.html" with tr=s.trend|default:s.since %}{% else %}<span>No data yet.</span>{% endif %}</div>
+  {% if s.now is not None %}<div class="plot{% if s.bars|length > 40 %} dense{% endif %}"><span class="topv">{% if unit == "€" %}€{% endif %}{{ s.top|floatformat:"0g" }}</span>
+    {% for p in s.bars %}<span class="b{% if not p.value %} none{% endif %}"><i style="height:{{ p.pct|default:0|stringformat:'s' }}%"></i><span class="tip">{% if weekly %}Week of {{ p.day|date:"d/m" }}{% else %}{{ p.day|date:"D d/m" }}{% endif %}<br>{% if p.value is not None %}<b>{% if unit == "€" %}€{{ p.value|floatformat:"0g" }}{% else %}{{ p.value|floatformat:"0g" }}{% endif %}</b> {{ what }}{% else %}no data{% endif %}</span></span>{% endfor %}</div>
+  <div class="axis"><span>{{ first|date:"d/m" }}</span><span>today</span></div>{% endif %}
+</div>
