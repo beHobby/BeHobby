@@ -36,7 +36,7 @@
   {% if is_draft %}<div class="card"><span class="muted small">New lots</span><b>{{ new_lots }}</b><span class="small muted">the rest adds to lots you have</span></div>{% endif %}
 </div>
 {% if is_draft and no_cost or is_draft and no_price %}<div class="card small" style="border-color:var(--warn)">
-  {% if no_cost %}⚠ {{ no_cost }} line{{ no_cost|pluralize }} without a cost{% if purchase.invoice_total is not None %}: putting in stock spreads the invoice over them by selling price{% else %}: enter the costs or the invoice total{% endif %}.<br>{% endif %}
+  {% if no_cost %}⚠ {{ no_cost }} line{{ no_cost|pluralize }} without a cost{% if purchase.invoice_total is not None %}: putting in stock spreads the invoice over them {{ spread_label }}{% else %}: enter the costs or the invoice total{% endif %}.<br>{% endif %}
   {% if no_price %}⚠ {{ no_price }} new lot{{ no_price|pluralize }} without a selling price: fill it in before putting in stock.{% endif %}</div>{% endif %}
 
 <div class="tablecard"><table class="grid">
@@ -74,7 +74,7 @@
 {% if is_draft %}<div class="bar"><div class="sum"><b>{{ units }} pieces, €{{ total_cost|floatformat:2 }}</b><span class="small muted">Save keeps your changes; nothing goes in stock until you press the green button.</span></div>
   <button class="del" name="action" value="delete" formnovalidate onclick="return confirm('Delete this draft purchase?')">Delete draft</button>
   <button class="btn" name="action" value="save">Save</button>
-  {% if purchase.invoice_total is not None %}<button class="btn soft" name="action" value="spread" title="Overwrites the unit costs">Spread invoice by price</button>{% endif %}
+  {% if purchase.invoice_total is not None %}<button class="btn soft" name="action" value="spread" title="Overwrites the unit costs">Spread invoice {{ spread_label }}</button>{% endif %}
   <button class="btn primary" style="background:var(--ok);border-color:var(--ok)" name="action" value="post">Put in stock</button></div>{% endif %}
 </form>
 {% endblock %}

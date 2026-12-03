@@ -1,5 +1,5 @@
 [Unit]
-Description=BeHobby: nightly stock snapshot, then check of every marketplace against BeSync (lots, units, prices; sends nothing)
+Description=BeHobby: nightly stock snapshot, archive of long sold-out lots, then check of every marketplace against BeSync (lots, units, prices)
 After=postgresql.service
 
 [Service]
@@ -9,4 +9,5 @@ Group=behobby
 WorkingDirectory=/opt/behobby
 EnvironmentFile=/etc/behobby/behobby.env
 ExecStart=-/opt/behobby/.venv/bin/python manage.py stock_snapshot
+ExecStart=-/opt/behobby/.venv/bin/python manage.py archive_sold_out
 ExecStart=/opt/behobby/.venv/bin/python manage.py shadow_compare all

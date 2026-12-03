@@ -252,14 +252,29 @@ def problems(statuses: list[ChannelStatus] | None = None, jobs: list[dict] | Non
     in_stock = list(Lot.objects.filter(status=Lot.Status.ACTIVE, batches__quantity_remaining__gt=0).distinct()
                     .select_related("item", "color"))
     costs = load_costs(in_stock)
-    factor = vat.factor()
+    from apps.inventory.browse import floor_factor
+    from apps.inventory.models import InventorySettings, PricingFormula
+
+    floor = floor_factor()
+    pct = PricingFormula.current().min_markup_pct
     below = [lot for lot in in_stock
              if (avg := costs.get(lot.pk, (0, None))[1]) is not None and lot.price is not None
-             and lot.price < (Decimal(avg) * factor).quantize(Decimal("0.01"))]
+             and lot.price < (Decimal(avg) * floor).quantize(Decimal("0.01"))]
     if below:
-        out.append(Problem("below_cost", "warn", f"{len(below)} lot{'s' if len(below) != 1 else ''} priced below cost + VAT",
-                           "Each sale loses money. Check the price, or set a min price with the cost + VAT button.",
-                           [_lot_link(l) for l in below[:5]], max(0, len(below) - 5), change=str(len(below))))
+        what = f"cost + {Decimal(pct).normalize():f}% + VAT" if pct else "cost + VAT"
+        out.append(Problem("below_cost", "warn", f"{len(below)} lot{'s' if len(below) != 1 else ''} priced below {what}",
+                           "Your price floor (Settings › Inventory). Check the price, or set a min price with the "
+                           "cost + VAT button.",
+                           [_lot_link(l) for l in below[:4]] + [("See them all", reverse("inventory:list") + "?floor=below")],
+                           max(0, len(below) - 4), change=str(len(below))))
+    if InventorySettings.current().low_stock_alerts:
+        low = [lot for lot in Lot.objects.filter(status=Lot.Status.ACTIVE, reorder_point__isnull=False)
+               .select_related("item", "color") if costs.get(lot.pk, (0, None))[0] <= lot.reorder_point]
+        if low:
+            out.append(Problem("low_stock", "warn", f"{len(low)} lot{'s' if len(low) != 1 else ''} low on stock",
+                               "At or under their \"low stock at\" quantity: time to buy more.",
+                               [_lot_link(l) for l in low[:4]] + [("See them all", reverse("inventory:list") + "?low=yes&stock=all")],
+                               max(0, len(low) - 4), change=str(len(low))))
     located = set(LotLocation.objects.values_list("lot_id", flat=True))
     lost = [lot for lot in in_stock if lot.pk not in located]
     if lost:

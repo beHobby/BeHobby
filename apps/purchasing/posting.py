@@ -36,14 +36,39 @@ def _existing_lot(line: PurchaseLine) -> Lot | None:
             .order_by("id").first())
 
 
+def _market_values(lines) -> dict:
+    """BrickLink 6-month sold average per (item, colour, condition): the price formula's market, else worldwide."""
+    from apps.channels.models import MarketInfo
+    from apps.inventory.models import PricingFormula
+
+    market = PricingFormula.current().market
+    out = {}
+    rows = (MarketInfo.objects.filter(kind="sold", market__in={market, ""}, item_id__in={l.item_id for l in lines})
+            .values("item_id", "color_id", "condition", "market", "data"))
+    for r in sorted(rows, key=lambda r: r["market"] != market):  # the formula's market first
+        key = (r["item_id"], r["color_id"], r["condition"])
+        avg = (r["data"] or {}).get("qty_avg_price")
+        if key not in out and avg not in (None, "", 0, "0"):
+            out[key] = Decimal(str(avg))
+    return out
+
+
 def allocate_by_price(purchase: Purchase) -> None:
-    """Spread the invoice total over the included lines in proportion to selling price."""
+    """Spread the invoice total over the included lines, the way Settings › Inventory says: by selling price
+    (the default), by market value (BrickLink 6-month average, else the selling price) or equally per piece."""
     if purchase.invoice_total is None:
         raise PostingError("Enter the invoice total first")
     lines = list(purchase.lines.filter(included=True).select_related("item", "color"))
+    how = InventorySettings.current().cost_spread
+    market = _market_values(lines) if how == InventorySettings.CostSpread.GUIDE else {}
     weights = []
     for line in lines:
-        price = line.sell_price
+        if how == InventorySettings.CostSpread.EQUAL:
+            weights.append(Decimal(1))
+            continue
+        price = market.get((line.item_id, line.color_id, line.condition))
+        if price is None:
+            price = line.sell_price
         if price is None:
             lot = _existing_lot(line)
             price = lot.price if lot else None

@@ -33,3 +33,25 @@ def old_bins(item_id, color_id, condition, completeness, lot: Lot | None = None)
 def lock_for_comment(comments: str, settings: InventorySettings | None = None) -> bool:
     settings = settings or InventorySettings.current()
     return settings.lock_price_with_comment and bool((comments or "").strip())
+
+
+def archive_sold_out(now=None, settings: InventorySettings | None = None) -> int:
+    """Settings › Inventory: archive lots that have had no stock for the set number of months. They keep their
+    bins, price and history; the Inventory list and price checks skip them, and when the item is bought again
+    it goes to their old bin."""
+    from datetime import timedelta
+
+    from django.db.models import Max, Q, Sum
+    from django.utils import timezone
+
+    settings = settings or InventorySettings.current()
+    if not settings.archive_after_months:
+        return 0
+    cutoff = (now or timezone.now()) - timedelta(days=30 * settings.archive_after_months)
+    stale = (Lot.objects.filter(status=Lot.Status.ACTIVE)
+             .annotate(stock=Sum("batches__quantity_remaining"))
+             .filter(Q(stock=0) | Q(stock__isnull=True))
+             .annotate(last=Max("movements__at"))
+             .filter(Q(last__lt=cutoff) | Q(last__isnull=True, created_at__lt=cutoff)))
+    ids = list(stale.values_list("pk", flat=True))
+    return Lot.objects.filter(pk__in=ids).update(status=Lot.Status.ARCHIVED, updated_at=timezone.now())

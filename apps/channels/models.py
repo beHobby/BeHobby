@@ -54,6 +54,19 @@ class Channel(TimeStamped):
     def __str__(self):
         return self.name
 
+    def shown_quantity(self, qty: int) -> int:
+        """What this marketplace may show of `qty` pieces: minus the channel's safety stock, and minus the shop's
+        safety % (Settings › Inventory) for lots of at least the set size."""
+        settings = getattr(self, "_inventory_settings", None)
+        if settings is None:
+            from apps.inventory.models import InventorySettings
+
+            settings = self._inventory_settings = InventorySettings.current()
+        held = self.safety_stock
+        if settings.safety_pct and qty >= settings.safety_min_qty:
+            held += int(qty * settings.safety_pct / 100)
+        return max(qty - held, 0)
+
 
 class PricingRule(TimeStamped):
     """Ordered pricing rules per channel. The first rule whose filters match sets the price."""

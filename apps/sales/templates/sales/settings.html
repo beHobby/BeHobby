@@ -100,6 +100,29 @@
     <p class="small" style="margin:8px 0 2px"><b>Price of a new lot</b></p>
     {% for value, label in new_lot_prices %}<label class="opt"><input type="radio" name="new_lot_price" value="{{ value }}" {% if inv.new_lot_price == value %}checked{% endif %}>
       <span><b>{{ label }}</b><small>{% if value == "file" %}The price from BrickStore or what you typed on the purchase.{% else %}The <a href="{% url 'inventory:pricing' %}">price formula</a> sets it when it has BrickLink data for the item; otherwise the price from the purchase. Lots with a locked price keep theirs.{% endif %}</small></span></label>{% endfor %}
+    <p class="small" style="margin:8px 0 2px"><b>Spread a purchase total over lines without a cost</b></p>
+    {% for value, label in cost_spreads %}<label class="opt"><input type="radio" name="cost_spread" value="{{ value }}" {% if inv.cost_spread == value %}checked{% endif %}>
+      <span><b>{{ label|capfirst }}</b><small>{% if value == "price" %}Expensive pieces carry more of the cost (your selling price, or the lot's price).{% elif value == "guide" %}By the BrickLink 6-month average in the price formula's market; the selling price where BrickLink has no data. Shipping and fees in the total are spread the same way.{% else %}Every piece gets the same cost, whatever it is.{% endif %}</small></span></label>{% endfor %}
+  </div>
+  <div><h2>Prices</h2><p class="small muted">A safety net under your prices.</p></div>
+  <div class="opts">
+    <label class="opt"><span style="flex:1"><b>Price floor: never below cost +</b>
+      <span class="pct" style="margin:6px 0"><input type="text" inputmode="decimal" name="price_floor" value="{{ formula.min_markup_pct|floatformat:'-2' }}" aria-label="Price floor %"><span>%</span></span>
+      <small>Plus VAT. The price formula never goes lower, and Status warns about lots priced under it (with a link to them in the inventory). 0 = cost + VAT. The same setting as "Never below cost +" on the Price formula tab.</small></span></label>
+  </div>
+  <div><h2>Maintenance</h2><p class="small muted">Automatic care for your stock and marketplaces.</p></div>
+  <div class="opts">
+    <label class="opt"><span style="flex:1"><b>Quantity safety margin</b>
+      <span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0"><span class="pct"><input type="text" inputmode="decimal" name="safety_pct" value="{{ inv.safety_pct|floatformat:'-2' }}" aria-label="Safety margin %"><span>%</span></span>
+        held back for lots of at least <span class="pct"><input type="text" inputmode="numeric" name="safety_min_qty" value="{{ inv.safety_min_qty }}" aria-label="From this many pieces"><span>pcs</span></span></span>
+      <small>Protects against over-selling and counting errors on big lots: with 5% from 50 pieces, a lot of 400 shows 380 on your marketplaces and a lot of 40 shows all 40. Your stock itself doesn't change. 0% = off.</small></span></label>
+    <label class="opt"><input type="checkbox" name="auto_fix_sync" value="1" {% if inv.auto_fix_sync %}checked{% endif %}>
+      <span><b>Fix marketplace differences automatically</b><small>The nightly marketplace check (04:30) sends the right quantity and price for every lot BeSync manages that differs, or is missing on a marketplace. Off: the differences only show on Status. Marketplaces still in shadow mode (Bricqer) are never changed.</small></span></label>
+    <label class="opt"><input type="checkbox" name="low_stock_alerts" value="1" {% if inv.low_stock_alerts %}checked{% endif %}>
+      <span><b>Low-stock alerts</b><small>Status shows lots at or under their "Low stock at" quantity (set it on the lot page). The Inventory list has a Low stock filter either way.</small></span></label>
+    <label class="opt"><span style="flex:1"><b>Archive sold-out lots after</b>
+      <span class="pct" style="margin:6px 0"><input type="text" inputmode="numeric" name="archive_after_months" value="{{ inv.archive_after_months }}" aria-label="Months"><span>months</span></span>
+      <small>Lots with no stock and no movement for this long are archived every night, so the lists stay short. They keep their bin, price and history; when the item comes back it goes to the old bin. 0 = never.</small></span></label>
     <button class="btn primary" style="margin-top:10px;align-self:flex-start">Save inventory settings</button>
     <p class="small muted">These are shop-wide: they apply to every user.</p>
   </div>

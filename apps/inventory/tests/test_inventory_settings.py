@@ -108,3 +108,106 @@ def test_new_lot_price_from_the_formula(stock):
     priced, no_data = Lot.objects.get(item__number="3010"), Lot.objects.get(item__number="3011")
     assert priced.price != Decimal("0.0500") and priced.smart_price == priced.price
     assert no_data.price == Decimal("0.0700")
+
+
+def test_more_settings_save(staff, db):
+    from apps.inventory.models import PricingFormula
+
+    staff.post(reverse("sales:settings"), {"action": "inventory", "cost_spread": "guide", "safety_pct": "5",
+                                           "safety_min_qty": "50", "auto_fix_sync": "1", "archive_after_months": "6",
+                                           "price_floor": "10", "location_strategy": "several", "new_lot_price": "file"})
+    s = InventorySettings.current()
+    assert (s.cost_spread, s.safety_pct, s.safety_min_qty, s.auto_fix_sync, s.low_stock_alerts,
+            s.archive_after_months) == ("guide", 5, 50, True, False, 6)
+    assert PricingFormula.current().min_markup_pct == 10
+    page = staff.post(reverse("sales:settings"), {"action": "inventory", "safety_pct": "80"}, follow=True)
+    assert "Not saved" in page.content.decode() and InventorySettings.current().safety_pct == 5
+
+
+def test_safety_margin_from_a_quantity(stock, bl_channel):
+    from apps.channels.outbox import target_for
+
+    assert bl_channel.shown_quantity(400) == 400
+    setting(safety_pct=5, safety_min_qty=50)
+    bl_channel = type(bl_channel).objects.get(pk=bl_channel.pk)  # the settings are read once per channel object
+    assert [bl_channel.shown_quantity(q) for q in (40, 49, 50, 400)] == [40, 49, 48, 380]
+    bl_channel.safety_stock = 2
+    assert bl_channel.shown_quantity(40) == 38 and bl_channel.shown_quantity(400) == 378
+    bl_channel.safety_stock = 0
+    assert target_for(stock["part"], bl_channel)[0] == 95  # 100 in stock
+
+
+def test_auto_fix_queues_differences_on_live_marketplaces(stock, bl_channel):
+    from apps.channels.adapters.base import RemoteLot
+    from apps.channels.models import Channel, SyncOutbox
+    from apps.channels.shadow import compare_inventory
+
+    class Adapter:
+        def fetch_inventory(self):
+            return [RemoteLot("501", "P", "3001", 11, "U", "", 90, Decimal("0.05")),
+                    RemoteLot("502", "S", "75367-1", 0, "U", "C", 3, Decimal("499.99"))]
+
+    assert compare_inventory(bl_channel, Adapter()).auto_fixed == 0  # setting off
+    setting(auto_fix_sync=True)
+    assert compare_inventory(bl_channel, Adapter()).auto_fixed == 0  # shadow mode: never
+    bl_channel.mode = Channel.Mode.LIVE
+    bl_channel.save()
+    report = compare_inventory(bl_channel, Adapter())
+    assert report.auto_fixed == 1 and "Fixed automatically" in "\n".join(report.as_lines())
+    assert SyncOutbox.objects.get(listing__lot=stock["part"]).quantity == 100
+
+
+def test_cost_spread(stock):
+    from apps.purchasing.posting import allocate_by_price
+
+    def spread(how):
+        setting(cost_spread=how)
+        purchase = draft_purchase_from_bsx(bsx(("3020", "P", 11, 10, "0.30", "N", "A1", ""),
+                                               ("3021", "P", 11, 10, "0.10", "N", "A1", "")),
+                                           invoice_total=Decimal("4.00"))
+        allocate_by_price(purchase)
+        return [l.unit_cost for l in purchase.lines.order_by("item__number")]
+
+    assert spread("equal") == [Decimal("0.2000"), Decimal("0.2000")]
+    assert spread("price") == [Decimal("0.3000"), Decimal("0.1000")]
+    item = CatalogItem.objects.get(number="3021")
+    guide(SimpleNamespace(item=item, color_id=11, condition="N"), sold_qty=10, stock_qty=10, avg="0.30")
+    assert spread("guide") == [Decimal("0.2000"), Decimal("0.2000")]  # 3020 has no market data: its price
+
+
+def test_price_floor_and_low_stock(staff, stock):
+    from apps.channels.status import problems
+    from apps.inventory.models import PricingFormula
+
+    part = stock["part"]  # cost 0.02, price 0.05 incl. VAT
+    url = reverse("inventory:list")
+    assert not staff.get(url, {"floor": "below"}).context["page"].object_list
+    PricingFormula.objects.update(min_markup_pct=150)  # floor = 0.02 x 2.5 x 1.21 = 0.0605
+    rows = list(staff.get(url, {"floor": "below", "type": "P"}).context["page"].object_list)
+    assert [r.pk for r in rows] == [part.pk]
+    p = {x.key: x for x in problems([], [])}
+    assert "below cost + 150% + VAT" in p["below_cost"].title
+
+    Lot.objects.filter(pk=part.pk).update(reorder_point=100)
+    assert [r.pk for r in staff.get(url, {"low": "yes"}).context["page"].object_list] == [part.pk]
+    assert "low_stock" in {x.key for x in problems([], [])}
+    setting(low_stock_alerts=False)
+    assert "low_stock" not in {x.key for x in problems([], [])}
+
+
+def test_archive_sold_out_lots(stock):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.inventory.rules import archive_sold_out
+
+    part = stock["part"]
+    services.consume_fifo(part, 100)
+    assert archive_sold_out() == 0  # off
+    setting(archive_after_months=6)
+    assert archive_sold_out() == 0  # sold out today
+    StockMovement.objects.filter(lot=part).update(at=timezone.now() - timedelta(days=200))
+    assert archive_sold_out() == 1
+    part.refresh_from_db()
+    assert part.status == Lot.Status.ARCHIVED and stock["set"].status == Lot.Status.ACTIVE

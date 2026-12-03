@@ -290,6 +290,22 @@ class InventorySettings(TimeStamped):
     new_lots_listed = models.BooleanField(default=True, help_text="False: new lots start in the stockroom")
     new_lot_price = models.CharField(max_length=10, choices=NewLotPrice.choices, default=NewLotPrice.FILE)
 
+    class CostSpread(models.TextChoices):
+        PRICE = "price", "by selling price"
+        GUIDE = "guide", "by market value"
+        EQUAL = "equal", "equally per piece"
+
+    cost_spread = models.CharField(max_length=10, choices=CostSpread.choices, default=CostSpread.PRICE,
+                                   help_text="How a purchase total is spread over lines without a cost")
+    # Maintenance
+    safety_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0,
+                                     help_text="% of a lot held back from the marketplaces")
+    safety_min_qty = models.PositiveIntegerField(default=50, help_text="Only for lots of at least this many pieces")
+    auto_fix_sync = models.BooleanField(default=False, help_text="The nightly marketplace check puts differences right")
+    low_stock_alerts = models.BooleanField(default=True, help_text="Status shows lots at or under their reorder point")
+    archive_after_months = models.PositiveSmallIntegerField(
+        default=0, help_text="Archive lots sold out for this many months (0 = never)")
+
     @classmethod
     def current(cls) -> "InventorySettings":
         return cls.objects.order_by("pk").first() or cls.objects.create()

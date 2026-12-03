@@ -34,7 +34,7 @@ def target_for(lot: Lot, channel: Channel, quantity: int | None = None) -> tuple
     """What a channel should show for a lot: quantity minus safety stock, price with the channel's markup."""
     qty = lot.quantity if quantity is None else quantity
     sellable = lot.is_listed and lot.status == Lot.Status.ACTIVE
-    return (max(qty - channel.safety_stock, 0) if sellable else 0), channel_price(lot.price, channel)
+    return (channel.shown_quantity(qty) if sellable else 0), channel_price(lot.price, channel)
 
 
 @transaction.atomic

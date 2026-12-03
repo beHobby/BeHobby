@@ -214,7 +214,7 @@ class BrickOwlAdapter(ChannelAdapter):
             .select_related("item").annotate(qty=Coalesce(Sum("batches__quantity_remaining"), 0))
             if lot.qty > 0
         ]
-        expected = {lot.pk: (max(lot.qty - self.channel.safety_stock, 0), channel_price(lot.price, self.channel, rule))
+        expected = {lot.pk: (self.channel.shown_quantity(lot.qty), channel_price(lot.price, self.channel, rule))
                     for lot in ours}
         used, paired, unpaired = set(), 0, []
         for r in remote_lots:

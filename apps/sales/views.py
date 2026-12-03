@@ -178,6 +178,19 @@ def audit(request, pk, location_pk):
     return render(request, "sales/audit.html", {"session": session, "location": location, "rows": rows})
 
 
+def _setting_number(raw, what, low, high, whole=False):
+    from decimal import Decimal, InvalidOperation
+
+    text = str(raw or "0").strip().replace(",", ".").replace("%", "") or "0"
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        raise ValueError(f"{what}: enter a number") from None
+    if not value.is_finite() or value < low or value > high or (whole and value != value.to_integral_value()):
+        raise ValueError(f"{what}: enter a {'whole ' if whole else ''}number from {low} to {high}")
+    return value
+
+
 @staff_member_required
 def picker_settings(request):
     from apps.channels.market import MARKETS  # channels depend on sales; import late
@@ -186,7 +199,7 @@ def picker_settings(request):
 
     from apps.core.models import ShopProfile
 
-    from apps.inventory.models import InventorySettings
+    from apps.inventory.models import InventorySettings, PricingFormula
 
     prefs = picker.settings_for(request.user)
     shop = ShopProfile.current()
@@ -220,9 +233,25 @@ def picker_settings(request):
             inv.location_strategy = p["location_strategy"]
         if p.get("new_lot_price") in InventorySettings.NewLotPrice.values:
             inv.new_lot_price = p["new_lot_price"]
-        for name in ("uppercase_locations", "suggest_old_location", "lock_price_with_comment", "new_lots_listed"):
+        if p.get("cost_spread") in InventorySettings.CostSpread.values:
+            inv.cost_spread = p["cost_spread"]
+        for name in ("uppercase_locations", "suggest_old_location", "lock_price_with_comment", "new_lots_listed",
+                     "auto_fix_sync", "low_stock_alerts"):
             setattr(inv, name, p.get(name) == "1")
+        try:
+            inv.safety_pct = _setting_number(p.get("safety_pct"), "Safety margin", 0, 50)
+            inv.safety_min_qty = int(_setting_number(p.get("safety_min_qty"), "Safety margin from", 0, 10**6, whole=True))
+            inv.archive_after_months = int(_setting_number(p.get("archive_after_months"), "Archive after", 0, 120,
+                                                           whole=True))
+            floor = _setting_number(p.get("price_floor"), "Price floor", 0, 1000)
+        except ValueError as exc:
+            messages.warning(request, f"Not saved: {exc}")
+            return redirect(reverse("sales:settings") + "#inventory")
         inv.save()
+        formula = PricingFormula.current()
+        if formula.min_markup_pct != floor:
+            formula.min_markup_pct = floor
+            formula.save(update_fields=["min_markup_pct", "updated_at"])
         messages.success(request, "Inventory settings saved.")
         return redirect(reverse("sales:settings") + "#inventory")
     if request.method == "POST" and request.POST.get("action") == "marketplace_pricing":
@@ -252,6 +281,7 @@ def picker_settings(request):
         "prefs": prefs, "Labels": PickerSettings.Labels, "Confirm": PickerSettings.Confirm,
         "markets": MARKETS, "marketplaces": channel_pricing.percentages(), "shop": shop, "inv": inv,
         "location_strategies": InventorySettings.LocationStrategy.choices, "new_lot_prices": InventorySettings.NewLotPrice.choices,
+        "cost_spreads": InventorySettings.CostSpread.choices, "formula": PricingFormula.current(),
         "next": request.GET.get("next", "")})
 
 

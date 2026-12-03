@@ -55,6 +55,8 @@ class Filters:
     smart_pct: Decimal | None = None  # with higher/lower: at least this many % away
     str_min: int | None = None  # sell-through rate %
     str_max: int | None = None
+    low: str = ""  # "yes": at or under the lot's reorder point
+    floor: str = ""  # "below": priced under cost + the price floor % + VAT
 
     @classmethod
     def from_request(cls, get) -> "Filters":
@@ -88,6 +90,8 @@ class Filters:
             smart_pct=_dec(get.get("smart_pct")),
             str_min=_int(get.get("str_min")),
             str_max=_int(get.get("str_max")),
+            low=pick("low", ("yes",)),
+            floor=pick("floor", ("below",)),
         )
 
     @property
@@ -106,11 +110,11 @@ class Filters:
 
     @property
     def qty_active(self) -> bool:
-        return self.qmin is not None or self.qmax is not None or bool(self.bulk)
+        return self.qmin is not None or self.qmax is not None or bool(self.bulk or self.low)
 
     @property
     def price_active(self) -> bool:
-        return self.pmin is not None or self.pmax is not None or bool(self.sale or self.locked)
+        return self.pmin is not None or self.pmax is not None or bool(self.sale or self.locked or self.floor)
 
     @property
     def note_active(self) -> bool:
@@ -143,6 +147,15 @@ def _search(qs, text: str):
             cond |= Q(pk=int(word))
         qs = qs.filter(cond)
     return qs
+
+
+def floor_factor() -> Decimal:
+    """Price floor as a factor on the cost excl. VAT: (1 + the price formula's minimum markup %) x VAT."""
+    from apps.core.vat import factor
+
+    from .models import PricingFormula
+
+    return (1 + Decimal(str(PricingFormula.current().min_markup_pct)) / 100) * Decimal(str(factor()))
 
 
 def lots(f: Filters):
@@ -209,6 +222,12 @@ def lots(f: Filters):
         qs = qs.filter(qty__gte=f.qmin)
     if f.qmax is not None:
         qs = qs.filter(qty__lte=f.qmax)
+    if f.low:
+        qs = qs.filter(reorder_point__isnull=False, qty__lte=F("reorder_point"))
+    if f.floor:
+        qs = qs.filter(qty__gt=0, cost_value__gt=0).annotate(
+            _sell=ExpressionWrapper(F("price") * F("qty"), output_field=MONEY)
+        ).filter(_sell__lt=F("cost_value") * Value(floor_factor(), output_field=MONEY))
     key = {
         "item": ["item__item_type", "item__number"],
         "name": ["item__name"],

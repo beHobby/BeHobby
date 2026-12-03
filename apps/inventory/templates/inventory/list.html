@@ -47,6 +47,7 @@
   .pop.form label { display:block; font-size:13px; color:var(--muted); margin:0 0 8px; } .pop.form .ph { margin:0 0 10px; font-size:13px; color:var(--muted); }
   .pop.form input, .pop.form select { display:block; width:100%; margin-top:3px; font:inherit; font-size:14px; padding:7px 10px; border:2px solid #CFC9BA; border-radius:8px; background:#fff; color:var(--text); }
   .pop.form .act { text-align:right; }
+  .pop.form label.ck { display:flex; gap:8px; align-items:center; color:var(--ink); } .pop.form label.ck input { display:inline-block; width:auto; margin:0; }
   .scanbtn { display:inline-flex; align-items:center; gap:6px; font:inherit; font-size:14px; font-weight:700; padding:8px 14px; border:2px solid var(--ink); border-radius:999px; background:var(--yellow); color:var(--ink); cursor:pointer; }
   dialog.scan { width:min(980px, calc(100vw - 24px)); max-height:calc(100vh - 24px); padding:0; border:2px solid var(--ink); border-radius:16px; background:#fff; }
   dialog.scan::backdrop { background:rgba(26,26,34,.55); }
@@ -115,18 +116,20 @@
       <div class="pop list"><input type="search" class="find" placeholder="Search categories…" autocomplete="off">
         <div class="opts"><label class="opt{% if not f.category %} cur{% endif %}"><input type="radio" name="category" value="" {% if not f.category %}checked{% endif %}>All categories</label>
         {% for c in categories %}<label class="opt{% if f.category == c.item__category_id %} cur{% endif %}" data-name="{{ c.item__category__name|lower }}"><input type="radio" name="category" value="{{ c.item__category_id }}" {% if f.category == c.item__category_id %}checked{% endif %}>{{ c.item__category__name }}<span class="n">{{ c.n|floatformat:"g" }}</span></label>{% endfor %}</div></div></details>
-    <details class="dd"><summary {% if f.qty_active %}class="on"{% endif %}>Quantity{% if f.qmin is not None %} ≥ {{ f.qmin }}{% endif %}{% if f.qmax is not None %} ≤ {{ f.qmax }}{% endif %}{% if f.bulk == "yes" %} · bulk{% elif f.bulk == "no" %} · no bulk{% endif %} ▾</summary>
+    <details class="dd"><summary {% if f.qty_active %}class="on"{% endif %}>Quantity{% if f.qmin is not None %} ≥ {{ f.qmin }}{% endif %}{% if f.qmax is not None %} ≤ {{ f.qmax }}{% endif %}{% if f.bulk == "yes" %} · bulk{% elif f.bulk == "no" %} · no bulk{% endif %}{% if f.low %} · low stock{% endif %} ▾</summary>
       <div class="pop form"><p class="ph">Pieces in stock per lot.</p>
         <label>Minimum <input type="number" min="0" name="qmin" value="{{ f.qmin|default_if_none:'' }}" placeholder="Any"></label>
         <label>Maximum <input type="number" min="0" name="qmax" value="{{ f.qmax|default_if_none:'' }}" placeholder="Unlimited"></label>
         <label>Bulk (BrickLink minimum buy) <select name="bulk"><option value="">Any</option><option value="yes" {% if f.bulk == "yes" %}selected{% endif %}>Bulk lots only</option><option value="no" {% if f.bulk == "no" %}selected{% endif %}>No bulk</option></select></label>
+        <label class="ck"><input type="checkbox" name="low" value="yes" {% if f.low %}checked{% endif %}> Low stock (at or under the lot's "low stock at")</label>
         <div class="act"><button class="btn primary" type="submit">Search</button></div></div></details>
-    <details class="dd"><summary {% if f.price_active %}class="on"{% endif %}>Price{% if f.pmin is not None %} ≥ €{{ f.pmin }}{% endif %}{% if f.pmax is not None %} ≤ €{{ f.pmax }}{% endif %}{% if f.sale == "yes" %} · on sale{% elif f.sale == "no" %} · no sale{% endif %}{% if f.locked == "yes" %} · locked{% elif f.locked == "no" %} · not locked{% endif %} ▾</summary>
+    <details class="dd"><summary {% if f.price_active %}class="on"{% endif %}>Price{% if f.pmin is not None %} ≥ €{{ f.pmin }}{% endif %}{% if f.pmax is not None %} ≤ €{{ f.pmax }}{% endif %}{% if f.sale == "yes" %} · on sale{% elif f.sale == "no" %} · no sale{% endif %}{% if f.locked == "yes" %} · locked{% elif f.locked == "no" %} · not locked{% endif %}{% if f.floor %} · below floor{% endif %} ▾</summary>
       <div class="pop form"><p class="ph">Price per piece incl. VAT.</p>
         <label>Minimum € <input type="text" inputmode="decimal" name="pmin" value="{{ f.pmin|default_if_none:'' }}" placeholder="Any"></label>
         <label>Maximum € <input type="text" inputmode="decimal" name="pmax" value="{{ f.pmax|default_if_none:'' }}" placeholder="Unlimited"></label>
         <label>Sale <select name="sale"><option value="">Show all</option><option value="yes" {% if f.sale == "yes" %}selected{% endif %}>On sale</option><option value="no" {% if f.sale == "no" %}selected{% endif %}>Not on sale</option></select></label>
         <label>Price lock <select name="locked"><option value="">Show all</option><option value="yes" {% if f.locked == "yes" %}selected{% endif %}>Locked (repricing skips them)</option><option value="no" {% if f.locked == "no" %}selected{% endif %}>Not locked</option></select></label>
+        <label class="ck"><input type="checkbox" name="floor" value="below" {% if f.floor %}checked{% endif %}> Below the price floor (cost + {{ floor_pct|floatformat:"-2" }}% + VAT)</label>
         <div class="act"><button class="btn primary" type="submit">Search</button></div></div></details>
     <details class="dd"><summary {% if f.smart_active %}class="on"{% endif %}>Smart price{% if f.smart == "higher" %}: higher{% elif f.smart == "lower" %}: lower{% elif f.smart == "same" %}: same{% elif f.smart == "none" %}: none{% endif %}{% if f.smart_pct and f.smart == "higher" or f.smart_pct and f.smart == "lower" %} ≥ {{ f.smart_pct|floatformat:"-2" }}%{% endif %}{% if f.str_min is not None %} · STR ≥ {{ f.str_min }}%{% endif %}{% if f.str_max is not None %} · STR ≤ {{ f.str_max }}%{% endif %} ▾</summary>
       <div class="pop form"><p class="ph">The price formula's suggestion compared with your price, and the market's sell-through rate.</p>
