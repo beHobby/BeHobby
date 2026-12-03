@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from apps.bricqer.importer import _split_locations
-from apps.catalog.models import ItemType
+from apps.catalog.models import Color, ItemType
 from apps.core import vat
 from apps.core.vat import excl_vat
 from apps.purchasing.brickstore import BrickStoreError, draft_purchase_from_bsx, parse_bsx
@@ -248,13 +248,19 @@ def _related(lot) -> dict:
            "contains_list": market.subset_list(rows["subsets"].data) if "subsets" in rows else []}
     listed = out["in_sets"] + out["in_minifigs"] + out["contains_list"]
     if listed:
-        have = {}
-        for item_type, number, color_id, lot_pk in (
+        have, qty = {}, {}
+        for item_type, number, color_id, lot_pk, units in (
                 Lot.objects.filter(item__number__in={r["no"] for r in listed}, batches__quantity_remaining__gt=0)
-                .values_list("item__item_type", "item__number", "color_id", "pk").distinct()):
-            have.setdefault((item_type, number, color_id if item_type == ItemType.PART else 0), lot_pk)
+                .values_list("item__item_type", "item__number", "color_id", "pk")
+                .annotate(units=Sum("batches__quantity_remaining")).order_by("-units")):
+            key = (item_type, number, color_id if item_type == ItemType.PART else 0)
+            have.setdefault(key, lot_pk)  # the lot with the most pieces, new and used added up below
+            qty[key] = qty.get(key, 0) + (units or 0)
+        colors = {c.pk: c for c in Color.objects.filter(pk__in={r["color_id"] for r in listed if r["color_id"]})}
         for r in listed:
-            r["lot"] = have.get((r["type"], r["no"], r["color_id"]))
+            key = (r["type"], r["no"], r["color_id"])
+            r["lot"], r["in_stock"] = have.get(key), qty.get(key, 0)
+            r["color"] = colors.get(r["color_id"]) if r["type"] == ItemType.PART else None
     return out
 
 

@@ -3,6 +3,7 @@ appears (sets, minifigs) and what a set contains. Fetched on demand and cached, 
 API calls; a refresh costs 4 calls of the daily 5,000.
 """
 
+import html
 from collections import OrderedDict
 from datetime import timedelta
 from datetime import timezone as dt_timezone
@@ -256,7 +257,7 @@ def _entry(entry: dict, color_id: int = 0) -> dict:
     letter = BL_TYPE_LETTER.get(item.get("type", ""), "")
     color = color_id if letter == "P" else 0
     img = {"S": "SN", "P": "PN", "M": "MN", "G": "GN", "B": "BN", "I": "IN", "O": "ON"}.get(letter)
-    return {"type": letter, "no": item.get("no", ""), "name": item.get("name", ""), "color_id": color,
+    return {"type": letter, "no": item.get("no", ""), "name": html.unescape(item.get("name", "")), "color_id": color,
             "quantity": int(entry.get("quantity") or 0),
             "image": f"https://img.bricklink.com/ItemImage/{img}/{color}/{item.get('no', '')}.png" if img else "",
             "url": f"https://www.bricklink.com/v2/catalog/catalogitem.page?{letter or 'P'}={item.get('no', '')}"
