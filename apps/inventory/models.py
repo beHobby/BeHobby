@@ -303,6 +303,10 @@ class InventorySettings(TimeStamped):
     safety_min_qty = models.PositiveIntegerField(default=50, help_text="Only for lots of at least this many pieces")
     auto_fix_sync = models.BooleanField(default=False, help_text="The nightly marketplace check puts differences right")
     low_stock_alerts = models.BooleanField(default=True, help_text="Status shows lots at or under their reorder point")
+    low_stock_rules = models.JSONField(
+        default=list, blank=True,
+        help_text="[[sell-through % from, pieces for parts, pieces for minifigs and sets], ...]: the low-stock "
+                  "quantity of lots without their own, by the market's sell-through rate (null = no alert)")
     archive_after_months = models.PositiveSmallIntegerField(
         default=0, help_text="Archive lots sold out for this many months (0 = never)")
 

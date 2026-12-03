@@ -412,6 +412,7 @@ def lot_detail(request, pk):
     return render(request, "inventory/lot.html", {
         "lot": lot, "image": image_url(lot.item, lot.color_id), "batches": batches, "quantity": quantity,
         "avg_cost": avg_cost, "cost_value": cost_value, "ordered": ordered, "reserved_by": reserved_by, "sell_value": quantity * lot.price,
+        "low_rule": rules.rule_for(lot.item.item_type, lot.guide_str, rules.low_stock_rules(inv)),
         "drafts": _drafts(), "one_bin": inv.location_strategy == "one", "upper_bins": inv.uppercase_locations,
         "net_price": excl_vat(lot.price), "vat_factor": vat.factor(),
         "markup": markup_on_cost(lot.price, avg_cost),

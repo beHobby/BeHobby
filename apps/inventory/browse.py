@@ -223,7 +223,9 @@ def lots(f: Filters):
     if f.qmax is not None:
         qs = qs.filter(qty__lte=f.qmax)
     if f.low:
-        qs = qs.filter(reorder_point__isnull=False, qty__lte=F("reorder_point"))
+        from .rules import low_stock_at
+
+        qs = qs.annotate(low_at=low_stock_at()).filter(low_at__isnull=False, qty__lte=F("low_at"))
     if f.floor:
         qs = qs.filter(qty__gt=0, cost_value__gt=0).annotate(
             _sell=ExpressionWrapper(F("price") * F("qty"), output_field=MONEY)
