@@ -12,7 +12,7 @@ class FakeBL:
     def _call(self, method, path, params=None, label=None):
         assert path == "/categories"
         return [{"category_id": 1068, "category_name": "Icons (Creator Expert & Advanced Models)", "parent_id": 0},
-                {"category_id": 1122, "category_name": "Botanicals (Botanical Collection)", "parent_id": 1068},
+                {"category_id": 1122, "category_name": "Botanicals &#40;Botanical Collection&#41;", "parent_id": 1068},
                 {"category_id": 65, "category_name": "Star Wars", "parent_id": 0},
                 {"category_id": 158, "category_name": "Star Wars Episode 4/5/6", "parent_id": 65}]
 

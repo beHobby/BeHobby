@@ -7,6 +7,7 @@
 The shop (WooCommerce) picks its own category from these with its own logic.
 """
 
+import html
 import json
 from dataclasses import dataclass
 
@@ -35,7 +36,7 @@ def refresh_bl_categories(adapter=None) -> int:
     rows = adapter._call("GET", "/categories", label="categories") or []
     known = {c.pk: c for c in Category.objects.all()}
     for r in rows:  # names first, so every parent exists
-        cid, name = int(r["category_id"]), (r.get("category_name") or "")[:200]
+        cid, name = int(r["category_id"]), html.unescape(r.get("category_name") or "")[:200]  # BrickLink sends &#40; for (
         if cid not in known:
             known[cid] = Category.objects.create(id=cid, name=name)
         elif name and known[cid].name != name:

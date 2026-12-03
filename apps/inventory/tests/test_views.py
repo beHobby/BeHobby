@@ -148,7 +148,7 @@ class FakeBrickLink:
         if path.endswith("/price"):
             return {"unit_quantity": 40, "total_quantity": 495, "min_price": "0.03", "avg_price": "0.08"}
         if path.endswith("/supersets"):
-            return [{"color_id": 11, "entries": [{"item": {"type": "SET", "no": "75367-1", "name": "Venator"}, "quantity": 4},
+            return [{"color_id": 11, "entries": [{"item": {"type": "SET", "no": "75367-1", "name": "Venator &#40;UCS&#41;"}, "quantity": 4},
                                                  {"item": {"type": "SET", "no": "10300-1"}},
                                                  {"item": {"type": "MINIFIG", "no": "sw0001a"}}]}]
         return []
@@ -171,6 +171,9 @@ def test_market_panel_from_cache(staff, stock, monkeypatch):
     # Sets tab: the sets it is in, sorted, with a link to our own lot when we have that set in stock
     assert [(r["no"], r["quantity"], r["lot"]) for r in page.context["in_sets"]] == [
         ("10300-1", 0, None), ("75367-1", 4, stock["set"].pk)]
+    venator = page.context["in_sets"][1]
+    assert (venator["name"], venator["in_stock"]) == ("Venator (UCS)", 3)  # BrickLink's &#40; unescaped; 3 units over 2 batches
+    assert "3 in stock" in page.content.decode()
     assert [r["no"] for r in page.context["in_minifigs"]] == ["sw0001a"]
 
 
