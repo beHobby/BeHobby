@@ -460,3 +460,29 @@ def address_label(request, pk):
 def packing_list(request, pk):
     orders = picking.orders_for([pk])
     return render(request, "sales/packing_list.html", {"pages": picking.packing_lists(orders)})
+
+
+@staff_member_required
+def status(request):
+    """Marketplace health, last and next sync runs, and the problems to tackle (with ignore / archive)."""
+    from apps.channels import status as st
+    from apps.channels.models import IgnoredAlert
+
+    if request.method == "POST":
+        if request.POST.get("action") == "ignore" and request.POST.get("key"):
+            IgnoredAlert.objects.create(
+                key=request.POST["key"][:200], level=request.POST.get("level", "")[:10],
+                title=request.POST.get("title", "")[:300], detail=request.POST.get("detail", "")[:2000],
+                note=request.POST.get("note", "").strip()[:300], ignored_by=request.user)
+            messages.success(request, "Alert ignored. You find it under Ignored alerts.")
+        elif request.POST.get("action") == "restore":
+            IgnoredAlert.objects.filter(pk=request.POST.get("pk"), cleared_at__isnull=True).update(
+                cleared_at=timezone.now(), cleared_reason="restored")
+            messages.success(request, "Alert shown again.")
+        return redirect(reverse("sales:status") + ("#ignored" if request.POST.get("action") == "restore" else ""))
+    channels = st.channel_statuses()
+    jobs = st.timeline()
+    shown, hidden = st.split_ignored(st.problems(channels, jobs))
+    return render(request, "sales/status.html", {
+        "channels": channels, "jobs": jobs, "problems": shown, "ignored_now": hidden,
+        "archive": IgnoredAlert.objects.select_related("ignored_by")[:100], "now": timezone.now()})

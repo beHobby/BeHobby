@@ -1,0 +1,11 @@
+[Unit]
+Description=BeHobby: nightly check of every marketplace against BeSync (lots, units, prices; sends nothing)
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=behobby
+Group=behobby
+WorkingDirectory=/opt/behobby
+EnvironmentFile=/etc/behobby/behobby.env
+ExecStart=/opt/behobby/.venv/bin/python manage.py shadow_compare all

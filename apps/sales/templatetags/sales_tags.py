@@ -119,3 +119,14 @@ def vat_rate():
     from apps.core.vat import rate
 
     return f"{rate().normalize():f}"
+
+
+@register.simple_tag
+def status_problems():
+    """Red problems for the Status menu item (marketplace offline, changes that could not be sent)."""
+    from apps.channels.status import problem_count
+
+    try:
+        return problem_count()
+    except Exception:  # never break a page for a badge
+        return 0

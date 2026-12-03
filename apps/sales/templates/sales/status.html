@@ -1,0 +1,111 @@
+{% extends "sales/base.html" %}
+{% load sales_tags %}
+{% block title %}Status{% endblock %}
+{% block header %}<h1>Status</h1><span class="muted small">Checked {{ now|date:"d/m H:i" }} · <a href="{% url 'sales:status' %}">↻ Check again</a></span>{% endblock %}
+{% block head %}<style>
+  .st-h { display:flex; align-items:baseline; gap:10px; margin:22px 0 10px; } .st-h h2 { margin:0; font-size:22px; }
+  .st-h .n { font-family:var(--title); font-weight:700; background:var(--ink); color:#fff; border-radius:999px; padding:1px 10px; font-size:14px; }
+  .allgood { display:flex; align-items:center; gap:12px; background:#E3F4E9; border-color:var(--ok); font-weight:700; }
+  .allgood b { font-size:24px; }
+  .prob { display:grid; grid-template-columns:8px 1fr auto; gap:0 14px; padding:0; overflow:hidden; }
+  .prob .bar { background:var(--warn); } .prob.bad .bar { background:var(--bad); }
+  .prob .body { padding:12px 0; } .prob .body b { font-family:var(--title); font-size:17px; display:block; }
+  .prob .body p { margin:4px 0 0; font-size:14px; color:var(--muted); overflow-wrap:anywhere; }
+  .prob .links { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; font-size:13px; }
+  .prob .links a { border:1.5px solid var(--line); border-radius:6px; padding:1px 8px; background:#fff; }
+  .prob .act { padding:12px 14px 12px 0; }
+  .prob details summary { list-style:none; cursor:pointer; font-size:13px; font-weight:700; color:var(--muted); border:1.5px solid var(--line); border-radius:8px; padding:5px 10px; background:#fff; }
+  .prob details summary::-webkit-details-marker { display:none; }
+  .prob details[open] summary { margin-bottom:6px; }
+  .prob details form { display:flex; flex-direction:column; gap:6px; width:220px; }
+  .prob details input { font:inherit; font-size:13px; padding:6px 8px; border:2px solid var(--line); border-radius:8px; }
+  .mps { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:14px; }
+  .mp { margin:0; } .mp .top { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .mp .mk { width:36px; height:36px; border-radius:var(--brick-sm); display:inline-flex; align-items:center; justify-content:center; font-family:var(--title); font-weight:700; font-size:13px; color:#fff; flex:none; }
+  .mp .mk.bricklink { background:#f2b705; color:var(--ink); } .mp .mk.brickowl { background:#2f6fd1; } .mp .mk.woocommerce { background:#7f54b3; } .mp .mk.other { background:#6b7280; }
+  .mp .top b { font-family:var(--title); font-size:19px; flex:1; }
+  .health { display:inline-flex; align-items:center; gap:7px; font-family:var(--title); font-weight:700; font-size:14px; padding:3px 12px; border-radius:999px; background:#EEE; }
+  .health::before { content:""; width:10px; height:10px; border-radius:50%; background:#999; }
+  .health.up { background:#E3F4E9; color:#1E6B3D; } .health.up::before { background:var(--ok); box-shadow:0 0 0 3px rgba(46,156,90,.25); }
+  .health.errors { background:var(--pale); color:#8A5A00; } .health.errors::before { background:var(--warn); }
+  .health.down { background:#FDE7E4; color:var(--bad); } .health.down::before { background:var(--bad); }
+  .mp dl { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:0; font-size:14px; }
+  .mp dt { color:var(--muted); } .mp dd { margin:0; text-align:right; } .mp dd small { color:var(--muted); }
+  .mp .sec { grid-column:1 / -1; font-family:var(--title); font-weight:700; font-size:13px; color:var(--ink); border-top:1.5px dashed var(--line); padding-top:8px; margin-top:4px; }
+  .mode { font-size:11px; font-family:var(--title); font-weight:700; border-radius:999px; padding:1px 8px; background:var(--ink); color:#fff; text-transform:uppercase; }
+  .mode.shadow { background:#6B6A73; } .mode.paused { background:var(--warn); }
+  .meter { height:8px; background:#EEE9DC; border-radius:99px; overflow:hidden; margin-top:4px; } .meter i { display:block; height:100%; background:var(--ok); }
+  .meter.hi i { background:var(--warn); } .meter.full i { background:var(--bad); }
+  .err { margin-top:10px; font-size:12px; color:var(--bad); overflow-wrap:anywhere; }
+  .ok { color:var(--ok); font-weight:800; } .bad { color:var(--bad); font-weight:800; } .late { color:var(--warn); font-weight:800; }
+  table.tl { width:100%; border-collapse:collapse; font-size:14px; } .tl th { text-align:left; font-family:var(--title); font-weight:500; color:var(--muted); font-size:13px; padding:6px 10px; border-bottom:2px solid var(--ink); }
+  .tl td { padding:9px 10px; border-bottom:1px solid var(--line); } .tl td b { font-family:var(--title); }
+  .tablewrap { overflow-x:auto; padding:6px 8px; }
+  .arch .btn { min-height:32px; padding:3px 12px; font-size:13px; }
+</style>{% endblock %}
+{% block content %}
+
+<div class="st-h"><h2>Problems to tackle</h2>{% if problems %}<span class="n">{{ problems|length }}</span>{% endif %}</div>
+{% for p in problems %}
+<div class="card prob {{ p.level }}"><span class="bar"></span>
+  <div class="body"><b>{{ p.title }}</b>{% if p.detail %}<p>{{ p.detail }}</p>{% endif %}
+    {% if p.links %}<div class="links">{% for label, url in p.links %}<a href="{{ url }}">{{ label }}</a>{% endfor %}{% if p.more %}<span class="muted">and {{ p.more }} more</span>{% endif %}</div>{% endif %}</div>
+  <div class="act"><details><summary>Ignore</summary>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="ignore"><input type="hidden" name="key" value="{{ p.key }}">
+      <input type="hidden" name="level" value="{{ p.level }}"><input type="hidden" name="title" value="{{ p.title }}"><input type="hidden" name="detail" value="{{ p.detail }}">
+      <input name="note" placeholder="Why? (optional)" maxlength="300"><button class="btn">Ignore this alert</button>
+      <span class="small muted">It comes back if the problem changes.</span></form></details></div>
+</div>
+{% empty %}
+<div class="card allgood"><b>✓</b> Nothing to tackle: marketplaces, syncs and stock look fine.</div>
+{% endfor %}
+{% if ignored_now %}<p class="small muted">{{ ignored_now|length }} more alert{{ ignored_now|length|pluralize }} ignored: see <a href="#ignored">Ignored alerts</a>.</p>{% endif %}
+
+<div class="st-h"><h2>Marketplaces</h2></div>
+<div class="mps">{% for s in channels %}
+  <div class="card mp"><div class="top"><span class="mk {{ s.channel.kind|mk_class }}">{{ s.channel.kind|mk_label }}</span><b>{{ s.channel.name }}</b>
+      <span class="mode {{ s.channel.mode }}" title="{% if s.channel.mode == 'shadow' %}BeSync watches and compares, but does not send changes yet{% endif %}">{{ s.channel.get_mode_display }}</span></div>
+    <span class="health {{ s.health }}">{{ s.health_label }}</span>
+    <dl style="margin-top:12px">
+      <dt>Last contact that worked</dt><dd>{% if s.channel.last_ok_at %}{{ s.channel.last_ok_at|date:"d/m H:i" }} <small>({{ s.channel.last_ok_at|timesince }} ago)</small>{% else %}–{% endif %}</dd>
+      <dt>API calls, last 24 h</dt><dd>{{ s.calls_24h|floatformat:"g" }}{% if s.budget %} / {{ s.budget|floatformat:"g" }}<div class="meter {% if s.budget_pct >= 100 %}full{% elif s.budget_pct >= 80 %}hi{% endif %}"><i style="width:{{ s.budget_pct }}%"></i></div>{% endif %}</dd>
+      <span class="sec">Orders</span>
+      <dt>Last check</dt><dd>{% if s.last_orders %}{{ s.last_orders.started_at|date:"H:i" }} <small>{{ s.last_orders.started_at|date:"d/m" }}</small> {% if s.last_orders.status == "failed" %}<span class="bad">failed</span>{% elif s.last_orders.status == "ok" %}<span class="ok">✓</span>{% if s.last_orders.summary.fetched %} <small>{{ s.last_orders.summary.fetched }} read</small>{% endif %}{% else %}<small>running</small>{% endif %}{% else %}never{% endif %}</dd>
+      <dt>Next check</dt><dd>{{ jobs.0.next|date:"H:i" }} <small>(in {{ jobs.0.next|timeuntil }})</small></dd>
+      <span class="sec">Stock &amp; price sync</span>
+      <dt>Last sync</dt><dd>{% if s.last_sync %}{{ s.last_sync.started_at|date:"H:i" }} <small>{{ s.last_sync.started_at|date:"d/m" }}</small> {% if s.last_sync.status == "failed" %}<span class="bad">failed</span>{% elif s.last_sync.status == "ok" %}<span class="ok">✓</span>{% endif %}{% else %}never{% endif %}</dd>
+      <dt>Next sync</dt><dd>{{ jobs.1.next|date:"H:i" }} <small>(in {{ jobs.1.next|timeuntil }})</small></dd>
+      <dt>Waiting to send</dt><dd>{% if s.channel.mode == "shadow" %}<small>shadow mode: nothing is sent</small>{% else %}{{ s.pending|floatformat:"g" }}{% if s.oldest_pending %} <small>oldest {{ s.oldest_pending|timesince }}</small>{% endif %}{% endif %}</dd>
+      <dt>Could not be sent</dt><dd>{% if s.failed %}<span class="bad">{{ s.failed|floatformat:"g" }}</span>{% else %}0{% endif %}</dd>
+      <span class="sec">Check: BeSync vs {{ s.channel.name }}</span>
+      {% if s.check %}
+      <dt>Lots</dt><dd>{{ s.check.matched|floatformat:"g" }} matched of {{ s.check.remote_lots|floatformat:"g" }} on {{ s.channel.name }}</dd>
+      <dt>Units</dt><dd>{{ s.check.our_units_listed|floatformat:"g" }} BeSync · {{ s.check.remote_units|floatformat:"g" }} {{ s.channel.name }} {% if s.check.our_units_listed == s.check.remote_units %}<span class="ok">✓</span>{% else %}<span class="late">≠</span>{% endif %}</dd>
+      <dt>Differences</dt><dd>{% for label, n in s.check_differences %}{{ n|floatformat:"g" }} {{ label }}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="ok">none ✓</span>{% endfor %}</dd>
+      <dt>Checked</dt><dd>{{ s.last_check.started_at|date:"d/m H:i" }} <small>· next {{ jobs.2.next|date:"d/m H:i" }}</small></dd>
+      {% elif s.last_check.status == "failed" %}<dt>Last check</dt><dd><span class="bad">failed</span> {{ s.last_check.started_at|date:"d/m H:i" }}</dd>
+      {% else %}<dt>Last check</dt><dd>never <small>· next {{ jobs.2.next|date:"d/m H:i" }}</small></dd>{% endif %}
+    </dl>
+    {% if s.channel.last_error %}<div class="err">Last error: {{ s.channel.last_error|truncatechars:240 }}</div>{% endif %}
+  </div>
+{% empty %}<p class="muted">No marketplaces set up.</p>{% endfor %}</div>
+
+<div class="st-h"><h2>Background jobs</h2></div>
+<div class="card tablewrap"><table class="tl">
+  <tr><th>Job</th><th>Runs</th><th>Last run</th><th>Next run</th><th></th></tr>
+  {% for j in jobs %}<tr><td><b>{{ j.schedule.label }}</b></td><td>{{ j.every }}</td>
+    <td>{% if j.last %}{{ j.last|date:"d/m H:i" }} <span class="muted small">({{ j.last|timesince }} ago)</span>{% else %}never{% endif %}</td>
+    <td>{{ j.next|date:"d/m H:i" }} <span class="muted small">(in {{ j.next|timeuntil }})</span></td>
+    <td>{% if j.late %}<span class="late">late</span>{% else %}<span class="ok">✓ on time</span>{% endif %}</td></tr>{% endfor %}
+</table></div>
+
+<div class="st-h" id="ignored"><h2>Ignored alerts</h2>{% if archive %}<span class="n">{{ archive|length }}</span>{% endif %}</div>
+<div class="card tablewrap arch">{% if archive %}<table class="tl">
+  <tr><th>Alert</th><th>Ignored</th><th>Why</th><th>Now</th></tr>
+  {% for a in archive %}<tr><td><b>{{ a.title }}</b>{% if a.detail %}<div class="small muted">{{ a.detail|truncatechars:160 }}</div>{% endif %}</td>
+    <td>{{ a.ignored_at|date:"d/m/Y H:i" }}<div class="small muted">{{ a.ignored_by.get_username|default:"–" }}</div></td>
+    <td>{{ a.note|default:"–" }}</td>
+    <td>{% if a.cleared_at %}<span class="small">{% if a.cleared_reason == "restored" %}Shown again{% else %}<span class="ok">Solved</span>{% endif %} {{ a.cleared_at|date:"d/m H:i" }}</span>
+      {% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="restore"><input type="hidden" name="pk" value="{{ a.pk }}"><button class="btn">Show again</button></form>{% endif %}</td></tr>{% endfor %}
+</table>{% else %}<p class="muted small" style="margin:6px">No ignored alerts. Ignore one above and it is kept here.</p>{% endif %}</div>
+{% endblock %}
