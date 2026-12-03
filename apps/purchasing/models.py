@@ -8,20 +8,21 @@ from django.db import models
 
 from apps.catalog.models import CatalogItem, Color
 from apps.core.models import TimeStamped, money_field
+from django.utils.translation import gettext_lazy
 
 
 class Condition(models.TextChoices):
-    NEW = "N", "New"
-    USED = "U", "Used"
+    NEW = "N", gettext_lazy("New")
+    USED = "U", gettext_lazy("Used")
 
 
 class Completeness(models.TextChoices):
     """BrickLink completeness for sets: complete, incomplete, sealed."""
 
-    NONE = "", "-"
-    COMPLETE = "C", "Complete"
-    INCOMPLETE = "B", "Incomplete"
-    SEALED = "S", "Sealed"
+    NONE = "", gettext_lazy("-")
+    COMPLETE = "C", gettext_lazy("Complete")
+    INCOMPLETE = "B", gettext_lazy("Incomplete")
+    SEALED = "S", gettext_lazy("Sealed")
 
 
 class Supplier(TimeStamped):

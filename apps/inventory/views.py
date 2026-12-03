@@ -29,6 +29,7 @@ from apps.sales.picking import image_url
 from . import backup, browse, brickognize, columns, export, phone, restore, rules
 from .models import CostAdjustment, InventorySettings, Lot, LotLocation, PricingFormula, StockBatch, StockMovement
 from .services import InsufficientStock, set_batch_quantity, set_locations, update_lot
+from django.utils.translation import gettext
 
 PER_PAGE = 50
 
@@ -167,13 +168,13 @@ def backups(request):
     if request.method == "POST":
         if request.POST.get("action") == "make":
             path = backup.make(note=request.POST.get("note", ""), user=request.user.get_username())
-            messages.success(request, f"Backup made: {path.name}.")
+            messages.success(request, gettext("Backup made: {name}.").format(name=path.name))
         elif request.POST.get("action") == "delete" and backup.delete(request.POST.get("name", "")):
-            messages.success(request, "Backup deleted.")
+            messages.success(request, gettext("Backup deleted."))
         elif request.POST.get("action") == "upload" and request.FILES.get("file"):
             try:
                 path = backup.upload(request.FILES["file"])
-                messages.success(request, f"Backup added: {path.name}.")
+                messages.success(request, gettext("Backup added: {name}.").format(name=path.name))
             except ValueError as e:
                 messages.error(request, str(e))
         return redirect("inventory:backups")
@@ -197,9 +198,7 @@ def backup_restore(request, name):
         except restore.RestoreError as e:
             messages.error(request, str(e))
             return redirect("inventory:backups")
-        messages.success(request, f"Restored {done.lots} lots from the backup of "
-                                  f"{timezone.localtime(chosen.made):%d/%m/%Y %H:%M}. The inventory as it was just "
-                                  f"before is saved as a backup too, so you can go back.")
+        messages.success(request, gettext("Restored {lots} lots from the backup of {localtime:%d/%m/%Y %H:%M}. The inventory as it was just before is saved as a backup too, so you can go back.").format(lots=done.lots, localtime=timezone.localtime(chosen.made)))
         return redirect("inventory:backups")
     try:
         p = restore.plan(chosen.path, parts)
@@ -347,7 +346,7 @@ def lot_detail(request, pk):
                 else:
                     wanted = old + [c for c in new if c not in old] if request.POST.get("mode") == "add" else new
                 set_locations(lot, wanted, user=request.user)
-                messages.success(request, f"Location: {', '.join(old) or 'none'} → {', '.join(wanted)}.")
+                messages.success(request, gettext("Location: {join} → {join2}.").format(join=', '.join(old) or 'none', join2=', '.join(wanted)))
             elif action == "batches":
                 reason = request.POST.get("reason", "").strip()[:300] or "Batch quantity corrected"
                 total = 0
@@ -377,15 +376,15 @@ def lot_detail(request, pk):
                         try:
                             market.refresh(lot.item, lot.color_id, lot.condition, market=choice)
                         except Exception as exc:  # see "market" below
-                            messages.warning(request, f"Couldn't reach BrickLink: {exc}")
-                messages.success(request, f"Price guide market: {dict(market.MARKETS).get(choice, choice)}.")
+                            messages.warning(request, gettext("Couldn't reach BrickLink: {exc}").format(exc=exc))
+                messages.success(request, gettext("Price guide market: {dict}.").format(dict=dict(market.MARKETS).get(choice, choice)))
             elif action == "market":
                 try:
                     market.refresh(lot.item, lot.color_id, lot.condition, market=_market_for(request.user))
                     _store_smart(lot)
-                    messages.success(request, "BrickLink price guide updated.")
+                    messages.success(request, gettext("BrickLink price guide updated."))
                 except Exception as exc:  # no channel, no credentials, budget, BrickLink down: say so, change nothing
-                    messages.warning(request, f"Couldn't reach BrickLink: {exc}")
+                    messages.warning(request, gettext("Couldn't reach BrickLink: {exc}").format(exc=exc))
         except ValueError as exc:
             messages.warning(request, str(exc) if "invalid literal" not in str(exc) else "Enter a whole number.")
         except (InsufficientStock, CostError) as exc:
@@ -528,8 +527,7 @@ def add_stock(request):
             form.add_error("file", str(exc))
         else:
             units = sum(r.quantity for r in rows)
-            messages.success(request, f"Draft purchase #{purchase.number}: {len(rows)} lines, {units:,} pieces. "
-                                      "Check it, then put it in stock.")
+            messages.success(request, gettext("Draft purchase #{number}: {len} lines, {units:,} pieces. Check it, then put it in stock.").format(number=purchase.number, len=len(rows), units=units))
             return redirect("inventory:purchase", pk=purchase.pk)
     return render(request, "inventory/add.html", {
         "form": form, "suppliers": Supplier.objects.values_list("name", flat=True), "drafts": _drafts(),
@@ -598,20 +596,20 @@ def purchase_detail(request, pk):
         if action == "delete":
             number = purchase.number
             purchase.delete()
-            messages.success(request, f"Draft purchase #{number} deleted. Nothing was in stock yet.")
+            messages.success(request, gettext("Draft purchase #{number} deleted. Nothing was in stock yet.").format(number=number))
             return redirect("inventory:add")
         try:
             _save_draft(purchase, request.POST)
             if action == "spread":
                 allocate_by_price(purchase)
                 how = InventorySettings.current().get_cost_spread_display()
-                messages.success(request, f"Invoice total spread over the lines {how}.")
+                messages.success(request, gettext("Invoice total spread over the lines {how}.").format(how=how))
             elif action == "post":
                 lots = post_purchase(purchase, user=request.user)
                 units = purchase.lines.filter(included=True).aggregate(n=Sum("quantity"))["n"] or 0
-                messages.success(request, f"Purchase #{purchase.number} is in stock: {units:,} pieces in {len(lots)} lots.")
+                messages.success(request, gettext("Purchase #{number} is in stock: {units:,} pieces in {len} lots.").format(number=purchase.number, units=units, len=len(lots)))
             else:
-                messages.success(request, "Saved.")
+                messages.success(request, gettext("Saved."))
         except (ValueError, PostingError) as exc:
             messages.warning(request, str(exc))
         return redirect("inventory:purchase", pk=pk)
@@ -641,7 +639,7 @@ def _correct_costs(request, purchase, action):
     try:
         if action == "respread":
             n = respread_purchase(purchase, _money(request.POST.get("total")), reason=reason, user=request.user)
-            messages.success(request, f"Costs spread again by selling price: {n} batch{'es' if n != 1 else ''} changed.")
+            messages.success(request, gettext("Costs spread again by selling price: {n} batch{es_if_n_1_else} changed.").format(n=n, es_if_n_1_else='es' if n != 1 else ''))
         elif action == "costs":
             batches = {b.purchase_line_id: b for b in StockBatch.objects.filter(purchase_line__purchase=purchase)}
             n = 0
@@ -652,7 +650,7 @@ def _correct_costs(request, purchase, action):
                 n += correct_batch_cost(batch, _money(raw), reason=reason, user=request.user)
             messages.success(request, f"{n} cost{'s' if n != 1 else ''} corrected." if n else "No cost changed.")
         else:
-            messages.warning(request, "This purchase is in stock; only its costs can be corrected.")
+            messages.warning(request, gettext("This purchase is in stock; only its costs can be corrected."))
     except (ValueError, CostError) as exc:
         messages.warning(request, str(exc))
 
@@ -765,15 +763,14 @@ def pricing(request):
                     raise ValueError("BrickLink allows 5,000 calls a day and BeSync keeps 1,000 for orders and stock")
                 formula.save()
                 repricing.store_all(formula)
-                messages.success(request, "Price formula saved.")
+                messages.success(request, gettext("Price formula saved."))
             elif action == "apply":
                 if request.POST.get("backup"):
                     backup.make(note="Before applying the price formula", user=request.user.get_username())
                 result = repricing.run(formula)
                 done = repricing.apply(result.changes)
                 repricing.store_all(formula)
-                messages.success(request, f"{done:,} lot price{'s' if done != 1 else ''} changed; "
-                                          "the marketplaces get them with the next sync.")
+                messages.success(request, gettext("{done:,} lot price{s_if_done_1_else} changed; the marketplaces get them with the next sync.").format(done=done, s_if_done_1_else='s' if done != 1 else ''))
         except ValueError as exc:
             messages.warning(request, str(exc))
         return redirect(reverse("inventory:pricing") + ("#formula" if action == "formula" else ""))

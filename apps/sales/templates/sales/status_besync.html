@@ -1,6 +1,6 @@
-{% extends "sales/base.html" %}
-{% block title %}BeSync status{% endblock %}
-{% block header %}<h1>Status</h1>{% include "sales/_checked.html" %}{% endblock %}
+{% extends "sales/base.html" %}{% load i18n %}
+{% block title %}{% translate "BeSync status" %}{% endblock %}
+{% block header %}<h1>{% translate "Status" %}</h1>{% include "sales/_checked.html" %}{% endblock %}
 {% block head %}<style>
   .tbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 14px; }
   .tbar p { margin:0; flex:1; min-width:240px; font-size:14px; color:var(--muted); }
@@ -35,66 +35,66 @@
 {% block content %}
 {% include "sales/_status_tabs.html" with active="besync" %}
 <div class="tbar">
-  <p>BeSync's own health, open to every shop: whether BeSync answers, seen from outside by HetrixTools, whether its background work ran, and any incident or maintenance.</p>
-  <nav class="periods" aria-label="Period">{% for key, label in periods %}<a href="?period={{ key }}"{% if h.period == key %} class="on"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  <p>{% translate "BeSync's own health, open to every shop: whether BeSync answers, seen from outside by HetrixTools, whether its background work ran, and any incident or maintenance." %}</p>
+  <nav class="periods" aria-label="{% translate "Period" %}">{% for key, label in periods %}<a href="?period={{ key }}"{% if h.period == key %} class="on"{% endif %}>{{ label }}</a>{% endfor %}</nav>
 </div>
 
 {% for i in incidents %}{% if i.is_open %}<div class="inc {{ i.kind }} open"><b>{% if i.kind == "maintenance" %}🛠 {% else %}⚠ {% endif %}{{ i.title }}</b><span class="st">{{ i.get_state_display }}</span>
-  <div class="meta">{% if i.kind == "maintenance" %}{{ i.starts_at|date:"l j F H:i" }}{% if i.ends_at %} – {{ i.ends_at|date:"H:i" }}{% endif %}{% else %}Since {{ i.starts_at|date:"l j F H:i" }}{% endif %} · updated {{ i.updated_at|date:"d/m H:i" }}</div>{% if i.text %}<p>{{ i.text }}</p>{% endif %}</div>{% endif %}{% endfor %}
+  <div class="meta">{% if i.kind == "maintenance" %}{{ i.starts_at|date:"l j F H:i" }}{% if i.ends_at %} – {{ i.ends_at|date:"H:i" }}{% endif %}{% else %}{% blocktranslate with starts_at=i.starts_at|date:"l j F H:i" %}Since {{ starts_at }}{% endblocktranslate %}{% endif %} · {% blocktranslate with updated_at=i.updated_at|date:"d/m H:i" %}updated {{ updated_at }}{% endblocktranslate %}</div>{% if i.text %}<p>{{ i.text }}</p>{% endif %}</div>{% endif %}{% endfor %}
 
 <div class="tiles">
-  {% with l=h.last %}<div class="card tile {% if l.ok %}up{% elif l.ok == False %}down{% endif %}"><b>{% if not h.configured %}–{% elif l.ok %}Up{% elif l.ok == False %}Down{% else %}Unknown{% endif %}</b><span>{% if not h.configured %}HetrixTools not connected yet{% elif l %}HetrixTools, {{ l.at|date:"H:i" }}{% if l.ms %} · {{ l.ms }} ms{% endif %}{% if l.error %} · {{ l.error|truncatechars:60 }}{% endif %}{% else %}waiting for the first reading{% endif %}</span></div>{% endwith %}
-  <div class="card tile"><b>{% if h.uptime is not None %}{{ h.uptime|floatformat:"-3" }}%{% else %}–{% endif %}</b><span>up since {{ h.first|date:"j M Y" }}</span></div>
-  <div class="card tile"><b>{{ h.outage_count }}</b><span>outage{{ h.outage_count|pluralize }} and stops</span></div>
-  <div class="card tile"><b>{{ version }}</b><span>{% if running %}update of {{ running.at|date:"j M H:i" }} · <code>{{ running.commit|slice:":7" }}</code>{% else %}version{% endif %}</span></div>
+  {% with l=h.last %}<div class="card tile {% if l.ok %}up{% elif l.ok == False %}down{% endif %}"><b>{% if not h.configured %}–{% elif l.ok %}{% translate "Up" %}{% elif l.ok == False %}{% translate "Down" %}{% else %}{% translate "Unknown" %}{% endif %}</b><span>{% if not h.configured %}{% translate "HetrixTools not connected yet" %}{% elif l %}HetrixTools, {{ l.at|date:"H:i" }}{% if l.ms %} · {% blocktranslate with ms=l.ms %}{{ ms }} ms{% endblocktranslate %}{% endif %}{% if l.error %} · {{ l.error|truncatechars:60 }}{% endif %}{% else %}{% translate "waiting for the first reading" %}{% endif %}</span></div>{% endwith %}
+  <div class="card tile"><b>{% if h.uptime is not None %}{{ h.uptime|floatformat:"-3" }}%{% else %}–{% endif %}</b><span>{% blocktranslate with first=h.first|date:"j M Y" %}up since {{ first }}{% endblocktranslate %}</span></div>
+  <div class="card tile"><b>{{ h.outage_count }}</b><span>{% blocktranslate count counter=h.outage_count|count_of %}outage and stops{% plural %}outages and stops{% endblocktranslate %}</span></div>
+  <div class="card tile"><b>{{ version }}</b><span>{% if running %}{% blocktranslate with at=running.at|date:"j M H:i" %}update of {{ at }}{% endblocktranslate %} · <code>{{ running.commit|slice:":7" }}</code>{% else %}{% translate "version" %}{% endif %}</span></div>
 </div>
 
 <div class="card">
-  <div class="hd"><h2>Day by day</h2><span class="info left" tabindex="0">i<span class="tip">One bar per day, today on the right. <b>Green</b>: HetrixTools found BeSync up at every check. <b>Red</b>: down at least once. <b>Orange</b>: BeSync answered, but its background work (syncs, imports, checks) stopped for more than 15 minutes. <b>Light green</b>: BeSync's own heartbeat ran, but there was no outside reading yet. <b>Grey</b>: no data. Point at a bar for the numbers.</span></span></div>
+  <div class="hd"><h2>{% translate "Day by day" %}</h2><span class="info left" tabindex="0">i<span class="tip">{% translate "One bar per day, today on the right." %} <b>{% translate "Green" %}</b>: {% translate "HetrixTools found BeSync up at every check." %} <b>{% translate "Red" %}</b>: {% translate "down at least once." %} <b>{% translate "Orange" %}</b>: {% translate "BeSync answered, but its background work (syncs, imports, checks) stopped for more than 15 minutes." %} <b>{% translate "Light green" %}</b>: {% translate "BeSync's own heartbeat ran, but there was no outside reading yet." %} <b>{% translate "Grey" %}</b>: {% translate "no data. Point at a bar for the numbers." %}</span></span></div>
   <div class="daybars{% if h.days|length > 40 %} thin{% endif %}">{% for d in h.days %}<span class="{{ d.state }}" title="{{ d.day|date:'D d/m/Y' }} · {% if d.checks %}{{ d.uptime|floatformat:'-2' }}% up, {{ d.checks }} readings{% if d.down %}, {{ d.down }} down{% endif %}{% else %}no outside readings{% endif %}{% if d.stopped %} · background work stopped{% endif %}"></span>{% endfor %}</div>
-  <div class="dayaxis"><span>{{ h.days.0.day|date:"d/m" }}</span><span>today</span></div>
-  <div class="legend"><span><i style="background:var(--ok)"></i>up</span><span><i style="background:var(--warn)"></i>background stopped</span><span><i style="background:var(--bad)"></i>down</span><span><i style="background:#A9CDB6"></i>heartbeat only</span><span><i style="background:#E4E1D8"></i>no data</span></div>
+  <div class="dayaxis"><span>{{ h.days.0.day|date:"d/m" }}</span><span>{% translate "today" %}</span></div>
+  <div class="legend"><span><i style="background:var(--ok)"></i>{% translate "up" %}</span><span><i style="background:var(--warn)"></i>{% translate "background stopped" %}</span><span><i style="background:var(--bad)"></i>{% translate "down" %}</span><span><i style="background:#A9CDB6"></i>{% translate "heartbeat only" %}</span><span><i style="background:#E4E1D8"></i>{% translate "no data" %}</span></div>
 </div>
 
 <div class="twocol">
 <div class="card">
-  <div class="hd"><h2>Outages</h2><span class="info left" tabindex="0">i<span class="tip"><b>Down</b>: HetrixTools could not reach BeSync (its checks run from several places in the world). <b>Background stopped</b>: BeSync's 5-minute heartbeat stopped, so syncs, order imports and checks did not run, even if the pages answered.</span></span></div>
-  {% if h.outages %}<table class="ot"><tr><th>Started</th><th>What</th><th>Duration</th></tr>
-    {% for o in h.outages %}<tr><td>{{ o.start|date:"D d/m H:i" }}</td><td>{% if o.kind == "down" %}<b class="bad">Down</b>{% else %}Background stopped{% endif %}</td>
-      <td>{% if not o.back %}<b class="bad">still down</b>{% elif o.minutes < 60 %}{{ o.minutes }} min{% else %}{% widthratio o.minutes 60 1 %} h{% endif %}</td></tr>{% endfor %}</table>
-  {% else %}<p class="ok" style="margin:4px 0">✓ No outages since {{ h.first|date:"j M Y" }}.</p>{% endif %}
+  <div class="hd"><h2>{% translate "Outages" %}</h2><span class="info left" tabindex="0">i<span class="tip"><b>{% translate "Down" %}</b>: {% translate "HetrixTools could not reach BeSync (its checks run from several places in the world)." %} <b>{% translate "Background stopped" %}</b>: {% translate "BeSync's 5-minute heartbeat stopped, so syncs, order imports and checks did not run, even if the pages answered." %}</span></span></div>
+  {% if h.outages %}<table class="ot"><tr><th>{% translate "Started" %}</th><th>{% translate "What" %}</th><th>{% translate "Duration" %}</th></tr>
+    {% for o in h.outages %}<tr><td>{{ o.start|date:"D d/m H:i" }}</td><td>{% if o.kind == "down" %}<b class="bad">{% translate "Down" %}</b>{% else %}{% translate "Background stopped" %}{% endif %}</td>
+      <td>{% if not o.back %}<b class="bad">{% translate "still down" %}</b>{% elif o.minutes < 60 %}{% blocktranslate with minutes=o.minutes %}{{ minutes }} min{% endblocktranslate %}{% else %}{% widthratio o.minutes 60 1 %} h{% endif %}</td></tr>{% endfor %}</table>
+  {% else %}<p class="ok" style="margin:4px 0">✓ {% blocktranslate with first=h.first|date:"j M Y" %}No outages since {{ first }}.{% endblocktranslate %}</p>{% endif %}
 </div>
 <div class="card">
-  <div class="hd"><h2>Background jobs</h2><span class="info left" tabindex="0">i<span class="tip">Every run of BeSync's background work in this period: how many runs, how many failed (also runs that never finished), and the share that worked. Click a job to see why runs failed and what to do.</span></span></div>
-  {% if jobs %}<table class="ot"><tr><th>Job</th><th style="text-align:right">Runs</th><th style="text-align:right">Failed</th><th style="text-align:right">Worked</th></tr>
+  <div class="hd"><h2>{% translate "Background jobs" %}</h2><span class="info left" tabindex="0">i<span class="tip">{% translate "Every run of BeSync's background work in this period: how many runs, how many failed (also runs that never finished), and the share that worked. Click a job to see why runs failed and what to do." %}</span></span></div>
+  {% if jobs %}<table class="ot"><tr><th>{% translate "Job" %}</th><th style="text-align:right">{% translate "Runs" %}</th><th style="text-align:right">{% translate "Failed" %}</th><th style="text-align:right">{% translate "Worked" %}</th></tr>
     {% for j in jobs %}<tr><td><a href="{% url 'sales:status_besync_job' j.key %}?period={{ h.period }}">{{ j.label }} →</a></td><td class="n">{{ j.runs|floatformat:"0g" }}</td><td class="n">{% if j.failed %}<b class="bad">{{ j.failed }}</b>{% else %}0{% endif %}</td><td class="n">{% if j.success is not None %}{{ j.success|floatformat:"-2" }}%{% else %}–{% endif %}</td></tr>{% endfor %}</table>
-  {% else %}<p class="muted small">No runs in this period.</p>{% endif %}
+  {% else %}<p class="muted small">{% translate "No runs in this period." %}</p>{% endif %}
 </div>
 </div>
 
 <div class="card" id="incidents">
-  <div class="hd"><h2>Incidents and maintenance</h2><span class="info left" tabindex="0">i<span class="tip">Notes from the BeSync team. Open ones also show as a banner on the home page of every shop.</span></span></div>
+  <div class="hd"><h2>{% translate "Incidents and maintenance" %}</h2><span class="info left" tabindex="0">i<span class="tip">{% translate "Notes from the BeSync team. Open ones also show as a banner on the home page of every shop." %}</span></span></div>
   {% for i in incidents %}<div class="inc {{ i.kind }} {% if i.is_open %}open{% else %}closed{% endif %}"><b>{{ i.title }}</b><span class="st">{{ i.get_kind_display }} · {{ i.get_state_display }}</span>
-    <div class="meta">{{ i.starts_at|date:"D j M Y H:i" }}{% if i.ends_at %} – {{ i.ends_at|date:"D j M H:i" }}{% endif %}{% if request.user.is_superuser %} · <a href="?edit={{ i.pk }}#incidents">Edit</a>{% endif %}</div>{% if i.text %}<p>{{ i.text }}</p>{% endif %}</div>
-  {% empty %}<p class="muted small" style="margin:0">No incidents or maintenance so far.</p>{% endfor %}
+    <div class="meta">{{ i.starts_at|date:"D j M Y H:i" }}{% if i.ends_at %} – {{ i.ends_at|date:"D j M H:i" }}{% endif %}{% if request.user.is_superuser %} · <a href="?edit={{ i.pk }}#incidents">{% translate "Edit" %}</a>{% endif %}</div>{% if i.text %}<p>{{ i.text }}</p>{% endif %}</div>
+  {% empty %}<p class="muted small" style="margin:0">{% translate "No incidents or maintenance so far." %}</p>{% endfor %}
   {% if request.user.is_superuser %}
   <form method="post" class="incform keep"{% if edit %} data-editing{% endif %}>{% csrf_token %}{% if edit %}<input type="hidden" name="pk" value="{{ edit.pk }}">{% endif %}
-    <b class="wide" style="font-family:var(--title)">{% if edit %}Edit “{{ edit.title }}”{% else %}Post a note{% endif %}</b>
-    <label>Kind<select name="kind">{% for v, l in kinds %}<option value="{{ v }}"{% if edit.kind == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
-    <label>State<select name="state">{% for v, l in states %}<option value="{{ v }}"{% if edit.state == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
-    <label>Starts<input type="datetime-local" name="starts_at" value="{% if edit %}{{ edit.starts_at|date:'Y-m-d\TH:i' }}{% else %}{{ now|date:'Y-m-d\TH:i' }}{% endif %}"></label>
-    <label>Ends (or resolved)<input type="datetime-local" name="ends_at" value="{% if edit.ends_at %}{{ edit.ends_at|date:'Y-m-d\TH:i' }}{% endif %}"></label>
-    <label class="wide">Title<input name="title" maxlength="200" required value="{{ edit.title|default:'' }}" placeholder="e.g. BrickLink sync delayed"></label>
-    <label class="wide">What shops should know<textarea name="text" rows="3">{{ edit.text|default:'' }}</textarea></label>
-    <div class="wide" style="display:flex;gap:8px"><button class="btn" type="submit">Save</button>{% if edit %}<a class="btn" href="?#incidents">Cancel</a><button class="btn" type="submit" name="action" value="delete" formnovalidate>Delete</button>{% endif %}</div>
+    <b class="wide" style="font-family:var(--title)">{% if edit %}{% blocktranslate with title=edit.title %}Edit “{{ title }}”{% endblocktranslate %}{% else %}{% translate "Post a note" %}{% endif %}</b>
+    <label>{% translate "Kind" %}<select name="kind">{% for v, l in kinds %}<option value="{{ v }}"{% if edit.kind == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>{% translate "State" %}<select name="state">{% for v, l in states %}<option value="{{ v }}"{% if edit.state == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>{% translate "Starts" %}<input type="datetime-local" name="starts_at" value="{% if edit %}{{ edit.starts_at|date:'Y-m-d\TH:i' }}{% else %}{{ now|date:'Y-m-d\TH:i' }}{% endif %}"></label>
+    <label>{% translate "Ends (or resolved)" %}<input type="datetime-local" name="ends_at" value="{% if edit.ends_at %}{{ edit.ends_at|date:'Y-m-d\TH:i' }}{% endif %}"></label>
+    <label class="wide">{% translate "Title" %}<input name="title" maxlength="200" required value="{{ edit.title|default:'' }}" placeholder="e.g. BrickLink sync delayed"></label>
+    <label class="wide">{% translate "What shops should know" %}<textarea name="text" rows="3">{{ edit.text|default:'' }}</textarea></label>
+    <div class="wide" style="display:flex;gap:8px"><button class="btn" type="submit">{% translate "Save" %}</button>{% if edit %}<a class="btn" href="?#incidents">{% translate "Cancel" %}</a><button class="btn" type="submit" name="action" value="delete" formnovalidate>{% translate "Delete" %}</button>{% endif %}</div>
   </form>{% endif %}
 </div>
 
 <div class="card">
-  <div class="hd"><h2>Updates</h2><span class="info left" tabindex="0">i<span class="tip">Each new version of BeSync that started running, newest first. What changed for you is under What's new on the home page.</span></span></div>
-  {% if deploys %}<table class="ot"><tr><th>Running since</th><th>Change</th><th>Code</th></tr>
+  <div class="hd"><h2>{% translate "Updates" %}</h2><span class="info left" tabindex="0">i<span class="tip">{% translate "Each new version of BeSync that started running, newest first. What changed for you is under What's new on the home page." %}</span></span></div>
+  {% if deploys %}<table class="ot"><tr><th>{% translate "Running since" %}</th><th>{% translate "Change" %}</th><th>{% translate "Code" %}</th></tr>
     {% for d in deploys %}<tr><td>{{ d.seen_at|date:"D d/m/Y H:i" }}</td><td>{{ d.subject|truncatechars:110 }}</td><td><code>{{ d.commit|slice:":7" }}</code></td></tr>{% endfor %}</table>
-  {% else %}<p class="muted small" style="margin:0">No updates recorded yet.</p>{% endif %}
+  {% else %}<p class="muted small" style="margin:0">{% translate "No updates recorded yet." %}</p>{% endif %}
 </div>
 {% include "sales/_autorefresh.html" with busy="form.incform[data-editing]" %}
 {% endblock %}

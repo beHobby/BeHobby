@@ -1,6 +1,6 @@
-{% extends "sales/base.html" %}
+{% extends "sales/base.html" %}{% load i18n %}
 {% load sales_tags %}
-{% block title %}Inventory{% endblock %}
+{% block title %}{% translate "Inventory" %}{% endblock %}
 {% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
   table.lots { width:100%; border-collapse:collapse; font-size:14px; }
@@ -86,114 +86,114 @@
   @media (max-width:700px) { .total { grid-template-columns:1fr 1fr; } }
 </style>{% endblock %}
 {% block content %}
-<div class="phead"><div class="t"><h2>Inventory</h2>
-  <p class="muted">{{ totals.lots|floatformat:"g" }} lot{{ totals.lots|pluralize }} · {{ totals.units|floatformat:"g" }} pieces{% if f.active %} matching your filters{% endif %}</p></div>
-  <button type="button" class="linkbtn" id="togglefilters"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg> <span>Hide filters</span></button>
-  <details class="dd exp"><summary class="linkbtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg> Export</summary>
-    <div class="pop list expop"><p class="ph">The {{ totals.lots|floatformat:"g" }} lot{{ totals.lots|pluralize }} {% if f.active %}matching your filters{% else %}in stock{% endif %}, every page.</p>
+<div class="phead"><div class="t"><h2>{% translate "Inventory" %}</h2>
+  <p class="muted">{% blocktranslate count counter=totals.lots|count_of with lots=totals.lots|floatformat:"g" units=totals.units|floatformat:"g" %}{{ lots }} lot · {{ units }} pieces{% plural %}{{ lots }} lots · {{ units }} pieces{% endblocktranslate %}{% if f.active %} {% translate "matching your filters" %}{% endif %}</p></div>
+  <button type="button" class="linkbtn" id="togglefilters"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg> <span>{% translate "Hide filters" %}</span></button>
+  <details class="dd exp"><summary class="linkbtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg> {% translate "Export" %}</summary>
+    <div class="pop list expop"><p class="ph">{% blocktranslate count counter=totals.lots|count_of with lots=totals.lots|floatformat:"g" %}The {{ lots }} lot{% plural %}The {{ lots }} lots{% endblocktranslate %} {% if f.active %}{% translate "matching your filters" %}{% else %}{% translate "in stock" %}{% endif %}, {% translate "every page." %}</p>
       {% for v, label, help in export_formats %}<a class="opt" href="{% url 'inventory:export' %}?{{ export_query }}format={{ v }}"><span><b>{{ label }}</b><br><small class="muted">{{ help }}</small></span></a>{% endfor %}</div></details>
-  <button type="button" class="linkbtn" id="opencols"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 4h18v16H3zM9 4v16M15 4v16"/></svg> <span>Columns</span></button>
-  <a class="btn primary" href="{% url 'inventory:add' %}">＋ Add stock</a></div>
+  <button type="button" class="linkbtn" id="opencols"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 4h18v16H3zM9 4v16M15 4v16"/></svg> <span>{% translate "Columns" %}</span></button>
+  <a class="btn primary" href="{% url 'inventory:add' %}">＋ {% translate "Add stock" %}</a></div>
 {% include "inventory/_subnav.html" %}
 
 <form method="get" id="filters" class="card fpanel">
   {% if f.type %}<input type="hidden" name="type" value="{{ f.type }}">{% endif %}
   <input class="search" type="search" name="q" value="{{ f.q }}" placeholder="Filter: item number, name, colour or location (e.g. 3001 red, P3001, A12)" autocomplete="off">
   <div class="tools">
-    <select name="condition" {% if f.condition %}class="on"{% endif %}><option value="">Any condition</option><option value="N" {% if f.condition == "N" %}selected{% endif %}>New</option><option value="U" {% if f.condition == "U" %}selected{% endif %}>Used</option></select>
+    <select name="condition" {% if f.condition %}class="on"{% endif %}><option value="">{% translate "Any condition" %}</option><option value="N" {% if f.condition == "N" %}selected{% endif %}>{% translate "New" %}</option><option value="U" {% if f.condition == "U" %}selected{% endif %}>{% translate "Used" %}</option></select>
     <select name="stock" {% if f.stock != "in" %}class="on"{% endif %}>{% for v, l in stocks %}<option value="{{ v }}" {% if f.stock == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-    <select name="listed" {% if f.listed %}class="on"{% endif %}><option value="">Listed and stockroom</option><option value="listed" {% if f.listed == "listed" %}selected{% endif %}>Listed for sale</option><option value="stockroom" {% if f.listed == "stockroom" %}selected{% endif %}>Stockroom only</option></select>
-    <select name="managed" {% if f.managed %}class="on"{% endif %}><option value="">Bricqer and BeSync lots</option><option value="bricqer" {% if f.managed == "bricqer" %}selected{% endif %}>Still in Bricqer</option><option value="own" {% if f.managed == "own" %}selected{% endif %}>Added in BeSync</option></select>
+    <select name="listed" {% if f.listed %}class="on"{% endif %}><option value="">{% translate "Listed and stockroom" %}</option><option value="listed" {% if f.listed == "listed" %}selected{% endif %}>{% translate "Listed for sale" %}</option><option value="stockroom" {% if f.listed == "stockroom" %}selected{% endif %}>{% translate "Stockroom only" %}</option></select>
+    <select name="managed" {% if f.managed %}class="on"{% endif %}><option value="">{% translate "Bricqer and BeSync lots" %}</option><option value="bricqer" {% if f.managed == "bricqer" %}selected{% endif %}>{% translate "Still in Bricqer" %}</option><option value="own" {% if f.managed == "own" %}selected{% endif %}>{% translate "Added in BeSync" %}</option></select>
     <input type="text" name="location" value="{{ f.location }}" placeholder="Location starts with…" size="14" {% if f.location %}class="on"{% endif %}>
-    <select name="sort">{% for v, l in sorts %}<option value="{{ v }}" {% if f.sort == v %}selected{% endif %}>Sort: {{ l }}</option>{% endfor %}</select>
+    <select name="sort">{% for v, l in sorts %}<option value="{{ v }}" {% if f.sort == v %}selected{% endif %}>{% blocktranslate with l=l %}Sort: {{ l }}{% endblocktranslate %}</option>{% endfor %}</select>
   </div>
   <div class="tools chipsrow">
-    <details class="dd"><summary {% if f.color is not None %}class="on"{% endif %}>{% if f.color is not None %}Colour: {{ color_name|default:f.color }}{% else %}Colour{% endif %} ▾</summary>
-      <div class="pop list"><input type="search" class="find" placeholder="Search colours…" autocomplete="off">
-        <div class="opts"><label class="opt{% if f.color is None %} cur{% endif %}"><input type="radio" name="color" value="" {% if f.color is None %}checked{% endif %}>All colours</label>
+    <details class="dd"><summary {% if f.color is not None %}class="on"{% endif %}>{% if f.color is not None %}{% blocktranslate with color_name=color_name|default:f.color %}Colour: {{ color_name }}{% endblocktranslate %}{% else %}{% translate "Colour" %}{% endif %} ▾</summary>
+      <div class="pop list"><input type="search" class="find" placeholder="{% translate "Search colours…" %}" autocomplete="off">
+        <div class="opts"><label class="opt{% if f.color is None %} cur{% endif %}"><input type="radio" name="color" value="" {% if f.color is None %}checked{% endif %}>{% translate "All colours" %}</label>
         {% for c in colors %}<label class="opt{% if f.color == c.color_id %} cur{% endif %}" data-name="{{ c.color__name|lower }}"><input type="radio" name="color" value="{{ c.color_id }}" {% if f.color == c.color_id %}checked{% endif %}><span class="sw" style="background:#{{ c.color__rgb|default:'fff' }}"></span>{{ c.color__name }}<span class="n">{{ c.n|floatformat:"g" }}</span></label>{% endfor %}</div></div></details>
-    <details class="dd"><summary {% if f.category %}class="on"{% endif %}>{% if f.category %}Category: {{ category_name|default:f.category }}{% else %}Category{% endif %} ▾</summary>
-      <div class="pop list"><input type="search" class="find" placeholder="Search categories…" autocomplete="off">
-        <div class="opts"><label class="opt{% if not f.category %} cur{% endif %}"><input type="radio" name="category" value="" {% if not f.category %}checked{% endif %}>All categories</label>
+    <details class="dd"><summary {% if f.category %}class="on"{% endif %}>{% if f.category %}{% blocktranslate with category_name=category_name|default:f.category %}Category: {{ category_name }}{% endblocktranslate %}{% else %}{% translate "Category" %}{% endif %} ▾</summary>
+      <div class="pop list"><input type="search" class="find" placeholder="{% translate "Search categories…" %}" autocomplete="off">
+        <div class="opts"><label class="opt{% if not f.category %} cur{% endif %}"><input type="radio" name="category" value="" {% if not f.category %}checked{% endif %}>{% translate "All categories" %}</label>
         {% for c in categories %}<label class="opt{% if f.category == c.item__category_id %} cur{% endif %}" data-name="{{ c.item__category__name|lower }}"><input type="radio" name="category" value="{{ c.item__category_id }}" {% if f.category == c.item__category_id %}checked{% endif %}>{{ c.item__category__name }}<span class="n">{{ c.n|floatformat:"g" }}</span></label>{% endfor %}</div></div></details>
-    <details class="dd"><summary {% if f.qty_active %}class="on"{% endif %}>Quantity{% if f.qmin is not None %} ≥ {{ f.qmin }}{% endif %}{% if f.qmax is not None %} ≤ {{ f.qmax }}{% endif %}{% if f.bulk == "yes" %} · bulk{% elif f.bulk == "no" %} · no bulk{% endif %}{% if f.low %} · low stock{% endif %} ▾</summary>
-      <div class="pop form"><p class="ph">Pieces in stock per lot.</p>
-        <label>Minimum <input type="number" min="0" name="qmin" value="{{ f.qmin|default_if_none:'' }}" placeholder="Any"></label>
-        <label>Maximum <input type="number" min="0" name="qmax" value="{{ f.qmax|default_if_none:'' }}" placeholder="Unlimited"></label>
-        <label>Bulk (BrickLink minimum buy) <select name="bulk"><option value="">Any</option><option value="yes" {% if f.bulk == "yes" %}selected{% endif %}>Bulk lots only</option><option value="no" {% if f.bulk == "no" %}selected{% endif %}>No bulk</option></select></label>
-        <label class="ck"><input type="checkbox" name="low" value="yes" {% if f.low %}checked{% endif %}> Low stock (at or under the lot's "low stock at")</label>
-        <div class="act"><button class="btn primary" type="submit">Search</button></div></div></details>
-    <details class="dd"><summary {% if f.price_active %}class="on"{% endif %}>Price{% if f.pmin is not None %} ≥ €{{ f.pmin }}{% endif %}{% if f.pmax is not None %} ≤ €{{ f.pmax }}{% endif %}{% if f.sale == "yes" %} · on sale{% elif f.sale == "no" %} · no sale{% endif %}{% if f.locked == "yes" %} · locked{% elif f.locked == "no" %} · not locked{% endif %}{% if f.floor %} · below floor{% endif %} ▾</summary>
-      <div class="pop form"><p class="ph">Price per piece incl. VAT.</p>
-        <label>Minimum € <input type="text" inputmode="decimal" name="pmin" value="{{ f.pmin|default_if_none:'' }}" placeholder="Any"></label>
-        <label>Maximum € <input type="text" inputmode="decimal" name="pmax" value="{{ f.pmax|default_if_none:'' }}" placeholder="Unlimited"></label>
-        <label>Sale <select name="sale"><option value="">Show all</option><option value="yes" {% if f.sale == "yes" %}selected{% endif %}>On sale</option><option value="no" {% if f.sale == "no" %}selected{% endif %}>Not on sale</option></select></label>
-        <label>Price lock <select name="locked"><option value="">Show all</option><option value="yes" {% if f.locked == "yes" %}selected{% endif %}>Locked (repricing skips them)</option><option value="no" {% if f.locked == "no" %}selected{% endif %}>Not locked</option></select></label>
-        <label class="ck"><input type="checkbox" name="floor" value="below" {% if f.floor %}checked{% endif %}> Below the price floor (cost + {{ floor_pct|floatformat:"-2" }}% + VAT)</label>
-        <div class="act"><button class="btn primary" type="submit">Search</button></div></div></details>
-    <details class="dd"><summary {% if f.smart_active %}class="on"{% endif %}>Smart price{% if f.smart == "higher" %}: higher{% elif f.smart == "lower" %}: lower{% elif f.smart == "same" %}: same{% elif f.smart == "none" %}: none{% endif %}{% if f.smart_pct and f.smart == "higher" or f.smart_pct and f.smart == "lower" %} ≥ {{ f.smart_pct|floatformat:"-2" }}%{% endif %}{% if f.str_min is not None %} · STR ≥ {{ f.str_min }}%{% endif %}{% if f.str_max is not None %} · STR ≤ {{ f.str_max }}%{% endif %} ▾</summary>
-      <div class="pop form"><p class="ph">The price formula's suggestion compared with your price, and the market's sell-through rate.</p>
-        <label>Smart price <select name="smart"><option value="">Show all</option><option value="higher" {% if f.smart == "higher" %}selected{% endif %}>Higher than your price</option><option value="lower" {% if f.smart == "lower" %}selected{% endif %}>Lower than your price</option><option value="same" {% if f.smart == "same" %}selected{% endif %}>Same as your price</option><option value="none" {% if f.smart == "none" %}selected{% endif %}>No suggestion</option></select></label>
-        <label>At least … % away (with higher or lower) <input type="text" inputmode="decimal" name="smart_pct" value="{{ f.smart_pct|default_if_none:'' }}" placeholder="Any difference"></label>
-        <label>Sell-through rate at least % <input type="number" min="0" max="100" name="str_min" value="{{ f.str_min|default_if_none:'' }}" placeholder="Any"></label>
-        <label>Sell-through rate at most % <input type="number" min="0" max="100" name="str_max" value="{{ f.str_max|default_if_none:'' }}" placeholder="Any"></label>
-        <div class="act"><button class="btn primary" type="submit">Search</button></div></div></details>
-    <details class="dd"><summary {% if f.purchase %}class="on"{% endif %}>{% if f.purchase %}Purchase #{{ f.purchase }}{% else %}Purchase{% endif %} ▾</summary>
-      <div class="pop list"><input type="search" class="find" placeholder="Search purchases or suppliers…" autocomplete="off">
-        <div class="opts"><label class="opt{% if not f.purchase %} cur{% endif %}"><input type="radio" name="purchase" value="" {% if not f.purchase %}checked{% endif %}>All purchases</label>
+    <details class="dd"><summary {% if f.qty_active %}class="on"{% endif %}>{% translate "Quantity" %}{% if f.qmin is not None %} ≥ {{ f.qmin }}{% endif %}{% if f.qmax is not None %} ≤ {{ f.qmax }}{% endif %}{% if f.bulk == "yes" %} · {% translate "bulk" %}{% elif f.bulk == "no" %} · {% translate "no bulk" %}{% endif %}{% if f.low %} · {% translate "low stock" %}{% endif %} ▾</summary>
+      <div class="pop form"><p class="ph">{% translate "Pieces in stock per lot." %}</p>
+        <label>{% translate "Minimum" %} <input type="number" min="0" name="qmin" value="{{ f.qmin|default_if_none:'' }}" placeholder="Any"></label>
+        <label>{% translate "Maximum" %} <input type="number" min="0" name="qmax" value="{{ f.qmax|default_if_none:'' }}" placeholder="Unlimited"></label>
+        <label>{% translate "Bulk (BrickLink minimum buy)" %} <select name="bulk"><option value="">{% translate "Any" %}</option><option value="yes" {% if f.bulk == "yes" %}selected{% endif %}>{% translate "Bulk lots only" %}</option><option value="no" {% if f.bulk == "no" %}selected{% endif %}>{% translate "No bulk" %}</option></select></label>
+        <label class="ck"><input type="checkbox" name="low" value="yes" {% if f.low %}checked{% endif %}> {% blocktranslate %}Low stock (at or under the lot's "low stock at"){% endblocktranslate %}</label>
+        <div class="act"><button class="btn primary" type="submit">{% translate "Search" %}</button></div></div></details>
+    <details class="dd"><summary {% if f.price_active %}class="on"{% endif %}>{% translate "Price" %}{% if f.pmin is not None %} ≥ €{{ f.pmin }}{% endif %}{% if f.pmax is not None %} ≤ €{{ f.pmax }}{% endif %}{% if f.sale == "yes" %} · {% translate "on sale" %}{% elif f.sale == "no" %} · {% translate "no sale" %}{% endif %}{% if f.locked == "yes" %} · {% translate "locked" %}{% elif f.locked == "no" %} · {% translate "not locked" %}{% endif %}{% if f.floor %} · {% translate "below floor" %}{% endif %} ▾</summary>
+      <div class="pop form"><p class="ph">{% translate "Price per piece incl. VAT." %}</p>
+        <label>{% translate "Minimum €" %} <input type="text" inputmode="decimal" name="pmin" value="{{ f.pmin|default_if_none:'' }}" placeholder="Any"></label>
+        <label>{% translate "Maximum €" %} <input type="text" inputmode="decimal" name="pmax" value="{{ f.pmax|default_if_none:'' }}" placeholder="Unlimited"></label>
+        <label>{% translate "Sale" %} <select name="sale"><option value="">{% translate "Show all" %}</option><option value="yes" {% if f.sale == "yes" %}selected{% endif %}>{% translate "On sale" %}</option><option value="no" {% if f.sale == "no" %}selected{% endif %}>{% translate "Not on sale" %}</option></select></label>
+        <label>{% translate "Price lock" %} <select name="locked"><option value="">{% translate "Show all" %}</option><option value="yes" {% if f.locked == "yes" %}selected{% endif %}>{% translate "Locked (repricing skips them)" %}</option><option value="no" {% if f.locked == "no" %}selected{% endif %}>{% translate "Not locked" %}</option></select></label>
+        <label class="ck"><input type="checkbox" name="floor" value="below" {% if f.floor %}checked{% endif %}> {% blocktranslate with floor_pct=floor_pct|floatformat:"-2" %}Below the price floor (cost + {{ floor_pct }}% + VAT){% endblocktranslate %}</label>
+        <div class="act"><button class="btn primary" type="submit">{% translate "Search" %}</button></div></div></details>
+    <details class="dd"><summary {% if f.smart_active %}class="on"{% endif %}>{% translate "Smart price" %}{% if f.smart == "higher" %}: {% translate "higher" %}{% elif f.smart == "lower" %}: {% translate "lower" %}{% elif f.smart == "same" %}: {% translate "same" %}{% elif f.smart == "none" %}: {% translate "none" %}{% endif %}{% if f.smart_pct and f.smart == "higher" or f.smart_pct and f.smart == "lower" %} ≥ {{ f.smart_pct|floatformat:"-2" }}%{% endif %}{% if f.str_min is not None %} · STR ≥ {{ f.str_min }}%{% endif %}{% if f.str_max is not None %} · STR ≤ {{ f.str_max }}%{% endif %} ▾</summary>
+      <div class="pop form"><p class="ph">{% translate "The price formula's suggestion compared with your price, and the market's sell-through rate." %}</p>
+        <label>{% translate "Smart price" %} <select name="smart"><option value="">{% translate "Show all" %}</option><option value="higher" {% if f.smart == "higher" %}selected{% endif %}>{% translate "Higher than your price" %}</option><option value="lower" {% if f.smart == "lower" %}selected{% endif %}>{% translate "Lower than your price" %}</option><option value="same" {% if f.smart == "same" %}selected{% endif %}>{% translate "Same as your price" %}</option><option value="none" {% if f.smart == "none" %}selected{% endif %}>{% translate "No suggestion" %}</option></select></label>
+        <label>{% translate "At least … % away (with higher or lower)" %} <input type="text" inputmode="decimal" name="smart_pct" value="{{ f.smart_pct|default_if_none:'' }}" placeholder="Any difference"></label>
+        <label>{% translate "Sell-through rate at least %" %} <input type="number" min="0" max="100" name="str_min" value="{{ f.str_min|default_if_none:'' }}" placeholder="Any"></label>
+        <label>{% translate "Sell-through rate at most %" %} <input type="number" min="0" max="100" name="str_max" value="{{ f.str_max|default_if_none:'' }}" placeholder="Any"></label>
+        <div class="act"><button class="btn primary" type="submit">{% translate "Search" %}</button></div></div></details>
+    <details class="dd"><summary {% if f.purchase %}class="on"{% endif %}>{% if f.purchase %}{% blocktranslate with purchase=f.purchase %}Purchase #{{ purchase }}{% endblocktranslate %}{% else %}{% translate "Purchase" %}{% endif %} ▾</summary>
+      <div class="pop list"><input type="search" class="find" placeholder="{% translate "Search purchases or suppliers…" %}" autocomplete="off">
+        <div class="opts"><label class="opt{% if not f.purchase %} cur{% endif %}"><input type="radio" name="purchase" value="" {% if not f.purchase %}checked{% endif %}>{% translate "All purchases" %}</label>
         {% for p in purchases %}<label class="opt{% if f.purchase == p.purchase_line__purchase__number %} cur{% endif %}" data-name="{{ p.purchase_line__purchase__number }} {{ p.purchase_line__purchase__description|lower }} {{ p.purchase_line__purchase__supplier__name|lower }}"><input type="radio" name="purchase" value="{{ p.purchase_line__purchase__number }}" {% if f.purchase == p.purchase_line__purchase__number %}checked{% endif %}><span><b>#{{ p.purchase_line__purchase__number }}</b> {{ p.purchase_line__purchase__description|default:p.purchase_line__purchase__supplier__name|default:""|truncatechars:40 }}{% if p.purchase_line__purchase__purchase_date %} <small class="muted">{{ p.purchase_line__purchase__purchase_date|date:"d/m/Y" }}</small>{% endif %}</span><span class="n">{{ p.n|floatformat:"g" }}</span></label>{% endfor %}</div></div></details>
-    <details class="dd"><summary {% if f.note_active %}class="on"{% endif %}>{% if f.note %}Notes: “{{ f.note|truncatechars:20 }}”{% elif f.has_note == "yes" %}With notes{% elif f.has_note == "no" %}Without notes{% else %}Notes{% endif %} ▾</summary>
-      <div class="pop form"><p class="ph">The public comments buyers see and your private remarks.</p>
-        <label>Contains <input type="text" name="note" value="{{ f.note }}" placeholder="e.g. scratches"></label>
-        <label>Show <select name="has_note"><option value="">All lots</option><option value="yes" {% if f.has_note == "yes" %}selected{% endif %}>Lots with comments or remarks</option><option value="no" {% if f.has_note == "no" %}selected{% endif %}>Lots without</option></select></label>
-        <div class="act"><button class="btn primary" type="submit">Search</button></div></div></details>
-    <button type="button" class="scanbtn" id="openscan" title="Photo search with Brickognize"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> Photo search</button>
-    {% if f.active %}<a class="small" href="{% url 'inventory:list' %}">Clear filters</a>{% endif %}
+    <details class="dd"><summary {% if f.note_active %}class="on"{% endif %}>{% if f.note %}{% blocktranslate with note=f.note|truncatechars:20 %}Notes: “{{ note }}”{% endblocktranslate %}{% elif f.has_note == "yes" %}{% translate "With notes" %}{% elif f.has_note == "no" %}{% translate "Without notes" %}{% else %}{% translate "Notes" %}{% endif %} ▾</summary>
+      <div class="pop form"><p class="ph">{% translate "The public comments buyers see and your private remarks." %}</p>
+        <label>{% translate "Contains" %} <input type="text" name="note" value="{{ f.note }}" placeholder="e.g. scratches"></label>
+        <label>{% translate "Show" %} <select name="has_note"><option value="">{% translate "All lots" %}</option><option value="yes" {% if f.has_note == "yes" %}selected{% endif %}>{% translate "Lots with comments or remarks" %}</option><option value="no" {% if f.has_note == "no" %}selected{% endif %}>{% translate "Lots without" %}</option></select></label>
+        <div class="act"><button class="btn primary" type="submit">{% translate "Search" %}</button></div></div></details>
+    <button type="button" class="scanbtn" id="openscan" title="{% translate "Photo search with Brickognize" %}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> {% translate "Photo search" %}</button>
+    {% if f.active %}<a class="small" href="{% url 'inventory:list' %}">{% translate "Clear filters" %}</a>{% endif %}
   </div>
 </form>
 
 <nav class="ttabs">{% for v, label, n in tabs %}<a href="?{{ base_query }}{% if v %}type={{ v }}{% endif %}" {% if f.type == v %}class="on"{% endif %}>{{ label }} <span>({{ n|floatformat:"g" }})</span></a>{% endfor %}</nav>
 
 <div class="tablecard">
-  <div class="total"><b class="title">TOTAL</b>
-    <span><b>{{ totals.units|floatformat:"g" }}</b> pieces<br><b>{{ totals.lots|floatformat:"g" }}</b> lots</span>
-    <span><b>€{{ totals.sell_value|floatformat:"2g" }}</b><br><span class="muted">selling value incl. VAT</span></span>
-    <span><b>€{{ totals.cost_value|floatformat:"2g" }}</b><br><span class="muted">cost (FIFO) excl. VAT{% if totals.units_without_cost %} · <span style="color:var(--warn)">{{ totals.units_without_cost|floatformat:"g" }} pieces without cost</span>{% endif %}</span></span></div>
+  <div class="total"><b class="title">{% translate "TOTAL" %}</b>
+    <span><b>{{ totals.units|floatformat:"g" }}</b> {% translate "pieces" %}<br><b>{{ totals.lots|floatformat:"g" }}</b> {% translate "lots" %}</span>
+    <span><b>€{{ totals.sell_value|floatformat:"2g" }}</b><br><span class="muted">{% translate "selling value incl. VAT" %}</span></span>
+    <span><b>€{{ totals.cost_value|floatformat:"2g" }}</b><br><span class="muted">{% translate "cost (FIFO) excl. VAT" %}{% if totals.units_without_cost %} · <span style="color:var(--warn)">{% blocktranslate with units_without_cost=totals.units_without_cost|floatformat:"g" %}{{ units_without_cost }} pieces without cost{% endblocktranslate %}</span>{% endif %}</span></span></div>
   <table class="lots">
     <thead><tr>{% for c, h in head_cells %}<th class="{% if c.num %}num{% endif %}{% if h.on %} on{% endif %}" title="{{ c.help }}">{% if h %}<a href="{{ h.href }}">{% if c.num and h.arrow %}{{ h.arrow }} {% endif %}{{ c.label }}{% if not c.num and h.arrow %} {{ h.arrow }}{% endif %}</a>{% else %}{{ c.label }}{% endif %}{% if c.vat %}<span class="vat">{{ c.vat }}. VAT</span>{% endif %}</th>{% endfor %}<th class="go"></th></tr></thead>
     <tbody>{% for lot in rows %}<tr class="{% if not lot.qty %}zero{% endif %}" data-href="{% url 'inventory:lot' lot.pk %}">{% for c in columns %}{% include "inventory/_cell.html" %}{% endfor %}<td class="go">›</td></tr>
-    {% empty %}<tr><td colspan="{{ columns|length|add:1 }}" class="muted" style="padding:20px;text-align:center">No lots match.</td></tr>{% endfor %}</tbody>
+    {% empty %}<tr><td colspan="{{ columns|length|add:1 }}" class="muted" style="padding:20px;text-align:center">{% translate "No lots match." %}</td></tr>{% endfor %}</tbody>
   </table>
 </div>
 {% if page.paginator.num_pages > 1 %}<div class="pager">
-  {% if page.has_previous %}<a class="btn" href="?{{ query }}{% if query %}&{% endif %}page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
-  <span class="muted small">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-  {% if page.has_next %}<a class="btn" href="?{{ query }}{% if query %}&{% endif %}page={{ page.next_page_number }}">Next ›</a>{% endif %}
+  {% if page.has_previous %}<a class="btn" href="?{{ query }}{% if query %}&{% endif %}page={{ page.previous_page_number }}">‹ {% translate "Previous" %}</a>{% endif %}
+  <span class="muted small">{% blocktranslate with number=page.number num_pages=page.paginator.num_pages %}Page {{ number }} of {{ num_pages }}{% endblocktranslate %}</span>
+  {% if page.has_next %}<a class="btn" href="?{{ query }}{% if query %}&{% endif %}page={{ page.next_page_number }}">{% translate "Next" %} ›</a>{% endif %}
 </div>{% endif %}
-<p class="muted small">Prices are incl. {% vat_rate %}% VAT (what the buyer pays), costs excl. VAT. "On cost" is the profit on the price excl. VAT, as a % of the FIFO cost of the pieces still in stock.</p>
+<p class="muted small">{% translate "Prices are incl." %} {% vat_rate %}% {% translate 'VAT (what the buyer pays), costs excl. VAT. "On cost" is the profit on the price excl. VAT, as a % of the FIFO cost of the pieces still in stock.' %}</p>
 <dialog class="cols" id="cols"><form method="post" action="{% url 'inventory:columns' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
-  <div class="bar"><h3>Customize the view</h3><button type="button" class="x" data-close aria-label="Close" style="font-size:22px;background:none;border:0;cursor:pointer">×</button></div>
-  <div class="in"><p>Tick the columns you want and drag them (or use ↑ ↓) to set their order. It's saved for you, on every device.</p>
-    <ul class="colpick" id="colpick">{% for c, on in chooser %}<li draggable="true" class="{% if not on %}off{% endif %}"><span class="h" title="Drag to move">⋮⋮</span><input type="checkbox" name="col" value="{{ c.key }}" {% if on %}checked{% endif %} aria-label="{{ c.label }}"><b>{{ c.label }}</b><span class="d">{{ c.help }}</span><span class="mv"><button type="button" data-up aria-label="Move {{ c.label }} up">↑</button><button type="button" data-down aria-label="Move {{ c.label }} down">↓</button></span></li>{% endfor %}</ul></div>
-  <div class="ft"><button class="btn" name="action" value="reset" formnovalidate>Back to the default</button><button class="btn primary" name="action" value="save">Save</button></div>
+  <div class="bar"><h3>{% translate "Customize the view" %}</h3><button type="button" class="x" data-close aria-label="{% translate "Close" %}" style="font-size:22px;background:none;border:0;cursor:pointer">×</button></div>
+  <div class="in"><p>{% translate "Tick the columns you want and drag them (or use ↑ ↓) to set their order. It's saved for you, on every device." %}</p>
+    <ul class="colpick" id="colpick">{% for c, on in chooser %}<li draggable="true" class="{% if not on %}off{% endif %}"><span class="h" title="{% translate "Drag to move" %}">⋮⋮</span><input type="checkbox" name="col" value="{{ c.key }}" {% if on %}checked{% endif %} aria-label="{{ c.label }}"><b>{{ c.label }}</b><span class="d">{{ c.help }}</span><span class="mv"><button type="button" data-up aria-label="Move {{ c.label }} up">↑</button><button type="button" data-down aria-label="Move {{ c.label }} down">↓</button></span></li>{% endfor %}</ul></div>
+  <div class="ft"><button class="btn" name="action" value="reset" formnovalidate>{% translate "Back to the default" %}</button><button class="btn primary" name="action" value="save">{% translate "Save" %}</button></div>
 </form></dialog>
 <dialog class="scan" id="scan">
-  <div class="bar"><h3>Photo search</h3>
-    <select id="camsel" aria-label="Camera"><option value="">Camera…</option><option value="phone">📱 Phone camera</option></select>
-    <select id="scankind" aria-label="What is in the photo">{% for v, l in scan_kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
-    <button type="button" class="autobtn" id="autobtn" aria-pressed="false" title="Take the photo by itself once an item lies still under the camera">Auto-recognize</button>
-    <button type="button" class="x" id="closescan" aria-label="Close">×</button></div>
+  <div class="bar"><h3>{% translate "Photo search" %}</h3>
+    <select id="camsel" aria-label="{% translate "Camera" %}"><option value="">{% translate "Camera…" %}</option><option value="phone">📱 {% translate "Phone camera" %}</option></select>
+    <select id="scankind" aria-label="{% translate "What is in the photo" %}">{% for v, l in scan_kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+    <button type="button" class="autobtn" id="autobtn" aria-pressed="false" title="{% translate "Take the photo by itself once an item lies still under the camera" %}">{% translate "Auto-recognize" %}</button>
+    <button type="button" class="x" id="closescan" aria-label="{% translate "Close" %}">×</button></div>
   <div class="body">
-    <div class="cam" id="cam"><video id="video" playsinline muted hidden></video><img id="shot" alt="" hidden><p class="msg" id="cammsg">Starting the camera…</p>
-      <div class="pair" id="pair" hidden><div class="qr" id="qr"></div><div class="how"><b>Use your phone as the camera</b>
-        <p id="pairhow">Scan the QR code with your phone, or open <span class="u" id="pairurl"></span> and type</p><p class="code" id="paircode"></p>
-        <p class="st" id="pairst">Waiting for your phone…</p></div></div>
+    <div class="cam" id="cam"><video id="video" playsinline muted hidden></video><img id="shot" alt="" hidden><p class="msg" id="cammsg">{% translate "Starting the camera…" %}</p>
+      <div class="pair" id="pair" hidden><div class="qr" id="qr"></div><div class="how"><b>{% translate "Use your phone as the camera" %}</b>
+        <p id="pairhow">{% translate "Scan the QR code with your phone, or open" %} <span class="u" id="pairurl"></span> {% translate "and type" %}</p><p class="code" id="paircode"></p>
+        <p class="st" id="pairst">{% translate "Waiting for your phone…" %}</p></div></div>
       <span class="autost" id="autost" hidden></span></div>
-    <div class="side" id="side"><p class="muted small" style="margin-top:0">Put one item on a plain background and take a photo. Brickognize recognises parts, minifigs and sets; choosing the kind above makes it more accurate. BeSync then shows what you have of each match.</p></div>
+    <div class="side" id="side"><p class="muted small" style="margin-top:0">{% translate "Put one item on a plain background and take a photo. Brickognize recognises parts, minifigs and sets; choosing the kind above makes it more accurate. BeSync then shows what you have of each match." %}</p></div>
   </div>
   <div class="btns" id="scanbtns">
-    <label class="btn">Choose a photo<input type="file" id="scanfile" accept="image/*" capture="environment" hidden></label>
-    <button type="button" class="btn primary" id="capture">Take photo<kbd>space</kbd></button>
+    <label class="btn">{% translate "Choose a photo" %}<input type="file" id="scanfile" accept="image/*" capture="environment" hidden></label>
+    <button type="button" class="btn primary" id="capture">{% translate "Take photo" %}<kbd>{% translate "space" %}</kbd></button>
   </div>
   <form id="scanform" hidden>{% csrf_token %}</form>
 </dialog>

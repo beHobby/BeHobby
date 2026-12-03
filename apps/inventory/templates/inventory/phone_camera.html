@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head>{% include "inventory/_phone_head.html" %}<title>Phone camera · BeSync</title>
+{% load i18n %}<!doctype html><html lang="{{ request.LANGUAGE_CODE|default:'en' }}"><head>{% include "inventory/_phone_head.html" %}<title>{% translate "Phone camera · BeSync" %}</title>
 <style>
   .shot { width:100%; max-height:46vh; object-fit:contain; background:#1A1A22; border-radius:14px; display:block; margin:12px 0; }
   .hit { display:grid; grid-template-columns:56px 1fr; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
@@ -9,14 +9,14 @@
   .paired { display:flex; align-items:center; gap:8px; font-size:14px; background:#E3F4E9; border:2px solid var(--ok); border-radius:12px; padding:8px 12px; }
   .dot { width:10px; height:10px; border-radius:50%; background:var(--ok); flex:none; }
 </style></head>
-<body><header><b><span>Be</span>Sync</b> Phone camera</header>
+<body><header><b><span>{% translate "Be" %}</span>{% translate "Sync" %}</b> {% translate "Phone camera" %}</header>
 <main>
-  <div class="paired"><span class="dot"></span>Connected: the matches also show on your computer.</div>
-  <div class="row"><select id="kind" aria-label="What is in the photo">{% for v, l in kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
-  <label class="btn" for="file">📷 Take a photo</label>
+  <div class="paired"><span class="dot"></span>{% translate "Connected: the matches also show on your computer." %}</div>
+  <div class="row"><select id="kind" aria-label="{% translate "What is in the photo" %}">{% for v, l in kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+  <label class="btn" for="file">📷 {% translate "Take a photo" %}</label>
   <input type="file" id="file" accept="image/*" capture="environment" hidden>
   <img id="shot" class="shot" alt="" hidden>
-  <div id="out"><p class="muted">One item on a plain background works best. Each photo is sent to Brickognize and the result shows here and on the computer.</p></div>
+  <div id="out"><p class="muted">{% translate "One item on a plain background works best. Each photo is sent to Brickognize and the result shows here and on the computer." %}</p></div>
   <form id="f" hidden>{% csrf_token %}</form>
 </main>
 <script>

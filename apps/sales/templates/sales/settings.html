@@ -1,7 +1,7 @@
-{% extends "sales/base.html" %}
+{% extends "sales/base.html" %}{% load i18n %}
 {% load sales_tags %}
-{% block title %}Settings{% endblock %}
-{% block header %}<a href="{{ next|default:'/orders/' }}">‹ Back</a><h1>Settings</h1>{% endblock %}
+{% block title %}{% translate "Settings" %}{% endblock %}
+{% block header %}<a href="{{ next|default:'/orders/' }}">‹ {% translate "Back" %}</a><h1>{% translate "Settings" %}</h1>{% endblock %}
 {% block head %}<style>
   .mp { display:grid; grid-template-columns:40px 1fr auto; gap:14px; align-items:center; padding:14px 0; border-top:2px solid var(--line); }
   .mp:first-of-type { border-top:0; }
@@ -28,130 +28,133 @@
 {% block content %}
 {% include "sales/_settings_tabs.html" with active="prefs" %}
 <section class="tab" id="tab-prefs">
-<h2 style="margin-top:0">Picker</h2>
+<h2 style="margin-top:0">{% translate "Picker" %}</h2>
 <form method="post" class="card">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
-  <h2 style="margin-top:0">Show orders as</h2>
+  <h2 style="margin-top:0">{% translate "Show orders as" %}</h2>
   {% for value, label in Labels.choices %}<p><label><input type="radio" name="labels" value="{{ value }}" {% if prefs.labels == value %}checked{% endif %}> {{ label }}</label></p>{% endfor %}
-  <h2>Confirm a row with</h2>
+  <h2>{% translate "Confirm a row with" %}</h2>
   {% for value, label in Confirm.choices %}<p><label><input type="radio" name="confirm_with" value="{{ value }}" {% if prefs.confirm_with == value %}checked{% endif %}> {{ label }}</label></p>{% endfor %}
-  <h2>Only pick</h2>
-  <p><label>Condition
+  <h2>{% translate "Only pick" %}</h2>
+  <p><label>{% translate "Condition" %}
     <select name="condition" style="font:inherit;padding:8px;border-radius:8px">
-      <option value="" {% if not prefs.condition %}selected{% endif %}>New and used</option>
-      <option value="N" {% if prefs.condition == "N" %}selected{% endif %}>New only</option>
-      <option value="U" {% if prefs.condition == "U" %}selected{% endif %}>Used only</option></select></label></p>
-  <p><label>Locations starting with <input type="text" name="bins" value="{{ prefs.bins }}" placeholder="e.g. A, B (empty = all)"></label></p>
-  <p><label><input type="checkbox" name="reverse_route" value="1" {% if prefs.reverse_route %}checked{% endif %}> Reverse route (walk the locations from last to first)</label></p>
-  <p class="small muted">Lots outside these filters are left out of your pick and stay to be picked later; they don't make an order incomplete.</p>
-  <p class="small muted">With "Typing the quantity", the field starts empty and the row confirms itself once you type the full quantity. For fewer, press Enter. On a phone you can always tap ✓.</p>
-  <h2>Price guide market</h2>
+      <option value="" {% if not prefs.condition %}selected{% endif %}>{% translate "New and used" %}</option>
+      <option value="N" {% if prefs.condition == "N" %}selected{% endif %}>{% translate "New only" %}</option>
+      <option value="U" {% if prefs.condition == "U" %}selected{% endif %}>{% translate "Used only" %}</option></select></label></p>
+  <p><label>{% translate "Locations starting with" %} <input type="text" name="bins" value="{{ prefs.bins }}" placeholder="e.g. A, B (empty = all)"></label></p>
+  <p><label><input type="checkbox" name="reverse_route" value="1" {% if prefs.reverse_route %}checked{% endif %}> {% translate "Reverse route (walk the locations from last to first)" %}</label></p>
+  <p class="small muted">{% translate "Lots outside these filters are left out of your pick and stay to be picked later; they don't make an order incomplete." %}</p>
+  <p class="small muted">{% translate 'With "Typing the quantity", the field starts empty and the row confirms itself once you type the full quantity. For fewer, press Enter. On a phone you can always tap ✓.' %}</p>
+  <h2>{% translate "Price guide market" %}</h2>
   <p><select name="price_guide_market">{% for v, l in markets %}<option value="{{ v }}" {% if prefs.price_guide_market == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></p>
-  <p class="small muted">Which BrickLink sales and offers the lot page's Pricing details use. BrickLink filters on where the seller is.</p>
-  <button class="btn primary">Save</button>
+  <p class="small muted">{% translate "Which BrickLink sales and offers the lot page's Pricing details use. BrickLink filters on where the seller is." %}</p>
+  <h2>{% translate "Language" %}</h2>
+  <p><select name="language"><option value="" {% if not prefs.language %}selected{% endif %}>{% translate "Same as my browser" %}</option>{% for v, l in languages %}<option value="{{ v }}" {% if prefs.language == v %}selected{% endif %}>{{ l }}</option>{% endfor %}{% for v, l in planned_languages %}<option value="{{ v }}" disabled>{% blocktranslate with name=l %}{{ name }} (coming soon){% endblocktranslate %}</option>{% endfor %}</select></p>
+  <p class="small muted">{% translate "The language of your BeSync screens. Order e-mails and packing lists will follow the buyer's language." %}</p>
+  <button class="btn primary">{% translate "Save" %}</button>
 </form>
-<p class="small muted">The settings above are yours only; each user sets their own.</p>
+<p class="small muted">{% translate "The settings above are yours only; each user sets their own." %}</p>
 </section>
 <section class="tab" id="tab-shop" hidden>
 <form method="post" enctype="multipart/form-data" class="card two">{% csrf_token %}<input type="hidden" name="action" value="shop">
-  <div><h2>My shop</h2><p class="small muted">Your logo shows in the middle of the home page, above the greeting. Your details and contacts are used on packing lists, and later on invoices and buyer e-mails.</p>
-    <p class="small muted">Shop-wide: every user sees it. PNG, JPEG, WebP or GIF up to 2 MB; BeSync shrinks it to fit 800 × 300 px. A logo with a transparent background looks best.</p></div>
+  <div><h2>{% translate "My shop" %}</h2><p class="small muted">{% translate "Your logo shows in the middle of the home page, above the greeting. Your details and contacts are used on packing lists, and later on invoices and buyer e-mails." %}</p>
+    <p class="small muted">{% translate "Shop-wide: every user sees it. PNG, JPEG, WebP or GIF up to 2 MB; BeSync shrinks it to fit 800 × 300 px. A logo with a transparent background looks best." %}</p></div>
   <div>
-    <h3 style="margin-top:0">Logo</h3>
-    <div class="logoprev">{% if shop.logo %}<img src="{% url 'shop_logo' %}?v={{ shop.updated_at|date:'U' }}" alt="{{ shop.name|default:'Shop logo' }}">{% else %}<span class="muted small">No logo yet</span>{% endif %}</div>
-    <p><label>{% if shop.logo %}Replace the logo{% else %}Logo{% endif %}<br><input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/gif"></label></p>
-    {% if shop.logo %}<p><label><input type="checkbox" name="remove_logo" value="1"> Remove the logo</label></p>{% endif %}
-    <h3>Shop details</h3>
+    <h3 style="margin-top:0">{% translate "Logo" %}</h3>
+    <div class="logoprev">{% if shop.logo %}<img src="{% url 'shop_logo' %}?v={{ shop.updated_at|date:'U' }}" alt="{{ shop.name|default:'Shop logo' }}">{% else %}<span class="muted small">{% translate "No logo yet" %}</span>{% endif %}</div>
+    <p><label>{% if shop.logo %}{% translate "Replace the logo" %}{% else %}{% translate "Logo" %}{% endif %}<br><input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/gif"></label></p>
+    {% if shop.logo %}<p><label><input type="checkbox" name="remove_logo" value="1"> {% translate "Remove the logo" %}</label></p>{% endif %}
+    <h3>{% translate "Shop details" %}</h3>
     <div class="sgrid">
-      <label class="wide">Shop name<input type="text" name="name" value="{{ shop.name }}" maxlength="100" placeholder="e.g. BeHobby"></label>
-      <label class="wide">Company or owner name<input type="text" name="legal_name" value="{{ shop.legal_name }}" maxlength="150"></label>
-      <label class="wide">Street and number<input type="text" name="street" value="{{ shop.street }}" maxlength="150"></label>
-      <label>Postcode<input type="text" name="postcode" value="{{ shop.postcode }}" maxlength="20"></label>
-      <label>City<input type="text" name="city" value="{{ shop.city }}" maxlength="100"></label>
-      <label>Country<input type="text" name="country" value="{{ shop.country }}" maxlength="2" placeholder="BE"></label>
-      <label>VAT number<input type="text" name="vat_number" value="{{ shop.vat_number }}" maxlength="30" placeholder="BE0123456789"></label>
-      <label>Company number<input type="text" name="company_number" value="{{ shop.company_number }}" maxlength="30" placeholder="KBO / BCE"></label>
+      <label class="wide">{% translate "Shop name" %}<input type="text" name="name" value="{{ shop.name }}" maxlength="100" placeholder="e.g. BeHobby"></label>
+      <label class="wide">{% translate "Company or owner name" %}<input type="text" name="legal_name" value="{{ shop.legal_name }}" maxlength="150"></label>
+      <label class="wide">{% translate "Street and number" %}<input type="text" name="street" value="{{ shop.street }}" maxlength="150"></label>
+      <label>{% translate "Postcode" %}<input type="text" name="postcode" value="{{ shop.postcode }}" maxlength="20"></label>
+      <label>{% translate "City" %}<input type="text" name="city" value="{{ shop.city }}" maxlength="100"></label>
+      <label>{% translate "Country" %}<input type="text" name="country" value="{{ shop.country }}" maxlength="2" placeholder="BE"></label>
+      <label>{% translate "VAT number" %}<input type="text" name="vat_number" value="{{ shop.vat_number }}" maxlength="30" placeholder="BE0123456789"></label>
+      <label>{% translate "Company number" %}<input type="text" name="company_number" value="{{ shop.company_number }}" maxlength="30" placeholder="KBO / BCE"></label>
       <label>IBAN<input type="text" name="iban" value="{{ shop.iban }}" maxlength="40"></label>
     </div>
-    <h3>Contact</h3>
+    <h3>{% translate "Contact" %}</h3>
     <div class="sgrid">
-      <label>E-mail<input type="email" name="email" value="{{ shop.email }}"></label>
-      <label>Phone<input type="tel" name="phone" value="{{ shop.phone }}" maxlength="40"></label>
-      <label class="wide">Website<input type="text" name="website" value="{{ shop.website }}" placeholder="https://behobby.com"></label>
+      <label>{% translate "E-mail" %}<input type="email" name="email" value="{{ shop.email }}"></label>
+      <label>{% translate "Phone" %}<input type="tel" name="phone" value="{{ shop.phone }}" maxlength="40"></label>
+      <label class="wide">{% translate "Website" %}<input type="text" name="website" value="{{ shop.website }}" placeholder="https://behobby.com"></label>
     </div>
-    <p class="small muted">Packing lists show the shop name, e-mail and website; invoices and buyer e-mails will use these details too.</p>
-    <button class="btn primary">Save my shop</button>
+    <p class="small muted">{% translate "Packing lists show the shop name, e-mail and website; invoices and buyer e-mails will use these details too." %}</p>
+    <button class="btn primary">{% translate "Save my shop" %}</button>
   </div>
 </form>
 </section>
 <section class="tab" id="tab-inventory" hidden>
 <form method="post" class="card two" id="inventory">{% csrf_token %}<input type="hidden" name="action" value="inventory">
-  <div><h2>Locations</h2><p class="small muted">How bins work when you add stock or move a lot.</p></div>
+  <div><h2>{% translate "Locations" %}</h2><p class="small muted">{% translate "How bins work when you add stock or move a lot." %}</p></div>
   <div class="opts">
     {% for value, label in location_strategies %}<label class="opt"><input type="radio" name="location_strategy" value="{{ value }}" {% if inv.location_strategy == value %}checked{% endif %}>
-      <span><b>{{ label }}</b><small>{% if value == "several" %}A lot can sit in more than one bin. A new bin is added to the lot; the stock already there stays where it is.{% else %}Each lot has one bin. A new bin when you add stock (or move the lot) moves the whole lot there.{% endif %}</small></span></label>{% endfor %}
+      <span><b>{{ label }}</b><small>{% if value == "several" %}{% translate "A lot can sit in more than one bin. A new bin is added to the lot; the stock already there stays where it is." %}{% else %}{% translate "Each lot has one bin. A new bin when you add stock (or move the lot) moves the whole lot there." %}{% endif %}</small></span></label>{% endfor %}
     <label class="opt"><input type="checkbox" name="uppercase_locations" value="1" {% if inv.uppercase_locations %}checked{% endif %}>
-      <span><b>Turn locations into uppercase</b><small>a100 becomes A100.</small></span></label>
+      <span><b>{% translate "Turn locations into uppercase" %}</b><small>{% translate "a100 becomes A100." %}</small></span></label>
     <label class="opt"><input type="checkbox" name="suggest_old_location" value="1" {% if inv.suggest_old_location %}checked{% endif %}>
-      <span><b>Suggest the old location for sold-out items</b><small>When an item you sold out of (or archived) comes back in a purchase without a bin, it goes to the bin it was in last. The purchase page shows that bin before you put it in stock.</small></span></label>
+      <span><b>{% translate "Suggest the old location for sold-out items" %}</b><small>{% translate "When an item you sold out of (or archived) comes back in a purchase without a bin, it goes to the bin it was in last. The purchase page shows that bin before you put it in stock." %}</small></span></label>
   </div>
-  <div><h2>Adding inventory</h2><p class="small muted">What new lots get when a purchase goes in stock.</p></div>
+  <div><h2>{% translate "Adding inventory" %}</h2><p class="small muted">{% translate "What new lots get when a purchase goes in stock." %}</p></div>
   <div class="opts">
     <label class="opt"><input type="checkbox" name="lock_price_with_comment" value="1" {% if inv.lock_price_with_comment %}checked{% endif %}>
-      <span><b>Lock the price of lots with a comment</b><small>A comment usually means a special lot (a sealed set, a damaged box): repricing and the price formula leave its price alone. Also when you add a comment on the lot page.</small></span></label>
+      <span><b>{% translate "Lock the price of lots with a comment" %}</b><small>{% translate "A comment usually means a special lot (a sealed set, a damaged box): repricing and the price formula leave its price alone. Also when you add a comment on the lot page." %}</small></span></label>
     <label class="opt"><input type="checkbox" name="new_lots_listed" value="1" {% if inv.new_lots_listed %}checked{% endif %}>
-      <span><b>Put new lots on sale right away</b><small>Off: new lots start in the stockroom, so you can check them before they go on your marketplaces.</small></span></label>
-    <p class="small" style="margin:8px 0 2px"><b>Price of a new lot</b></p>
+      <span><b>{% translate "Put new lots on sale right away" %}</b><small>{% translate "Off: new lots start in the stockroom, so you can check them before they go on your marketplaces." %}</small></span></label>
+    <p class="small" style="margin:8px 0 2px"><b>{% translate "Price of a new lot" %}</b></p>
     {% for value, label in new_lot_prices %}<label class="opt"><input type="radio" name="new_lot_price" value="{{ value }}" {% if inv.new_lot_price == value %}checked{% endif %}>
-      <span><b>{{ label }}</b><small>{% if value == "file" %}The price from BrickStore or what you typed on the purchase.{% else %}The <a href="{% url 'inventory:pricing' %}">price formula</a> sets it when it has BrickLink data for the item; otherwise the price from the purchase. Lots with a locked price keep theirs.{% endif %}</small></span></label>{% endfor %}
-    <p class="small" style="margin:8px 0 2px"><b>Spread a purchase total over lines without a cost</b></p>
+      <span><b>{{ label }}</b><small>{% if value == "file" %}{% translate "The price from BrickStore or what you typed on the purchase." %}{% else %}{% translate "The" %} <a href="{% url 'inventory:pricing' %}">{% translate "price formula" %}</a> {% translate "sets it when it has BrickLink data for the item; otherwise the price from the purchase. Lots with a locked price keep theirs." %}{% endif %}</small></span></label>{% endfor %}
+    <p class="small" style="margin:8px 0 2px"><b>{% translate "Spread a purchase total over lines without a cost" %}</b></p>
     {% for value, label in cost_spreads %}<label class="opt"><input type="radio" name="cost_spread" value="{{ value }}" {% if inv.cost_spread == value %}checked{% endif %}>
-      <span><b>{{ label|capfirst }}</b><small>{% if value == "price" %}Expensive pieces carry more of the cost (your selling price, or the lot's price).{% elif value == "guide" %}By the BrickLink 6-month average in the price formula's market; the selling price where BrickLink has no data. Shipping and fees in the total are spread the same way.{% else %}Every piece gets the same cost, whatever it is.{% endif %}</small></span></label>{% endfor %}
+      <span><b>{{ label|capfirst }}</b><small>{% if value == "price" %}{% translate "Expensive pieces carry more of the cost (your selling price, or the lot's price)." %}{% elif value == "guide" %}{% translate "By the BrickLink 6-month average in the price formula's market; the selling price where BrickLink has no data. Shipping and fees in the total are spread the same way." %}{% else %}{% translate "Every piece gets the same cost, whatever it is." %}{% endif %}</small></span></label>{% endfor %}
   </div>
-  <div><h2>Prices</h2><p class="small muted">A safety net under your prices.</p></div>
+  <div><h2>{% translate "Prices" %}</h2><p class="small muted">{% translate "A safety net under your prices." %}</p></div>
   <div class="opts">
-    <label class="opt"><span style="flex:1"><b>Price floor: never below cost +</b>
+    <label class="opt"><span style="flex:1"><b>{% translate "Price floor: never below cost" %} +</b>
       <span class="pct" style="margin:6px 0"><input type="text" inputmode="decimal" name="price_floor" value="{{ formula.min_markup_pct|floatformat:'-2' }}" aria-label="Price floor %"><span>%</span></span>
-      <small>Plus VAT. The price formula never goes lower, and Status warns about lots priced under it (with a link to them in the inventory). 0 = cost + VAT. The same setting as "Never below cost +" on the Price formula tab.</small></span></label>
+      <small>{% translate 'Plus VAT. The price formula never goes lower, and Status warns about lots priced under it (with a link to them in the inventory). 0 = cost + VAT. The same setting as "Never below cost +" on the Price formula tab.' %}</small></span></label>
   </div>
-  <div><h2>Maintenance</h2><p class="small muted">Automatic care for your stock and marketplaces.</p></div>
+  <div><h2>{% translate "Maintenance" %}</h2><p class="small muted">{% translate "Automatic care for your stock and marketplaces." %}</p></div>
   <div class="opts">
-    <label class="opt"><span style="flex:1"><b>Quantity safety margin</b>
+    <label class="opt"><span style="flex:1"><b>{% translate "Quantity safety margin" %}</b>
       <span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0"><span class="pct"><input type="text" inputmode="decimal" name="safety_pct" value="{{ inv.safety_pct|floatformat:'-2' }}" aria-label="Safety margin %"><span>%</span></span>
-        held back for lots of at least <span class="pct"><input type="text" inputmode="numeric" name="safety_min_qty" value="{{ inv.safety_min_qty }}" aria-label="From this many pieces"><span>pcs</span></span></span>
-      <small>Protects against over-selling and counting errors on big lots: with 5% from 50 pieces, a lot of 400 shows 380 on your marketplaces and a lot of 40 shows all 40. Your stock itself doesn't change. 0% = off.</small></span></label>
+        {% translate "held back for lots of at least" %} <span class="pct"><input type="text" inputmode="numeric" name="safety_min_qty" value="{{ inv.safety_min_qty }}" aria-label="From this many pieces"><span>{% translate "pcs" %}</span></span></span>
+      <small>{% translate "Protects against over-selling and counting errors on big lots: with 5% from 50 pieces, a lot of 400 shows 380 on your marketplaces and a lot of 40 shows all 40. Your stock itself doesn't change. 0% = off." %}</small></span></label>
     <label class="opt"><input type="checkbox" name="auto_fix_sync" value="1" {% if inv.auto_fix_sync %}checked{% endif %}>
-      <span><b>Fix marketplace differences automatically</b><small>The nightly marketplace check (04:30) sends the right quantity and price for every lot BeSync manages that differs, or is missing on a marketplace. Off: the differences only show on Status. Marketplaces still in shadow mode (Bricqer) are never changed.</small></span></label>
+      <span><b>{% translate "Fix marketplace differences automatically" %}</b><small>{% translate "The nightly marketplace check (04:30) sends the right quantity and price for every lot BeSync manages that differs, or is missing on a marketplace. Off: the differences only show on Status. Marketplaces still in shadow mode (Bricqer) are never changed." %}</small></span></label>
     <label class="opt"><input type="checkbox" name="low_stock_alerts" value="1" {% if inv.low_stock_alerts %}checked{% endif %}>
-      <span><b>Low-stock alerts</b><small>Status shows lots at or under their low-stock quantity. The Inventory list has a Low stock filter either way.</small></span></label>
-    <div class="opt" style="cursor:default"><span style="flex:1"><b>Low-stock quantity by sell-through rate</b>
-      <small>For every lot without its own "Low stock at" (lot page): the range its BrickLink sell-through rate falls in (6 months, the price formula's market) gives the quantity; if ranges overlap, the higher one wins. Fast sellers can get a higher number so you restock in time. Leave a quantity empty for no alert.</small>
-      <table class="rules" id="lowrules"><tr><th>Sell-through from</th><th>to</th><th>Parts and others: low at</th><th>Minifigs and sets: low at</th><th></th></tr>
+      <span><b>{% translate "Low-stock alerts" %}</b><small>{% translate "Status shows lots at or under their low-stock quantity. The Inventory list has a Low stock filter either way." %}</small></span></label>
+    <div class="opt" style="cursor:default"><span style="flex:1"><b>{% translate "Low-stock quantity by sell-through rate" %}</b>
+      <small>{% blocktranslate %}For every lot without its own "Low stock at" (lot page): the range its BrickLink sell-through rate falls in (6 months, the price formula's market) gives the quantity; if ranges overlap, the higher one wins. Fast sellers can get a higher number so you restock in time. Leave a quantity empty for no alert.{% endblocktranslate %}</small>
+      <table class="rules" id="lowrules"><tr><th>{% translate "Sell-through from" %}</th><th>{% translate "to" %}</th><th>{% translate "Parts and others: low at" %}</th><th>{% translate "Minifigs and sets: low at" %}</th><th></th></tr>
         {% for r in low_rules %}<tr><td><span class="pct"><input type="text" inputmode="numeric" name="rule_from" value="{{ r.0|default_if_none:'' }}" placeholder="0" aria-label="Sell-through from %"><span>%</span></span></td>
           <td><span class="pct"><input type="text" inputmode="numeric" name="rule_to" value="{{ r.1|default_if_none:'' }}" placeholder="100" aria-label="Sell-through to %"><span>%</span></span></td>
-          <td><span class="pct"><input type="text" inputmode="numeric" name="rule_parts" value="{{ r.2|default_if_none:'' }}" placeholder="–" aria-label="Parts"><span>pcs</span></span></td>
-          <td><span class="pct"><input type="text" inputmode="numeric" name="rule_other" value="{{ r.3|default_if_none:'' }}" placeholder="–" aria-label="Minifigs and sets"><span>pcs</span></span></td>
-          <td><button type="button" class="rmrule" title="Delete this row" aria-label="Delete this row">×</button></td></tr>{% endfor %}
-      </table><button type="button" class="btn soft" id="addrule" style="min-height:34px;padding:4px 12px">+ Add a row</button><small>Example: 70–100% → 20 parts / 2 sets; 40–69% → 10 / 1; 0–39% empty = no alert. Empty "from" = 0, empty "to" = 100.</small></span></div>
-    <label class="opt"><span style="flex:1"><b>Archive sold-out lots after</b>
-      <span class="pct" style="margin:6px 0"><input type="text" inputmode="numeric" name="archive_after_months" value="{{ inv.archive_after_months }}" aria-label="Months"><span>months</span></span>
-      <small>Lots with no stock and no movement for this long are archived every night, so the lists stay short. They keep their bin, price and history; when the item comes back it goes to the old bin. 0 = never.</small></span></label>
-    <button class="btn primary" style="margin-top:10px;align-self:flex-start">Save inventory settings</button>
-    <p class="small muted">These are shop-wide: they apply to every user.</p>
+          <td><span class="pct"><input type="text" inputmode="numeric" name="rule_parts" value="{{ r.2|default_if_none:'' }}" placeholder="–" aria-label="Parts"><span>{% translate "pcs" %}</span></span></td>
+          <td><span class="pct"><input type="text" inputmode="numeric" name="rule_other" value="{{ r.3|default_if_none:'' }}" placeholder="–" aria-label="Minifigs and sets"><span>{% translate "pcs" %}</span></span></td>
+          <td><button type="button" class="rmrule" title="{% translate "Delete this row" %}" aria-label="{% translate "Delete this row" %}">×</button></td></tr>{% endfor %}
+      </table><button type="button" class="btn soft" id="addrule" style="min-height:34px;padding:4px 12px">+ {% translate "Add a row" %}</button><small>{% translate 'Example: 70–100% → 20 parts / 2 sets; 40–69% → 10 / 1; 0–39% empty = no alert. Empty "from" = 0, empty "to" = 100.' %}</small></span></div>
+    <label class="opt"><span style="flex:1"><b>{% translate "Archive sold-out lots after" %}</b>
+      <span class="pct" style="margin:6px 0"><input type="text" inputmode="numeric" name="archive_after_months" value="{{ inv.archive_after_months }}" aria-label="Months"><span>{% translate "months" %}</span></span>
+      <small>{% translate "Lots with no stock and no movement for this long are archived every night, so the lists stay short. They keep their bin, price and history; when the item comes back it goes to the old bin. 0 = never." %}</small></span></label>
+    <button class="btn primary" style="margin-top:10px;align-self:flex-start">{% translate "Save inventory settings" %}</button>
+    <p class="small muted">{% translate "These are shop-wide: they apply to every user." %}</p>
   </div>
 </form>
 </section>
 <section class="tab" id="tab-marketplace-pricing" hidden>
 
 <form method="post" class="card two" id="marketplace-pricing">{% csrf_token %}<input type="hidden" name="action" value="marketplace_pricing">
-  <div><h2>Marketplace pricing</h2><p class="small muted">The price on each marketplace as a % of the lot price, like in Bricqer. 100% shows the lot price itself; 110% adds 10%, rounded to the cent.</p>
-    <p class="small muted">These are shop-wide: they apply to every user. Lots BeSync manages get the new price on that marketplace.</p></div>
+  <div><h2>{% translate "Marketplace pricing" %}</h2><p class="small muted">{% translate "The price on each marketplace as a % of the lot price, like in Bricqer. 100% shows the lot price itself; 110% adds 10%, rounded to the cent." %}</p>
+    <p class="small muted">{% translate "These are shop-wide: they apply to every user. Lots BeSync manages get the new price on that marketplace." %}</p></div>
   <div>{% for channel, pct in marketplaces %}<div class="mp"><span class="mk {{ channel.kind|mk_class }}">{{ channel.kind|mk_label }}</span>
-      <span><b>{{ channel.name }}</b><span class="sub">Percentage-based · {{ channel.get_mode_display }}</span></span>
+      <span><b>{{ channel.name }}</b><span class="sub">{% blocktranslate with get_mode_display=channel.get_mode_display %}Percentage-based · {{ get_mode_display }}{% endblocktranslate %}</span></span>
       <label class="pct"><input type="text" inputmode="decimal" name="pct_{{ channel.pk }}" value="{{ pct|floatformat:2 }}" aria-label="{{ channel.name }} %"><span>%</span></label></div>
-    {% empty %}<p class="muted">No marketplaces set up yet.</p>{% endfor %}
-    {% if marketplaces %}<button class="btn primary" style="margin-top:10px">Save marketplace pricing</button>{% endif %}</div>
+    {% empty %}<p class="muted">{% translate "No marketplaces set up yet." %}</p>{% endfor %}
+    {% if marketplaces %}<button class="btn primary" style="margin-top:10px">{% translate "Save marketplace pricing" %}</button>{% endif %}</div>
 </form>
-<p class="small muted">How BeSync sets the lot price itself: see the <a href="{% url 'inventory:pricing' %}">Price formula</a> tab.</p>
+<p class="small muted">{% translate "How BeSync sets the lot price itself: see the" %} <a href="{% url 'inventory:pricing' %}">{% translate "Price formula" %}</a> {% translate "tab." %}</p>
 </section>
 <script>
   (function () {

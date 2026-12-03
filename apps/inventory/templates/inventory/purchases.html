@@ -1,5 +1,5 @@
-{% extends "sales/base.html" %}
-{% block title %}Purchases · Inventory{% endblock %}
+{% extends "sales/base.html" %}{% load i18n %}
+{% block title %}{% translate "Purchases · Inventory" %}{% endblock %}
 {% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
   .prow { display:grid; grid-template-columns:70px minmax(180px,2fr) minmax(120px,1fr) 90px 70px 80px 90px 14px; gap:10px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); color:var(--text); }
@@ -9,24 +9,24 @@
   @media (max-width:820px) { .prow { grid-template-columns:60px 1fr auto 12px; } .prow.head { display:none; } .prow .sup, .prow .dt, .prow .ln { display:none; } }
 </style>{% endblock %}
 {% block content %}
-<div class="phead"><div class="t"><h2>Purchases</h2><p class="muted">What was bought, from whom, and at what cost.</p></div></div>
+<div class="phead"><div class="t"><h2>{% translate "Purchases" %}</h2><p class="muted">{% translate "What was bought, from whom, and at what cost." %}</p></div></div>
 {% include "inventory/_subnav.html" %}
 <form method="get" class="tools"><input type="hidden" name="tab" value="{{ tab }}">
   {% for k, label, n in tabs %}<a class="btn {% if k == tab %}soft{% endif %}" style="min-height:36px;padding:6px 14px" href="?tab={{ k }}{% if q %}&q={{ q|urlencode }}{% endif %}">{{ label }} <span class="count">{{ n|default:0 }}</span></a>{% endfor %}
   <input type="text" name="q" value="{{ q }}" placeholder="Search number, description, supplier" style="flex:1;min-width:200px"></form>
 <div class="tablecard">
-  <div class="prow head"><span>#</span><span>Description</span><span>Supplier</span><span>Date</span><span class="num">Lines</span><span class="num">Pieces</span><span class="num">Invoice</span><span></span></div>
+  <div class="prow head"><span>#</span><span>{% translate "Description" %}</span><span>{% translate "Supplier" %}</span><span>{% translate "Date" %}</span><span class="num">{% translate "Lines" %}</span><span class="num">{% translate "Pieces" %}</span><span class="num">{% translate "Invoice" %}</span><span></span></div>
   {% for p in page %}<a class="prow" href="{% url 'inventory:purchase' p.pk %}">
     <b>#{{ p.number }}</b>
-    <span class="d">{{ p.description|default:"–" }}<span>{% if p.status == "draft" %}<span class="tag warn">Draft</span>{% elif p.status == "posted" %}<span class="tag new">In stock</span>{% elif p.status == "imported" %}<span class="tag">From Bricqer{% if p.bricqer_purchase_no %} #{{ p.bricqer_purchase_no }}{% endif %}</span>{% else %}<span class="tag">{{ p.get_status_display }}</span>{% endif %}{% if p.is_correction %} <span class="tag bad">Correction</span>{% endif %}</span></span>
+    <span class="d">{{ p.description|default:"–" }}<span>{% if p.status == "draft" %}<span class="tag warn">{% translate "Draft" %}</span>{% elif p.status == "posted" %}<span class="tag new">{% translate "In stock" %}</span>{% elif p.status == "imported" %}<span class="tag">{% translate "From Bricqer" %}{% if p.bricqer_purchase_no %} #{{ p.bricqer_purchase_no }}{% endif %}</span>{% else %}<span class="tag">{{ p.get_status_display }}</span>{% endif %}{% if p.is_correction %} <span class="tag bad">{% translate "Correction" %}</span>{% endif %}</span></span>
     <span class="sup">{{ p.supplier|default:"–" }}</span>
     <span class="dt small">{{ p.purchase_date|date:"d/m/Y"|default:"–" }}</span>
     <span class="ln num">{{ p.n }}</span><span class="num">{{ p.units|default:0 }}</span>
     <span class="num">{% if p.invoice_total is not None %}€{{ p.invoice_total|floatformat:2 }}{% else %}<span class="muted">–</span>{% endif %}</span><span class="muted">›</span></a>
-  {% empty %}<p class="muted" style="padding:20px;text-align:center">None here.{% if tab == "draft" %} <a href="{% url 'inventory:add' %}">Add stock</a> to start one.{% endif %}</p>{% endfor %}
+  {% empty %}<p class="muted" style="padding:20px;text-align:center">{% translate "None here." %}{% if tab == "draft" %} <a href="{% url 'inventory:add' %}">{% translate "Add stock" %}</a> {% translate "to start one." %}{% endif %}</p>{% endfor %}
 </div>
 {% if page.paginator.num_pages > 1 %}<div class="pager">
-  {% if page.has_previous %}<a class="btn" href="?tab={{ tab }}&q={{ q|urlencode }}&page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
-  <span class="muted small">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-  {% if page.has_next %}<a class="btn" href="?tab={{ tab }}&q={{ q|urlencode }}&page={{ page.next_page_number }}">Next ›</a>{% endif %}</div>{% endif %}
+  {% if page.has_previous %}<a class="btn" href="?tab={{ tab }}&q={{ q|urlencode }}&page={{ page.previous_page_number }}">‹ {% translate "Previous" %}</a>{% endif %}
+  <span class="muted small">{% blocktranslate with number=page.number num_pages=page.paginator.num_pages %}Page {{ number }} of {{ num_pages }}{% endblocktranslate %}</span>
+  {% if page.has_next %}<a class="btn" href="?tab={{ tab }}&q={{ q|urlencode }}&page={{ page.next_page_number }}">{% translate "Next" %} ›</a>{% endif %}</div>{% endif %}
 {% endblock %}

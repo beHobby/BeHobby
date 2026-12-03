@@ -1,10 +1,10 @@
-{% extends "sales/print_base.html" %}
-{% block title %}Pick list{% endblock %}
+{% extends "sales/print_base.html" %}{% load i18n %}
+{% block title %}{% translate "Pick list" %}{% endblock %}
 {% block content %}
-<h1>Pick list</h1>
-<div class="meta">{{ now|date:"d/m/Y H:i" }} · {{ orders|length }} order{{ orders|length|pluralize }}: {% for o in orders %}#{{ o.number }}{% if not forloop.last %}, {% endif %}{% endfor %} · {{ lines|length }} lot{{ lines|length|pluralize }}, {{ total_qty }} item{{ total_qty|pluralize }}</div>
+<h1>{% translate "Pick list" %}</h1>
+<div class="meta">{% blocktranslate count counter=orders|length|count_of with now=now|date:"d/m/Y H:i" %}{{ now }} · {{ counter }} order:{% plural %}{{ now }} · {{ counter }} orders:{% endblocktranslate %} {% for o in orders %}#{{ o.number }}{% if not forloop.last %}, {% endif %}{% endfor %} · {% blocktranslate with lines=lines|length lines2=lines|length|pluralize total_qty=total_qty total_qty2=total_qty|pluralize %}{{ lines }} lot{{ lines2 }}, {{ total_qty }} item{{ total_qty2 }}{% endblocktranslate %}</div>
 <table>
-  <thead><tr><th class="tick"></th><th>Location</th><th class="img"></th><th>Item</th><th>Colour / condition</th><th style="text-align:right">Qty</th><th>Orders</th></tr></thead>
+  <thead><tr><th class="tick"></th><th>{% translate "Location" %}</th><th class="img"></th><th>{% translate "Item" %}</th><th>{% translate "Colour / condition" %}</th><th style="text-align:right">{% translate "Qty" %}</th><th>{% translate "Orders" %}</th></tr></thead>
   <tbody>
   {% for l in lines %}
   <tr>

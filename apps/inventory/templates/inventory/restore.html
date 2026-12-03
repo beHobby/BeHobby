@@ -1,5 +1,5 @@
-{% extends "sales/base.html" %}
-{% block title %}Restore · Backups · Inventory{% endblock %}
+{% extends "sales/base.html" %}{% load i18n %}
+{% block title %}{% translate "Restore · Backups · Inventory" %}{% endblock %}
 {% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
   .parts { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin:6px 0 12px; }
@@ -10,37 +10,37 @@
   td.chg { font-size:13px; } td.chg div { margin:1px 0; }
 </style>{% endblock %}
 {% block content %}
-<div class="phead"><div class="t"><h2>Restore a backup</h2>
-  <p class="muted">Backup of {{ b.made|date:"l d/m/Y H:i" }}{% if b.manifest.note %}: <b>{{ b.manifest.note }}</b>{% endif %}</p></div>
-  <a class="btn" href="{% url 'inventory:backups' %}">← Backups</a></div>
+<div class="phead"><div class="t"><h2>{% translate "Restore a backup" %}</h2>
+  <p class="muted">{% blocktranslate with made=b.made|date:"l d/m/Y H:i" %}Backup of {{ made }}{% endblocktranslate %}{% if b.manifest.note %}: <b>{{ b.manifest.note }}</b>{% endif %}</p></div>
+  <a class="btn" href="{% url 'inventory:backups' %}">← {% translate "Backups" %}</a></div>
 {% include "inventory/_subnav.html" %}
 
 <form method="get" class="card" id="pick"><input type="hidden" name="parts" value="1">
-  <h3 style="margin-top:0">What do you want to put back?</h3>
+  <h3 style="margin-top:0">{% translate "What do you want to put back?" %}</h3>
   <div class="parts">{% for key, label, help, on in parts %}
     <label><input type="checkbox" name="part" value="{{ key }}" {% if on %}checked{% endif %} onchange="this.form.submit()"><span><b>{{ label }}</b><small>{{ help }}</small></span></label>{% endfor %}</div>
-  <p class="muted" style="margin:0;font-size:13px">Purchases, orders, costs and history are never changed. Lots made after the backup are left as they are.</p>
+  <p class="muted" style="margin:0;font-size:13px">{% translate "Purchases, orders, costs and history are never changed. Lots made after the backup are left as they are." %}</p>
 </form>
 
 <div class="card {% if plan.counts.Qty %}warn{% endif %}">
   {% if plan.lots %}
-    <h3 style="margin-top:0">{{ plan.lots }} lot{{ plan.lots|pluralize }} will change</h3>
+    <h3 style="margin-top:0">{% blocktranslate count counter=plan.lots|count_of %}{{ counter }} lot will change{% plural %}{{ counter }} lots will change{% endblocktranslate %}</h3>
     <div class="sum">{% for label, n in plan.counts.items %}<span>{{ label }}: {{ n }}</span>{% endfor %}
-      {% if plan.units %}<span>Pieces: {% if plan.units > 0 %}+{% endif %}{{ plan.units }}</span>{% endif %}</div>
-    {% if plan.counts.Qty %}<p><b>Quantities:</b> anything sold or picked since the backup comes back in stock and will be offered again on your marketplaces.</p>{% endif %}
-  {% else %}<h3 style="margin-top:0">Nothing to change</h3><p>For what you picked, your inventory is the same as in this backup.</p>{% endif %}
-  {% if plan.newer_lots %}<p class="muted">{{ plan.newer_lots }} lot{{ plan.newer_lots|pluralize }} made after the backup stay as they are.</p>{% endif %}
-  {% if plan.newer_batches %}<p class="muted">{{ plan.newer_batches }} batch{{ plan.newer_batches|pluralize:"es" }} received after the backup keep their quantity.</p>{% endif %}
-  {% if plan.missing %}<p class="muted">{{ plan.missing }} lot{{ plan.missing|pluralize }} in the backup no longer exist and are skipped.</p>{% endif %}
+      {% if plan.units %}<span>{% translate "Pieces:" %} {% if plan.units > 0 %}+{% endif %}{{ plan.units }}</span>{% endif %}</div>
+    {% if plan.counts.Qty %}<p><b>{% translate "Quantities:" %}</b> {% translate "anything sold or picked since the backup comes back in stock and will be offered again on your marketplaces." %}</p>{% endif %}
+  {% else %}<h3 style="margin-top:0">{% translate "Nothing to change" %}</h3><p>{% translate "For what you picked, your inventory is the same as in this backup." %}</p>{% endif %}
+  {% if plan.newer_lots %}<p class="muted">{% blocktranslate count counter=plan.newer_lots|count_of %}{{ counter }} lot made after the backup stay as they are.{% plural %}{{ counter }} lots made after the backup stay as they are.{% endblocktranslate %}</p>{% endif %}
+  {% if plan.newer_batches %}<p class="muted">{% blocktranslate count counter=plan.newer_batches|count_of %}{{ counter }} batch received after the backup keep their quantity.{% plural %}{{ counter }} batches received after the backup keep their quantity.{% endblocktranslate %}</p>{% endif %}
+  {% if plan.missing %}<p class="muted">{% blocktranslate count counter=plan.missing|count_of %}{{ counter }} lot in the backup no longer exist and are skipped.{% plural %}{{ counter }} lots in the backup no longer exist and are skipped.{% endblocktranslate %}</p>{% endif %}
   {% if plan.lots %}<form method="post" onsubmit="return confirm('Restore {{ plan.lots }} lots from this backup? A backup of your inventory as it is now is made first.')">{% csrf_token %}
     <input type="hidden" name="parts" value="1">{% for key, label, help, on in parts %}{% if on %}<input type="hidden" name="part" value="{{ key }}">{% endif %}{% endfor %}
-    <button class="btn primary">Restore {{ plan.lots }} lot{{ plan.lots|pluralize }}</button>
-    <span class="muted" style="font-size:13px">&nbsp;Your inventory as it is now is saved as a backup first, so you can go back.</span></form>{% endif %}
+    <button class="btn primary">{% blocktranslate count counter=plan.lots|count_of %}Restore {{ counter }} lot{% plural %}Restore {{ counter }} lots{% endblocktranslate %}</button>
+    <span class="muted" style="font-size:13px">&{% translate "nbsp;Your inventory as it is now is saved as a backup first, so you can go back." %}</span></form>{% endif %}
 </div>
 
 {% if sample %}<div class="tablecard"><table class="grid">
-  <tr><th>Lot</th><th>Item</th><th>Colour</th><th>Cond.</th><th>Now → in the backup</th></tr>
+  <tr><th>{% translate "Lot" %}</th><th>{% translate "Item" %}</th><th>{% translate "Colour" %}</th><th>{% translate "Cond." %}</th><th>{% translate "Now → in the backup" %}</th></tr>
   {% for lot, lines in sample %}<tr><td><a href="{% url 'inventory:lot' lot.pk %}">{{ lot.pk }}</a></td><td>{{ lot.item.number }} {{ lot.item.name|truncatechars:40 }}</td>
     <td>{{ lot.color.name }}</td><td>{{ lot.get_condition_display }}</td><td class="chg">{% for l in lines %}<div>{{ l }}</div>{% endfor %}</td></tr>{% endfor %}
-</table>{% if plan.lots > sample|length %}<p class="muted" style="padding:8px 12px;margin:0">And {{ plan.lots|add:"-25" }} more.</p>{% endif %}</div>{% endif %}
+</table>{% if plan.lots > sample|length %}<p class="muted" style="padding:8px 12px;margin:0">{% blocktranslate with lots=plan.lots|add:"-25" %}And {{ lots }} more.{% endblocktranslate %}</p>{% endif %}</div>{% endif %}
 {% endblock %}

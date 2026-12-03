@@ -6,6 +6,7 @@ from django.urls import path, reverse
 
 from .bricklink_download import CatalogFileError, import_catalog
 from .models import CatalogItem, Category, Color
+from django.utils.translation import gettext
 
 
 class MultipleFileInput(forms.ClearableFileInput):
@@ -47,7 +48,7 @@ class CatalogItemAdmin(admin.ModelAdmin):
             except CatalogFileError as exc:
                 form.add_error("files", str(exc))
             else:
-                messages.success(request, "BrickLink catalogue imported")
+                messages.success(request, gettext("BrickLink catalogue imported"))
         context = {**self.admin_site.each_context(request), "form": form, "report": report,
                    "title": "Import the BrickLink catalogue", "opts": self.model._meta}
         return TemplateResponse(request, "admin/catalog/catalogitem/import_bricklink.html", context)

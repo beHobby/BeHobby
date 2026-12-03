@@ -68,6 +68,19 @@ A channel only pushes after its mode is switched to `live`, and only lots with
 `managed_by = own`. Stock is only taken for orders on live channels; in shadow mode Bricqer
 keeps handling stock and orders are recorded for comparison.
 
+## Languages
+
+Every screen text is marked for translation (Django i18n). Users pick their screen language in
+Settings › My preferences; until then the browser's language is used, if BeSync has it.
+
+- New screens: write the text in English, then run `python manage.py mark_translations` and check the diff.
+  A test fails while any screen text is unmarked. In Python, wrap messages in `gettext(...)`, choices
+  and news in `gettext_lazy(...)`.
+- A new language: `python manage.py makemessages -l fr`, translate `locale/fr/LC_MESSAGES/django.po`
+  (DeepL draft, then a native speaker), `python manage.py compilemessages`, then add it to `LANGUAGES`
+  in `config/settings.py`. A test fails while an offered language has untranslated texts.
+  Needs GNU gettext on the machine (`apt install gettext`).
+
 ## Server
 
 On a fresh Ubuntu 24.04 VPS, with the domain's A record pointing to it, run as root:

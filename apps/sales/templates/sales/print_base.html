@@ -1,5 +1,5 @@
-<!doctype html>
-<html lang="en">
+{% load i18n %}<!doctype html>
+<html lang="{{ request.LANGUAGE_CODE|default:'en' }}">
 <head>
 <meta charset="utf-8">
 <title>{% block title %}{% endblock %}</title>
@@ -28,7 +28,7 @@
 </style>
 </head>
 <body>
-<div class="toolbar"><button onclick="window.print()">Print</button> <a href="javascript:history.back()">Back</a></div>
+<div class="toolbar"><button onclick="window.print()">{% translate "Print" %}</button> <a href="javascript:history.back()">{% translate "Back" %}</a></div>
 {% block content %}{% endblock %}
 </body>
 </html>

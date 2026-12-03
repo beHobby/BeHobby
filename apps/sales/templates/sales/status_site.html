@@ -1,6 +1,6 @@
-{% extends "sales/base.html" %}
-{% block title %}Website history · {{ channel.name }}{% endblock %}
-{% block header %}<h1>{{ channel.name }} website history</h1>{% include "sales/_checked.html" %}{% endblock %}
+{% extends "sales/base.html" %}{% load i18n %}
+{% block title %}{% blocktranslate with name=channel.name %}Website history · {{ name }}{% endblocktranslate %}{% endblock %}
+{% block header %}<h1>{% blocktranslate with name=channel.name %}{{ name }} website history{% endblocktranslate %}</h1>{% include "sales/_checked.html" %}{% endblock %}
 {% block head %}<style>
   .backbtn { background:var(--ink); color:#fff !important; border-color:var(--ink); font-weight:700; }
   .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin:14px 0; }
@@ -35,53 +35,53 @@
 </style>{% endblock %}
 {% block content %}
 {% include "sales/_status_tabs.html" with active="marketplaces" %}
-<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px"><a class="btn backbtn" href="{% url 'sales:status' %}#marketplaces">← Back to Marketplaces</a>
-  <nav class="periods" aria-label="Period">{% for key, label in periods %}<a href="?period={{ key }}{% if h.day %}&amp;day={{ h.day|date:'Y-m-d' }}{% endif %}"{% if h.period == key %} class="on"{% endif %}>{{ label }}</a>{% endfor %}</nav></div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px"><a class="btn backbtn" href="{% url 'sales:status' %}#marketplaces">← {% translate "Back to Marketplaces" %}</a>
+  <nav class="periods" aria-label="{% translate "Period" %}">{% for key, label in periods %}<a href="?period={{ key }}{% if h.day %}&amp;day={{ h.day|date:'Y-m-d' }}{% endif %}"{% if h.period == key %} class="on"{% endif %}>{{ label }}</a>{% endfor %}</nav></div>
 
-<div class="card"><p style="margin:0">Every 5 minutes BeSync opens <b>{{ h.url }}</b>, the way a buyer would, and notes whether it answers and how fast. A year of checks is kept; choose Month, Quarter or Year above.</p></div>
+<div class="card"><p style="margin:0">{% translate "Every 5 minutes BeSync opens" %} <b>{{ h.url }}</b>, {% translate "the way a buyer would, and notes whether it answers and how fast. A year of checks is kept; choose Month, Quarter or Year above." %}</p></div>
 <div class="tiles">
-  <div class="card tile"><b>{% if h.uptime is not None %}{{ h.uptime|floatformat:"-2" }}%{% else %}–{% endif %}</b><span>up since {{ h.since|date:"j M Y" }}</span></div>
-  <div class="card tile"><b>{{ h.outage_count }}</b><span>outage{{ h.outage_count|pluralize }}</span></div>
-  <div class="card tile"><b>{% if h.avg_ms is not None %}{{ h.avg_ms|floatformat:"0g" }} ms{% else %}–{% endif %}</b><span>average answer time</span></div>
-  <div class="card tile"><b>{{ h.checks|floatformat:"0g" }}</b><span>checks</span></div>
+  <div class="card tile"><b>{% if h.uptime is not None %}{{ h.uptime|floatformat:"-2" }}%{% else %}–{% endif %}</b><span>{% blocktranslate with since=h.since|date:"j M Y" %}up since {{ since }}{% endblocktranslate %}</span></div>
+  <div class="card tile"><b>{{ h.outage_count }}</b><span>{% blocktranslate count counter=h.outage_count|count_of %}outage{% plural %}outages{% endblocktranslate %}</span></div>
+  <div class="card tile"><b>{% if h.avg_ms is not None %}{% blocktranslate with avg_ms=h.avg_ms|floatformat:"0g" %}{{ avg_ms }} ms{% endblocktranslate %}{% else %}–{% endif %}</b><span>{% translate "average answer time" %}</span></div>
+  <div class="card tile"><b>{{ h.checks|floatformat:"0g" }}</b><span>{% translate "checks" %}</span></div>
 </div>
 
 {% if h.period == "year" %}<div class="card">
-  <div class="hd"><h2>Month by month</h2><span class="info" tabindex="0">i<span class="tip">One row per month, newest on top, one square per day (1 to 31). <b>Green</b>: every check worked. <b>Orange</b>: up, but at least one check took over {{ slow_ms|floatformat:"0" }} ms. <b>Red</b>: down at least once. <b>Grey</b>: no checks that day. The right column is the month's uptime. Click a square to see that day check by check.</span></span></div>
+  <div class="hd"><h2>{% translate "Month by month" %}</h2><span class="info" tabindex="0">i<span class="tip">{% translate "One row per month, newest on top, one square per day (1 to 31)." %} <b>{% translate "Green" %}</b>: {% translate "every check worked." %} <b>{% translate "Orange" %}</b>: {% blocktranslate with slow_ms=slow_ms|floatformat:"0" %}up, but at least one check took over {{ slow_ms }} ms.{% endblocktranslate %} <b>{% translate "Red" %}</b>: {% translate "down at least once." %} <b>{% translate "Grey" %}</b>: {% translate "no checks that day. The right column is the month's uptime. Click a square to see that day check by check." %}</span></span></div>
   <div class="ygrid">
-    <span></span><div class="cells head">{% for d in h.months.0.cells %}<span>{% if forloop.counter == 1 or forloop.counter|divisibleby:5 %}{{ forloop.counter }}{% endif %}</span>{% endfor %}</div><span class="lab" style="text-align:right">up</span>
+    <span></span><div class="cells head">{% for d in h.months.0.cells %}<span>{% if forloop.counter == 1 or forloop.counter|divisibleby:5 %}{{ forloop.counter }}{% endif %}</span>{% endfor %}</div><span class="lab" style="text-align:right">{% translate "up" %}</span>
     {% for m in h.months %}<span class="lab">{{ m.first|date:"M Y" }}</span>
     <div class="cells">{% for d in m.cells %}{% if d %}<a href="?period=year&amp;day={{ d.day|date:'Y-m-d' }}" class="{{ d.state }}{% if d.day == h.day %} on{% endif %}" title="{{ d.day|date:'D d/m/Y' }} · {% if d.checks %}{{ d.uptime|floatformat:'-1' }}% up{% if d.down %}, {{ d.down }} failed check{{ d.down|pluralize }}{% endif %}{% if d.slow %}, {{ d.slow }} slow{% endif %}{% else %}no checks{% endif %}"></a>{% else %}<i></i>{% endif %}{% endfor %}</div>
     <span class="up">{% if m.uptime is not None %}{{ m.uptime|floatformat:"-2" }}%{% else %}–{% endif %}</span>{% endfor %}
   </div>
-  <div class="legend"><span><i style="background:var(--ok)"></i>up</span><span><i style="background:var(--warn)"></i>slow</span><span><i style="background:var(--bad)"></i>down</span><span><i style="background:#E4E1D8"></i>no checks</span></div>
+  <div class="legend"><span><i style="background:var(--ok)"></i>{% translate "up" %}</span><span><i style="background:var(--warn)"></i>{% translate "slow" %}</span><span><i style="background:var(--bad)"></i>{% translate "down" %}</span><span><i style="background:#E4E1D8"></i>{% translate "no checks" %}</span></div>
 </div>
 {% else %}<div class="card">
-  <div class="hd"><h2>Day by day</h2><span class="info" tabindex="0">i<span class="tip">One bar per day over the last {% if h.period == "quarter" %}3 months{% else %}30 days{% endif %}, oldest on the left, today on the right. <b>Green</b>: every check worked. <b>Orange</b>: up, but at least one check took over {{ slow_ms|floatformat:"0" }} ms. <b>Red</b>: down at least once. <b>Grey</b>: no checks that day. Click a bar to see that day check by check.</span></span></div>
+  <div class="hd"><h2>{% translate "Day by day" %}</h2><span class="info" tabindex="0">i<span class="tip">{% translate "One bar per day over the last" %} {% if h.period == "quarter" %}{% translate "3 months" %}{% else %}{% translate "30 days" %}{% endif %}, {% translate "oldest on the left, today on the right." %} <b>{% translate "Green" %}</b>: {% translate "every check worked." %} <b>{% translate "Orange" %}</b>: {% blocktranslate with slow_ms=slow_ms|floatformat:"0" %}up, but at least one check took over {{ slow_ms }} ms.{% endblocktranslate %} <b>{% translate "Red" %}</b>: {% translate "down at least once." %} <b>{% translate "Grey" %}</b>: {% translate "no checks that day. Click a bar to see that day check by check." %}</span></span></div>
   <div class="daybars{% if h.period == "quarter" %} thin{% endif %}">{% for d in h.period_days %}<a href="?period={{ h.period }}&amp;day={{ d.day|date:'Y-m-d' }}" class="{{ d.state }}{% if d.day == h.day %} on{% endif %}" title="{{ d.day|date:'D d/m' }} · {% if d.checks %}{{ d.uptime|floatformat:'-1' }}% up{% if d.down %}, {{ d.down }} failed check{{ d.down|pluralize }}{% endif %}{% if d.slow %}, {{ d.slow }} slow{% endif %}{% if d.avg_ms %} · avg {{ d.avg_ms }} ms{% endif %}{% else %}no checks{% endif %}"></a>{% endfor %}</div>
-  <div class="dayaxis"><span>{{ h.period_days.0.day|date:"d/m" }}</span><span>today</span></div>
-  <div class="legend"><span><i style="background:var(--ok)"></i>up</span><span><i style="background:var(--warn)"></i>slow</span><span><i style="background:var(--bad)"></i>down</span><span><i style="background:#E4E1D8"></i>no checks</span></div>
+  <div class="dayaxis"><span>{{ h.period_days.0.day|date:"d/m" }}</span><span>{% translate "today" %}</span></div>
+  <div class="legend"><span><i style="background:var(--ok)"></i>{% translate "up" %}</span><span><i style="background:var(--warn)"></i>{% translate "slow" %}</span><span><i style="background:var(--bad)"></i>{% translate "down" %}</span><span><i style="background:#E4E1D8"></i>{% translate "no checks" %}</span></div>
 </div>
 {% endif %}
 
 {% if h.day_summary %}<div class="card">
-  <div class="hd"><h2>{{ h.day|date:"l d/m/Y" }}</h2><span class="info left" tabindex="0">i<span class="tip">One row per hour, one stripe per 5-minute check (12 per hour). Point at a stripe for its time, answer time and any error. The right column is the hour's average answer time.</span></span></div>
-  <p class="small muted" style="margin:0 0 10px">{% if h.day_summary.checks %}{{ h.day_summary.checks }} checks · {{ h.day_summary.uptime|floatformat:"-1" }}% up{% if h.day_summary.avg_ms %} · average {{ h.day_summary.avg_ms }} ms, slowest {{ h.day_summary.max_ms }} ms{% endif %}{% else %}No checks this day.{% endif %}</p>
+  <div class="hd"><h2>{{ h.day|date:"l d/m/Y" }}</h2><span class="info left" tabindex="0">i<span class="tip">{% translate "One row per hour, one stripe per 5-minute check (12 per hour). Point at a stripe for its time, answer time and any error. The right column is the hour's average answer time." %}</span></span></div>
+  <p class="small muted" style="margin:0 0 10px">{% if h.day_summary.checks %}{% blocktranslate with checks=h.day_summary.checks uptime=h.day_summary.uptime|floatformat:"-1" %}{{ checks }} checks · {{ uptime }}% up{% endblocktranslate %}{% if h.day_summary.avg_ms %} · {% blocktranslate with avg_ms=h.day_summary.avg_ms max_ms=h.day_summary.max_ms %}average {{ avg_ms }} ms, slowest {{ max_ms }} ms{% endblocktranslate %}{% endif %}{% else %}{% translate "No checks this day." %}{% endif %}</p>
   {% if h.day_summary.checks %}<div class="hours">{% for hr in h.hours %}
     <span class="lab">{{ hr.hour|stringformat:"02d" }}:00</span>
-    <div class="strip">{% for c in hr.checks %}<i class="{% if not c.ok %}x{% elif c.slow %}s{% endif %}" title="{{ c.at|date:'H:i' }} · {% if c.ok %}{% if c.slow %}slow, {% else %}up, {% endif %}{{ c.ms }} ms{% else %}down{% if c.error %}: {{ c.error|truncatechars:90 }}{% endif %}{% endif %}"></i>{% empty %}<i class="e" title="no check"></i>{% endfor %}</div>
-    <span class="ms">{% with n=hr.checks|length %}{% if n %}{{ n }} check{{ n|pluralize }}{% endif %}{% endwith %}</span>
+    <div class="strip">{% for c in hr.checks %}<i class="{% if not c.ok %}x{% elif c.slow %}s{% endif %}" title="{{ c.at|date:'H:i' }} · {% if c.ok %}{% if c.slow %}slow, {% else %}up, {% endif %}{{ c.ms }} ms{% else %}down{% if c.error %}: {{ c.error|truncatechars:90 }}{% endif %}{% endif %}"></i>{% empty %}<i class="e" title="{% translate "no check" %}"></i>{% endfor %}</div>
+    <span class="ms">{% with n=hr.checks|length %}{% if n %}{% blocktranslate count counter=n|count_of %}{{ counter }} check{% plural %}{{ counter }} checks{% endblocktranslate %}{% endif %}{% endwith %}</span>
   {% endfor %}</div>{% endif %}
 </div>{% endif %}
 
 <div class="card">
-  <div class="hd"><h2>Outages</h2><span class="info left" tabindex="0">i<span class="tip">Checks in a row where the site did not answer (an error from the server, no answer within 15 seconds, or no connection) count as one outage. The duration runs from the first failed check until the first check that worked again.</span></span></div>
-  {% if h.outage_count > h.outages|length %}<p class="small muted" style="margin:0 0 8px">The {{ h.outages|length }} latest of {{ h.outage_count }}.</p>{% endif %}
-  {% if h.outages %}<table class="ot"><tr><th>Started</th><th>Back</th><th>Duration</th><th>Failed checks</th><th>Error</th></tr>
-    {% for o in h.outages %}<tr><td>{{ o.start|date:"D d/m H:i" }}</td><td>{% if o.back %}{{ o.back|date:"H:i" }}{% else %}<b class="bad">still down</b>{% endif %}</td>
-      <td>{% if o.minutes < 60 %}{{ o.minutes }} min{% else %}{% widthratio o.minutes 60 1 %} h{% endif %}</td><td>{{ o.checks }}</td>
+  <div class="hd"><h2>{% translate "Outages" %}</h2><span class="info left" tabindex="0">i<span class="tip">{% translate "Checks in a row where the site did not answer (an error from the server, no answer within 15 seconds, or no connection) count as one outage. The duration runs from the first failed check until the first check that worked again." %}</span></span></div>
+  {% if h.outage_count > h.outages|length %}<p class="small muted" style="margin:0 0 8px">{% blocktranslate with outages=h.outages|length outage_count=h.outage_count %}The {{ outages }} latest of {{ outage_count }}.{% endblocktranslate %}</p>{% endif %}
+  {% if h.outages %}<table class="ot"><tr><th>{% translate "Started" %}</th><th>{% translate "Back" %}</th><th>{% translate "Duration" %}</th><th>{% translate "Failed checks" %}</th><th>{% translate "Error" %}</th></tr>
+    {% for o in h.outages %}<tr><td>{{ o.start|date:"D d/m H:i" }}</td><td>{% if o.back %}{{ o.back|date:"H:i" }}{% else %}<b class="bad">{% translate "still down" %}</b>{% endif %}</td>
+      <td>{% if o.minutes < 60 %}{% blocktranslate with minutes=o.minutes %}{{ minutes }} min{% endblocktranslate %}{% else %}{% widthratio o.minutes 60 1 %} h{% endif %}</td><td>{{ o.checks }}</td>
       <td><small>{{ o.errors|join:" · "|truncatechars:160 }}</small></td></tr>{% endfor %}</table>
-  {% else %}<p class="ok" style="margin:4px 0">✓ No outages since {{ h.since|date:"j M Y" }}.</p>{% endif %}
+  {% else %}<p class="ok" style="margin:4px 0">✓ {% blocktranslate with since=h.since|date:"j M Y" %}No outages since {{ since }}.{% endblocktranslate %}</p>{% endif %}
 </div>
 {% include "sales/_autorefresh.html" %}
 {% endblock %}

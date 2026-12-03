@@ -1,29 +1,29 @@
-{% extends "sales/print_base.html" %}
+{% extends "sales/print_base.html" %}{% load i18n %}
 {% load sales_tags %}
-{% block title %}Packing list{% endblock %}
+{% block title %}{% translate "Packing list" %}{% endblock %}
 {% block content %}
 {% shop_profile as shop %}
 {% for order, lines, qty in pages %}
 <div class="page">
   <table style="margin-bottom:12px"><tr>
     <td style="border:0;padding:0;vertical-align:top">
-      <h1>Order #{{ order.number }}</h1>
+      <h1>{% blocktranslate with number=order.number %}Order #{{ number }}{% endblocktranslate %}</h1>
       <div class="meta">{{ order.channel }}{% if order.channel_order_ref %} · {{ order.channel_order_ref }}{% endif %}<br>
-        Ordered {{ order.ordered_at|date:"d/m/Y" }}{% if order.shipping_method %} · {{ order.shipping_method }}{% endif %}<br>
-        {{ lines|length }} lot{{ lines|length|pluralize }}, {{ qty }} item{{ qty|pluralize }}</div>
+        {% blocktranslate with ordered_at=order.ordered_at|date:"d/m/Y" %}Ordered {{ ordered_at }}{% endblocktranslate %}{% if order.shipping_method %} · {{ order.shipping_method }}{% endif %}<br>
+        {% blocktranslate with lines=lines|length lines2=lines|length|pluralize qty=qty qty2=qty|pluralize %}{{ lines }} lot{{ lines2 }}, {{ qty }} item{{ qty2 }}{% endblocktranslate %}</div>
     </td>
     <td style="border:0;padding:0;vertical-align:top;width:45%">
       {% with a=order.shipping_address %}{% if a %}
-      <b>Ship to</b><br>{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}{% if a.region %}, {{ a.region }}{% endif %}<br>{{ a.country.name }}
-      {% elif order.needs_pickup_point %}<b>Ship to</b><br>{{ order.buyer_name }}<br><i>Pick-up point not known yet</i>
+      <b>{% translate "Ship to" %}</b><br>{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}{% if a.region %}, {{ a.region }}{% endif %}<br>{{ a.country.name }}
+      {% elif order.needs_pickup_point %}<b>{% translate "Ship to" %}</b><br>{{ order.buyer_name }}<br><i>{% translate "Pick-up point not known yet" %}</i>
       {% endif %}{% endwith %}
       {% with p=order.pickup_point_address %}{% if p %}
-      <br><br><b>Pickup point</b>{% if order.pickup_point_id %} {{ order.pickup_point_id }}{% endif %}<br>{{ p.name }}<br>{{ p.line1 }}<br>{{ p.postal_code }} {{ p.city }}
+      <br><br><b>{% translate "Pickup point" %}</b>{% if order.pickup_point_id %} {{ order.pickup_point_id }}{% endif %}<br>{{ p.name }}<br>{{ p.line1 }}<br>{{ p.postal_code }} {{ p.city }}
       {% endif %}{% endwith %}
     </td>
   </tr></table>
   <table>
-    <thead><tr><th class="tick"></th><th>Location</th><th class="img"></th><th>Item</th><th>Colour / condition</th><th style="text-align:right">Qty</th></tr></thead>
+    <thead><tr><th class="tick"></th><th>{% translate "Location" %}</th><th class="img"></th><th>{% translate "Item" %}</th><th>{% translate "Colour / condition" %}</th><th style="text-align:right">{% translate "Qty" %}</th></tr></thead>
     <tbody>
     {% for l in lines %}
     <tr>
@@ -37,7 +37,7 @@
     {% endfor %}
     </tbody>
   </table>
-  <p class="small" style="margin-top:14px">Thank you for your order! Questions? Reply to your order message{% if shop.email %} or mail us at {{ shop.email }}{% elif shop.website %} or contact us via {{ shop.website }}{% else %} or mail us via behobby.com{% endif %}.</p>
+  <p class="small" style="margin-top:14px">{% translate "Thank you for your order! Questions? Reply to your order message" %}{% if shop.email %} {% blocktranslate with email=shop.email %}or mail us at {{ email }}{% endblocktranslate %}{% elif shop.website %} {% blocktranslate with website=shop.website %}or contact us via {{ website }}{% endblocktranslate %}{% else %} {% translate "or mail us via behobby.com" %}{% endif %}.</p>
   {% if shop.name or shop.legal_name %}<p class="small" style="margin-top:4px;color:#666">{{ shop.name|default:shop.legal_name }}{% if shop.name and shop.legal_name and shop.legal_name != shop.name %} ({{ shop.legal_name }}){% endif %}{% if shop.street %} · {{ shop.street }}{% endif %}{% if shop.postcode or shop.city %} · {{ shop.postcode }} {{ shop.city }}{% endif %}{% if shop.country %} · {{ shop.country }}{% endif %}{% if shop.vat_number %} · VAT {{ shop.vat_number }}{% endif %}{% if shop.website %} · {{ shop.website }}{% endif %}</p>{% endif %}
 </div>
 {% endfor %}

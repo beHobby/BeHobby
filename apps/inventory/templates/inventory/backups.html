@@ -1,5 +1,5 @@
-{% extends "sales/base.html" %}
-{% block title %}Backups · Inventory{% endblock %}
+{% extends "sales/base.html" %}{% load i18n %}
+{% block title %}{% translate "Backups · Inventory" %}{% endblock %}
 {% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
   .make { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
@@ -11,41 +11,41 @@
   .why { font-size:14px; } .why li { margin:4px 0; }
 </style>{% endblock %}
 {% block content %}
-<div class="phead"><div class="t"><h2>Backups</h2>
-  <p class="muted">Save your whole inventory before something big (repricing, a mass update, a large import) and put it back if it goes wrong.</p></div></div>
+<div class="phead"><div class="t"><h2>{% translate "Backups" %}</h2>
+  <p class="muted">{% translate "Save your whole inventory before something big (repricing, a mass update, a large import) and put it back if it goes wrong." %}</p></div></div>
 {% include "inventory/_subnav.html" %}
 
 <form method="post" class="card make">{% csrf_token %}
-  <label>Why are you making this backup?
-    <input type="text" name="note" maxlength="200" placeholder="Before repricing" autofocus></label>
-  <button class="btn primary" name="action" value="make">Make a backup now</button>
-  <p class="muted">Takes a few seconds. Backups stay here until you delete them. Restore shows you what would change before it changes anything.</p>
+  <label>{% translate "Why are you making this backup?" %}
+    <input type="text" name="note" maxlength="200" placeholder="{% translate "Before repricing" %}" autofocus></label>
+  <button class="btn primary" name="action" value="make">{% translate "Make a backup now" %}</button>
+  <p class="muted">{% translate "Takes a few seconds. Backups stay here until you delete them. Restore shows you what would change before it changes anything." %}</p>
 </form>
 
 <div class="tablecard">
   <table class="grid">
-    <tr><th>Made</th><th>Note</th><th class="num">Lots in stock</th><th class="num">Pieces</th><th class="num">Value incl. VAT</th><th class="num">Cost excl. VAT</th><th class="num">Size</th><th></th></tr>
+    <tr><th>{% translate "Made" %}</th><th>{% translate "Note" %}</th><th class="num">{% translate "Lots in stock" %}</th><th class="num">{% translate "Pieces" %}</th><th class="num">{% translate "Value incl. VAT" %}</th><th class="num">{% translate "Cost excl. VAT" %}</th><th class="num">{% translate "Size" %}</th><th></th></tr>
     {% for b in backups %}<tr><td>{{ b.made|date:"D d/m/Y H:i" }}</td>
-      <td><span class="note">{{ b.manifest.note|default:"–" }}</span>{% if b.manifest.made_by %}<div class="muted by">by {{ b.manifest.made_by }}</div>{% endif %}</td>
+      <td><span class="note">{{ b.manifest.note|default:"–" }}</span>{% if b.manifest.made_by %}<div class="muted by">{% blocktranslate with made_by=b.manifest.made_by %}by {{ made_by }}{% endblocktranslate %}</div>{% endif %}</td>
       <td class="num">{{ b.manifest.lots_in_stock|default:"–"|floatformat:"g" }}</td><td class="num">{{ b.manifest.pieces|default:"–"|floatformat:"g" }}</td>
       <td class="num">{% if b.manifest.sell_value %}€{{ b.manifest.sell_value|floatformat:"2g" }}{% else %}–{% endif %}</td>
       <td class="num">{% if b.manifest.cost_value %}€{{ b.manifest.cost_value|floatformat:"2g" }}{% else %}–{% endif %}</td>
       <td class="num">{{ b.size|filesizeformat }}</td>
-      <td class="act"><a class="btn" href="{% url 'inventory:backup_restore' b.name %}">Restore…</a>
-        <a class="btn" href="{% url 'inventory:backup_download' b.name %}">Download</a>
-        <form method="post" onsubmit="return confirm('Delete this backup? This cannot be undone.')">{% csrf_token %}<input type="hidden" name="name" value="{{ b.name }}"><button class="btn" name="action" value="delete">Delete</button></form></td></tr>
-    {% empty %}<tr><td colspan="8" class="muted" style="padding:20px;text-align:center">No backups yet. Make one before your next repricing.</td></tr>{% endfor %}
+      <td class="act"><a class="btn" href="{% url 'inventory:backup_restore' b.name %}">{% translate "Restore…" %}</a>
+        <a class="btn" href="{% url 'inventory:backup_download' b.name %}">{% translate "Download" %}</a>
+        <form method="post" onsubmit="return confirm('Delete this backup? This cannot be undone.')">{% csrf_token %}<input type="hidden" name="name" value="{{ b.name }}"><button class="btn" name="action" value="delete">{% translate "Delete" %}</button></form></td></tr>
+    {% empty %}<tr><td colspan="8" class="muted" style="padding:20px;text-align:center">{% translate "No backups yet. Make one before your next repricing." %}</td></tr>{% endfor %}
   </table>
 </div>
 
-<div class="card why"><h3 style="margin-top:0">What's in a backup</h3>
+<div class="card why"><h3 style="margin-top:0">{% translate "What's in a backup" %}</h3>
   <ul>
-    <li><b>lots.csv</b>: every lot (also sold out) with quantity, price, cost, location and comments. Opens in Excel.</li>
-    <li><b>bricklink.xml</b>: the lots in stock as BrickLink XML, to put your stock back on BrickLink (Upload) if all else fails.</li>
-    <li><b>data.json</b>: everything BeSync knows about the stock: batches with their cost, purchases, suppliers, locations, movements, price changes and cost corrections. This is what Restore reads.</li>
+    <li><b>lots.csv</b>: {% translate "every lot (also sold out) with quantity, price, cost, location and comments. Opens in Excel." %}</li>
+    <li><b>bricklink.xml</b>: {% translate "the lots in stock as BrickLink XML, to put your stock back on BrickLink (Upload) if all else fails." %}</li>
+    <li><b>data.json</b>: {% translate "everything BeSync knows about the stock: batches with their cost, purchases, suppliers, locations, movements, price changes and cost corrections. This is what Restore reads." %}</li>
   </ul>
   <form method="post" enctype="multipart/form-data" class="make" style="margin-top:10px">{% csrf_token %}
-    <label>Put back a backup you downloaded earlier <input type="file" name="file" accept=".zip"></label>
-    <button class="btn" name="action" value="upload">Add to the list</button></form>
+    <label>{% translate "Put back a backup you downloaded earlier" %} <input type="file" name="file" accept=".zip"></label>
+    <button class="btn" name="action" value="upload">{% translate "Add to the list" %}</button></form>
 </div>
 {% endblock %}

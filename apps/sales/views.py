@@ -9,10 +9,12 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import picker, picking
+from apps.core import language
 from apps.inventory.models import Location
 from apps.inventory.services import InsufficientStock
 
 from .models import OrderLine, PickerSettings, PickSession, SalesOrder, Shipment
+from django.utils.translation import gettext
 
 
 def _int(value):
@@ -35,7 +37,7 @@ def orders(request):
     if request.method == "POST":
         session = picker.start(request.POST.getlist("order"), request.user)
         if session is None:
-            messages.warning(request, "Choose at least one paid order with something left to pick.")
+            messages.warning(request, gettext("Choose at least one paid order with something left to pick."))
             return redirect("sales:orders")
         return redirect("sales:pick", pk=session.pk)
     groups = picker.order_groups(request.user)
@@ -66,7 +68,7 @@ def picker_home(request):
                                picker.parse_slots(request.POST.get("slots", "")),
                                any_open=request.POST.get("show") == "all")
         if session is None:
-            messages.warning(request, "Choose at least one paid order with something left to pick.")
+            messages.warning(request, gettext("Choose at least one paid order with something left to pick."))
             return redirect(request.get_full_path())
         if request.POST.get("action") == "print":
             return redirect("sales:pick_print", pk=session.pk)
@@ -114,12 +116,11 @@ def pick(request, pk):
             return redirect("sales:orders")
         if action == "stop":
             picker.finish(session)
-            messages.success(request, f"{session} stopped. What was picked stays picked; "
-                                      "the orders can be picked again from the Picker.")
+            messages.success(request, gettext("{session} stopped. What was picked stays picked; the orders can be picked again from the Picker.").format(session=session))
             return redirect("sales:picker")
         if action == "leave":
             picker.leave(session)
-            messages.info(request, f"{session} paused. The pick clock stops until you resume it.")
+            messages.info(request, gettext("{session} paused. The pick clock stops until you resume it.").format(session=session))
             return redirect("sales:picker")
         if step is not None and str(step.lot.pk) == request.POST.get("lot"):
             if action == "skip":
@@ -128,11 +129,11 @@ def pick(request, pk):
                 value = _int(request.POST.get("value"))
                 mode = request.POST.get("mode", "left")
                 if value is None or value < 0:
-                    messages.warning(request, "Enter a quantity of 0 or more.")
+                    messages.warning(request, gettext("Enter a quantity of 0 or more."))
                 else:
                     try:
                         change = picker.set_quantity(step.lot, value, mode, user=request.user)
-                        messages.success(request, f"{step.item}: stock {change:+d}, now {step.lot.quantity}.")
+                        messages.success(request, gettext("{item}: stock {change:+d}, now {quantity}.").format(item=step.item, change=change, quantity=step.lot.quantity))
                     except InsufficientStock as e:
                         messages.warning(request, str(e))
             else:
@@ -226,7 +227,7 @@ def picker_settings(request):
             messages.warning(request, str(exc))
         else:
             shop.save()
-            messages.success(request, "Shop saved.")
+            messages.success(request, gettext("Shop saved."))
         return redirect(reverse("sales:settings") + "#shop")
     if request.method == "POST" and request.POST.get("action") == "inventory":
         p = request.POST
@@ -260,14 +261,14 @@ def picker_settings(request):
                     rows.append([a, b, *nums])
                 inv.low_stock_rules = sorted(rows, key=lambda r: (-r[0], -r[1]))
         except ValueError as exc:
-            messages.warning(request, f"Not saved: {exc}")
+            messages.warning(request, gettext("Not saved: {exc}").format(exc=exc))
             return redirect(reverse("sales:settings") + "#inventory")
         inv.save()
         formula = PricingFormula.current()
         if formula.min_markup_pct != floor:
             formula.min_markup_pct = floor
             formula.save(update_fields=["min_markup_pct", "updated_at"])
-        messages.success(request, "Inventory settings saved.")
+        messages.success(request, gettext("Inventory settings saved."))
         return redirect(reverse("sales:settings") + "#inventory")
     if request.method == "POST" and request.POST.get("action") == "marketplace_pricing":
         try:
@@ -289,12 +290,18 @@ def picker_settings(request):
         prefs.reverse_route = request.POST.get("reverse_route") == "1"
         if request.POST.get("price_guide_market", "") in dict(MARKETS):
             prefs.price_guide_market = request.POST.get("price_guide_market", "")
+        if "language" in request.POST:
+            code = request.POST["language"]
+            if code == "" or language.is_available(code):
+                prefs.language = code
+                language.remember(request, code)
         prefs.save()
-        messages.success(request, "Settings saved.")
+        messages.success(request, gettext("Settings saved."))
         return redirect(request.POST.get("next") or "sales:orders")
     return render(request, "sales/settings.html", {
         "prefs": prefs, "Labels": PickerSettings.Labels, "Confirm": PickerSettings.Confirm,
-        "markets": MARKETS, "marketplaces": channel_pricing.percentages(), "shop": shop, "inv": inv,
+        "markets": MARKETS, "languages": language.available(), "planned_languages": language.planned(),
+        "marketplaces": channel_pricing.percentages(), "shop": shop, "inv": inv,
         "location_strategies": InventorySettings.LocationStrategy.choices, "new_lot_prices": InventorySettings.NewLotPrice.choices,
         "cost_spreads": InventorySettings.CostSpread.choices, "formula": PricingFormula.current(),
         "low_rules": [list(r) for r in low_stock_rules(inv)] + [[None, None, None, None]],
@@ -386,7 +393,7 @@ def order_action(request, pk):
         session = picker.start([order.pk], request.user)
         if session:
             return redirect("sales:pick", pk=session.pk)
-        messages.warning(request, "Nothing left to pick, the order isn't paid, or it is on hold.")
+        messages.warning(request, gettext("Nothing left to pick, the order isn't paid, or it is on hold."))
     elif action in ("paid", "payment"):
         from datetime import datetime, time
         from decimal import Decimal, InvalidOperation
@@ -412,7 +419,7 @@ def order_action(request, pk):
         except (TypeError, ValueError):
             when = timezone.now()
         if amount <= 0 and action == "payment":
-            messages.warning(request, "Enter an amount above 0.")
+            messages.warning(request, gettext("Enter an amount above 0."))
         else:
             if amount > 0:
                 Payment.objects.create(order=order, provider="manual", method=method, currency=order.currency,
@@ -438,7 +445,7 @@ def order_action(request, pk):
                                                                "city", "country")}
         code = f["country"].upper()[:2]
         if not (f["point_name"] and f["line1"] and f["postal_code"] and f["city"] and len(code) == 2):
-            messages.warning(request, "Fill in the point name, street, postcode, city and country code.")
+            messages.warning(request, gettext("Fill in the point name, street, postcode, city and country code."))
         else:
             country, _ = Country.objects.get_or_create(code=code, defaults={"name": code})
             buyer = order.billing_address
@@ -448,7 +455,7 @@ def order_action(request, pk):
                 phone=buyer.phone if buyer else "")
             order.pickup_point_id = f["point_id"][:60]
             order.save(update_fields=["shipping_address", "pickup_point_id", "updated_at"])
-            messages.success(request, f"Pick-up point saved: {f['point_name']}, {f['city']}.")
+            messages.success(request, gettext("Pick-up point saved: {f}, {f2}.").format(f=f['point_name'], f2=f['city']))
     elif action == "add_note":
         from .models import OrderMessage
 
@@ -457,23 +464,23 @@ def order_action(request, pk):
             OrderMessage.objects.create(order=order, kind=OrderMessage.Kind.INTERNAL, body=text[:5000],
                                         author=request.user.get_username()[:100], user=request.user,
                                         at=timezone.now())
-            messages.success(request, "Internal note added. It shows while picking this order.")
+            messages.success(request, gettext("Internal note added. It shows while picking this order."))
     elif action == "delete_note":
         from .models import OrderMessage
 
         OrderMessage.objects.filter(order=order, kind=OrderMessage.Kind.INTERNAL,
                                     pk=_int(request.POST.get("note_id"))).delete()
-        messages.success(request, "Internal note removed.")
+        messages.success(request, gettext("Internal note removed."))
     elif action == "hold":
         reason = request.POST.get("reason", "").strip()[:200] or "Pre-order"
         order.hold_reason = reason
         order.hold_until = request.POST.get("until") or None
         order.save(update_fields=["hold_reason", "hold_until", "updated_at"])
-        messages.success(request, f"Order #{order.number} is on hold: {reason}.")
+        messages.success(request, gettext("Order #{number} is on hold: {reason}.").format(number=order.number, reason=reason))
     elif action == "release":
         order.hold_reason, order.hold_until = "", None
         order.save(update_fields=["hold_reason", "hold_until", "updated_at"])
-        messages.success(request, f"Order #{order.number} released: it can be picked.")
+        messages.success(request, gettext("Order #{number} released: it can be picked.").format(number=order.number))
     elif action == "relink":
         from .order_import import relink_order
 
@@ -493,13 +500,12 @@ def order_action(request, pk):
             price = None
         batch = _int(request.POST.get("batch")) or 1
         if lot is None or not qty or qty < 1 or price is None or price < 0:
-            messages.warning(request, "Choose an item, a quantity of 1 or more and a price.")
+            messages.warning(request, gettext("Choose an item, a quantity of 1 or more and a price."))
         else:
             OrderLine.objects.create(order=order, lot=lot, quantity=qty, unit_price=price, batch=batch,
                                      description=(lot.item.name or lot.item.number)[:300],
                                      remote={"added_by": request.user.username})
-            messages.success(request, f"Added {qty} × {lot.item.number} to batch {batch}. "
-                             f"Add it on {order.channel} too, so the buyer is charged.")
+            messages.success(request, gettext("Added {qty} × {number} to batch {batch}. Add it on {channel} too, so the buyer is charged.").format(qty=qty, number=lot.item.number, batch=batch, channel=order.channel))
     elif action == "pull":
         from apps.channels.credentials import MissingCredentials
         from apps.channels.http import ChannelUnavailable
@@ -508,9 +514,9 @@ def order_action(request, pk):
 
         try:
             refresh_order(order)
-            messages.success(request, f"Order read again from {order.channel}.")
+            messages.success(request, gettext("Order read again from {channel}.").format(channel=order.channel))
         except (ChannelUnavailable, MissingCredentials, NotImplementedError) as exc:
-            messages.warning(request, f"Couldn't read the order from {order.channel}: {exc}")
+            messages.warning(request, gettext("Couldn't read the order from {channel}: {exc}").format(channel=order.channel, exc=exc))
     elif action == "cancel":
         from .order_import import cancel_order
 
@@ -520,21 +526,21 @@ def order_action(request, pk):
     elif action == "archive":
         order.archived_at = timezone.now()
         order.save(update_fields=["archived_at", "updated_at"])
-        messages.success(request, f"Order #{order.number} archived.")
+        messages.success(request, gettext("Order #{number} archived.").format(number=order.number))
         return redirect("sales:orders")
     elif action == "pack":
         if picking.mark_packed([order]):
-            messages.success(request, f"Order #{order.number} packed.")
+            messages.success(request, gettext("Order #{number} packed.").format(number=order.number))
     elif action == "ship":
         weight = request.POST.get("weight_g") or None
         if picking.mark_shipped([order], tracking_number=request.POST.get("tracking", "").strip(),
                                 carrier=request.POST.get("carrier", "").strip()):
             if weight:
                 Shipment.objects.filter(order=order).order_by("-id").update(weight_g=int(weight))
-            messages.success(request, f"Order #{order.number} shipped.")
+            messages.success(request, gettext("Order #{number} shipped.").format(number=order.number))
     elif action == "unpick":
         picker.unpick(order)
-        messages.success(request, f"Order #{order.number} set back to nothing picked.")
+        messages.success(request, gettext("Order #{number} set back to nothing picked.").format(number=order.number))
     return redirect("sales:order", pk=order.pk)
 
 
@@ -581,11 +587,11 @@ def status(request):
                 detail=(now.detail if now else request.POST.get("detail", ""))[:2000],
                 change=(now.change if now else "")[:200],
                 note=request.POST.get("note", "").strip()[:300], ignored_by=request.user)
-            messages.success(request, "Alert ignored. You find it under Ignored alerts.")
+            messages.success(request, gettext("Alert ignored. You find it under Ignored alerts."))
         elif request.POST.get("action") == "restore":
             IgnoredAlert.objects.filter(pk=request.POST.get("pk"), cleared_at__isnull=True).update(
                 cleared_at=timezone.now(), cleared_reason="restored")
-            messages.success(request, "Alert shown again.")
+            messages.success(request, gettext("Alert shown again."))
         return redirect(reverse("sales:status") + ("#ignored" if request.POST.get("action") == "restore" else "#problems"))
     ctx = _status_context()
     return render(request, "sales/status.html", {
@@ -666,7 +672,7 @@ def status_besync(request):
         inc = Incident.objects.filter(pk=form.get("pk")).first() if form.get("pk") else Incident()
         if form.get("action") == "delete" and inc.pk:
             inc.delete()
-            messages.success(request, "Note deleted.")
+            messages.success(request, gettext("Note deleted."))
             return redirect(reverse("sales:status_besync") + "#incidents")
         inc.kind = form.get("kind") if form.get("kind") in Incident.Kind.values else Incident.Kind.INCIDENT
         inc.state = form.get("state") if form.get("state") in Incident.State.values else Incident.State.INVESTIGATING
@@ -685,11 +691,11 @@ def status_besync(request):
         if inc.state == Incident.State.RESOLVED and not inc.ends_at:
             inc.ends_at = timezone.now()
         if not inc.title:
-            messages.error(request, "Give the note a title.")
+            messages.error(request, gettext("Give the note a title."))
         else:
             inc.created_by = inc.created_by or request.user
             inc.save()
-            messages.success(request, "Note saved: every shop sees it on this tab and on the home page.")
+            messages.success(request, gettext("Note saved: every shop sees it on this tab and on the home page."))
         return redirect(reverse("sales:status_besync") + "#incidents")
     from apps.core.version import NAME, VERSION
 
