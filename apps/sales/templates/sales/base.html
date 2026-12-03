@@ -103,6 +103,17 @@
     .usermenu { margin-left:auto; } .usermenu .name { display:none; }
     main { padding:16px 12px 32px; } .pagehead h1 { font-size:24px; }
   }
+  /* Info balloon: <span class="info" tabindex="0">i<span class="tip">text</span></span>; hover, focus or tap */
+  .info { position:relative; display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border-radius:50%;
+    background:var(--ink); color:#fff; font:700 11px/1 var(--title); font-style:normal; cursor:help; vertical-align:1px; flex:none; }
+  .info:focus { outline:2px solid var(--yellow); outline-offset:1px; }
+  .info .tip { display:none; position:absolute; z-index:30; left:50%; top:calc(100% + 8px); transform:translateX(-50%); width:min(290px, 80vw);
+    background:#fff; color:var(--ink); border:2px solid var(--ink); border-radius:var(--brick-sm); padding:10px 12px; box-shadow:4px 4px 0 var(--yellow);
+    font:400 13px/1.45 "Nunito", system-ui, sans-serif; text-align:left; white-space:normal; cursor:auto; }
+  .info .tip b { font-family:var(--title); }
+  .info .tip::before { content:""; position:absolute; top:-7px; left:50%; margin-left:-6px; border:6px solid transparent; border-top:0; border-bottom-color:var(--ink); }
+  .info:hover .tip, .info:focus .tip, .info:focus-within .tip { display:block; }
+  .info.left .tip { left:auto; right:-8px; transform:none; } .info.left .tip::before { left:auto; right:10px; }
 </style>
 {% block head %}{% endblock %}
 </head>
