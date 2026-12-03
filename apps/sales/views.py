@@ -638,7 +638,7 @@ def status_trends(request):
     ctx = _status_context()
     return render(request, "sales/status_trends.html", {
         "down": ctx["down"], "problems": ctx["problems"], "bad_problems": ctx["bad_problems"],
-        "late_jobs": ctx["late_jobs"],
+        "late_jobs": ctx["late_jobs"], "shop": trends.shop_trends(period),
         "rows": [trends.trends(ch, period) for ch in
                  Channel.objects.exclude(kind__in=HIDDEN_KINDS).exclude(mode=Channel.Mode.PAUSED).order_by("name")],
         "period": period if period in ("month", "quarter", "year") else "month",

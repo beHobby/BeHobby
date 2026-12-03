@@ -12,7 +12,8 @@
   .tm .top b { font-family:var(--title); font-size:19px; }
   .mk { width:32px; height:32px; border-radius:var(--brick-sm); display:inline-flex; align-items:center; justify-content:center; font-family:var(--title); font-weight:700; font-size:12px; color:#fff; flex:none; }
   .mk.bricklink { background:#f2b705; color:var(--ink); } .mk.brickowl { background:#2f6fd1; } .mk.woocommerce { background:#7f54b3; } .mk.other { background:#6b7280; }
-  .charts { display:grid; grid-template-columns:repeat(3, 1fr); gap:22px; }
+  .charts { display:grid; grid-template-columns:repeat(3, 1fr); gap:26px 22px; }
+  .tm .top .small { margin-left:auto; text-align:right; }
   .ch h3 { margin:0; font-size:15px; display:flex; align-items:center; gap:6px; }
   .ch .big { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; margin:4px 0 8px; }
   .ch .big b { font-family:var(--title); font-size:26px; } .ch .big span { font-size:13px; color:var(--muted); }
@@ -38,8 +39,25 @@
 {% block content %}
 {% include "sales/_status_tabs.html" with active="trends" %}
 <div class="tbar">
-  <p>How each marketplace evolves: how fast its home page answers, how many API calls BeSync makes, and how many differences the nightly check finds. Each number compares with the {{ period }} before.{% if period == "year" %} A year is shown week by week.{% endif %}</p>
+  <p>How your stock and sales evolve, and per marketplace: how fast its home page answers, how many API calls BeSync makes, and how many differences the nightly check finds. Each number compares with the {{ period }} before.{% if period == "year" %} A year is shown week by week.{% endif %}</p>
   <nav class="periods" aria-label="Period">{% for key, label in periods %}<a href="?period={{ key }}"{% if period == key %} class="on"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+</div>
+
+<div class="card tm">
+  <div class="top"><span class="mk other">🧱</span><b>Your stock and sales</b><span class="small muted">{% if shop.first_snapshot and shop.first_snapshot > shop.first %}Stock and sales are kept every night since {{ shop.first_snapshot|date:"j M Y" }}, with no end date.{% else %}Stock and sales are kept every night, with no end date.{% endif %}</span></div>
+  <div class="charts">
+    {% with w=shop.weekly f=shop.first %}
+    {% include "sales/_tchart.html" with title="Stock at selling price" tip="The value of everything in stock at the lot prices, incl. VAT, at the end of each day (a week: its last day). The trend compares with the end of the period before." s=shop.sell unit="€" sub="in stock" what="in stock" weekly=w first=f %}
+    {% include "sales/_tchart.html" with title="Units in stock" tip="All units in stock at the end of each day (a week: its last day)." s=shop.units sub="units" what="units" weekly=w first=f %}
+    {% include "sales/_tchart.html" with title="Lots in stock" tip="Lots with at least one unit in stock at the end of each day (a week: its last day)." s=shop.lots sub="lots" what="lots" weekly=w first=f left=1 %}
+    {% include "sales/_tchart.html" with title="Stock at cost" tip="The cost of everything in stock, excl. VAT, for the units whose cost is known, at the end of each day (a week: its last day)." s=shop.cost unit="€" sub="excl. VAT" what="at cost" weekly=w first=f %}
+    {% include "sales/_tchart.html" with title="Different items" tip="How many different catalogue items (part numbers, sets, minifigs) are in stock, whatever their colour or condition." s=shop.items sub="items" what="items" weekly=w first=f %}
+    {% include "sales/_tchart.html" with title="Average sales per day" tip="This month's sales so far divided by the days of the month so far, as it stood each night: the same number as on the home page. The trend compares with the end of the period before." s=shop.per_day unit="€" sub="a day, this month" what="a day" weekly=w first=f left=1 %}
+    {% include "sales/_tchart.html" with title="Orders" tip="Orders placed on every marketplace, cancelled ones left out, per day (a year: per week). The big number is the period's total, compared with the period before." s=shop.orders sub="in this period" what="orders" weekly=w first=f %}
+    {% include "sales/_tchart.html" with title="Units sold" tip="Units in those orders, per day (a year: per week)." s=shop.sold sub="in this period" what="units" weekly=w first=f %}
+    {% include "sales/_tchart.html" with title="Sales" tip="The value of those orders in EUR, items only, as the buyers paid them (incl. VAT), per day (a year: per week)." s=shop.revenue unit="€" sub="in this period" what="sold" weekly=w first=f left=1 %}
+    {% endwith %}
+  </div>
 </div>
 
 {% for t in rows %}

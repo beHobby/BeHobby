@@ -133,3 +133,88 @@ def trends(channel: Channel, period: str = "month") -> dict:
             "diffs_top": diffs_top, "budget": channel.daily_call_budget,
             "budget_pct": round(100 * channel.daily_call_budget / calls_top, 1) if channel.daily_call_budget else None,
             "kind_labels": CHECK_KINDS, **nums}
+
+
+def _shop_days(first, last, tz):
+    """Per day: stock snapshot (levels) and orders / items sold / revenue (EUR) placed that day."""
+    from django.db.models import DecimalField, ExpressionWrapper, F, Sum
+
+    from apps.inventory.models import StockSnapshot
+    from apps.sales.models import OrderLine, SalesOrder
+
+    start = datetime.combine(first, dtime.min, tzinfo=tz)
+    end = datetime.combine(last + timedelta(days=1), dtime.min, tzinfo=tz)
+    snaps = {s.day: s for s in StockSnapshot.objects.filter(day__gte=first, day__lte=last)}
+    orders = SalesOrder.objects.filter(ordered_at__gte=start, ordered_at__lt=end).exclude(
+        status=SalesOrder.Status.CANCELLED)
+    per_order = _per_day(orders, "ordered_at", tz, n=Count("id"))
+    money = DecimalField(max_digits=16, decimal_places=4)
+    lines = _per_day(OrderLine.objects.filter(order__in=orders), "order__ordered_at", tz,
+                     units=Sum("quantity"),
+                     eur=Sum(ExpressionWrapper(F("unit_price") * F("quantity") * F("order__fx_rate"), output_field=money)))
+    out, d = [], first
+    while d <= last:
+        s, o, li = snaps.get(d), per_order.get(d), lines.get(d)
+        row = {"day": d, "lots": s.lots if s else None, "items": s.items if s else None,
+               "units": s.units if s else None, "sell": float(s.sell_value) if s else None,
+               "cost": float(s.cost_value) if s else None,
+               "per_day": float(s.revenue_per_day) if s else None}
+        if s:  # sales as frozen in that night's snapshot
+            row.update(orders=s.orders, sold=s.units_sold, revenue=float(s.revenue))
+        else:  # before the first snapshot: counted from the orders
+            row.update(orders=o["n"] if o else 0, sold=(li["units"] or 0) if li else 0,
+                       revenue=float(li["eur"] or 0) if li else 0.0)
+        out.append(row)
+        d += timedelta(days=1)
+    return out
+
+
+LEVELS = ("lots", "items", "units", "sell", "cost", "per_day")
+FLOWS = ("orders", "sold", "revenue")
+
+
+def _shop_weekly(days):
+    weeks = []
+    for d in days:
+        monday = d["day"] - timedelta(days=d["day"].weekday())
+        if not weeks or weeks[-1]["day"] != monday:
+            weeks.append({"day": monday, **{k: None for k in LEVELS}, **{k: 0 for k in FLOWS}})
+        w = weeks[-1]
+        for k in LEVELS:  # stock: the last known level of the week
+            if d[k] is not None:
+                w[k] = d[k]
+        for k in FLOWS:  # sales: the week's total
+            w[k] += d[k]
+    return weeks
+
+
+def shop_trends(period: str = "month") -> dict:
+    """Stock and sales over the period: stock levels from the daily snapshots (kept with no end date) and
+    sales from the orders, each compared with the period before."""
+    from apps.inventory.snapshot import take
+
+    take()  # today so far; the night run writes the full day
+    period = period if period in PERIODS else "month"
+    tz = timezone.get_current_timezone()
+    today = timezone.localdate()
+    n = PERIODS[period]
+    first = today - timedelta(days=n - 1)
+    days = _shop_days(first - timedelta(days=n), today, tz)
+    before, days = days[:n], days[n:]
+    points = _shop_weekly(days) if period == "year" else days
+    out = {"period": period, "weekly": period == "year", "first": first}
+    for k in LEVELS:  # level now vs the last level of the period before
+        bars, top = _bars(points, k)
+        now = next((d[k] for d in reversed(days) if d[k] is not None), None)
+        was = next((d[k] for d in reversed(before) if d[k] is not None), None)
+        start = next((d[k] for d in days if d[k] is not None), None)
+        out[k] = {"bars": bars, "top": top, "now": now, "trend": _trend(now, was if was is not None else None, False),
+                  "since": None if was is not None or start in (None, now) else _trend(now, start, False),
+                  "known": sum(1 for d in days if d[k] is not None)}
+    for k in FLOWS:  # total over the period vs the period before
+        bars, top = _bars(points, k)
+        total, total_before = sum(d[k] for d in days), sum(d[k] for d in before)
+        out[k] = {"bars": bars, "top": top, "now": total, "trend": _trend(total, total_before, False),
+                  "since": None}
+    out["first_snapshot"] = next((d["day"] for d in days if d["units"] is not None), None)
+    return out

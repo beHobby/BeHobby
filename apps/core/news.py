@@ -6,8 +6,9 @@ from datetime import date
 
 NEWS = [
     (date(2026, 12, 3), "Trends",
-     "Status › Trends: per marketplace, the home page answer time, the API calls per day and the differences of "
-     "the nightly check, by month, quarter or year, compared with the period before.", "sales:status_trends", ()),
+     "Status › Trends: your stock and sales (value, units, lots, orders, revenue, average per day), and per "
+     "marketplace the home page answer time, the API calls and the nightly check differences, by month, quarter "
+     "or year, compared with the period before. Stock and sales are kept every night, with no end date.", "sales:status_trends", ()),
     (date(2026, 12, 3), "A year of website history",
      "BeSync now keeps a year of website checks. The history page shows them per month, quarter or year, with "
      "the uptime and outages of the chosen period.", "sales:status", ()),
