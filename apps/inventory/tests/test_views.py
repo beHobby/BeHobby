@@ -174,6 +174,7 @@ def test_market_panel_from_cache(staff, stock, monkeypatch):
     venator = page.context["in_sets"][1]
     assert (venator["name"], venator["in_stock"]) == ("Venator (UCS)", 3)  # BrickLink's &#40; unescaped; 3 units over 2 batches
     assert "3 in stock" in page.content.decode()
+    assert venator["color"] is None  # sets have no colour; parts show theirs
     assert [r["no"] for r in page.context["in_minifigs"]] == ["sw0001a"]
 
 
@@ -292,3 +293,20 @@ def test_prices_say_incl_vat_and_costs_excl_vat(staff, stock, settings):
     assert "Price <span class=\"vat\">incl. VAT</span>" in page and "Unit cost <span class=\"vat\">excl. VAT</span>" in page
     settings.SHOP_VAT_RATE = "6"
     assert round(excl_vat(Decimal("10.60")), 2) == Decimal("10.00")
+
+
+def test_contains_tab_shows_colour_and_pieces_in_stock(staff, stock):
+    from django.utils import timezone
+
+    from apps.channels.models import MarketInfo
+
+    s = stock["set"]
+    for kind, data in (("supersets", []), ("subsets", [{"match_no": 0, "entries": [
+            {"item": {"type": "PART", "no": "3001", "name": "Brick 2 x 4"}, "color_id": 11, "quantity": 7}]}])):
+        MarketInfo.objects.create(item=s.item, color_id=0, condition="", kind=kind, market="",
+                                  data=data, fetched_at=timezone.now())
+    page = staff.get(reverse("inventory:lot", args=[s.pk]))
+    part = page.context["contains_list"][0]
+    assert (part["color"].name, part["in_stock"], part["lot"]) == ("Black", 100, stock["part"].pk)
+    html = page.content.decode()
+    assert "100 in stock" in html and '<span class="rcol">' in html
