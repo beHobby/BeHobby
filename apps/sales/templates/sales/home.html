@@ -1,8 +1,11 @@
 {% extends "sales/base.html" %}
 {% load sales_tags %}
 {% block title %}Home{% endblock %}
-{% block header %}<h1>{{ hello }}, {{ request.user.get_username }}</h1><span class="muted small">{{ now|date:"l j F Y" }}</span>{% endblock %}
+{% block header %}{% if shop.logo %}<div class="shoplogo"><img src="{% url 'shop_logo' %}?v={{ shop.updated_at|date:'U' }}" alt="{{ shop.name|default:'Shop logo' }}"></div>{% elif shop.name %}<div class="shoplogo"><span class="shopname">{{ shop.name }}</span></div>{% endif %}<h1>{{ hello }}, {{ request.user.get_username }}</h1><span class="muted small">{{ now|date:"l j F Y" }}</span>{% endblock %}
 {% block head %}<style>
+  .shoplogo { flex-basis:100%; display:flex; justify-content:center; margin:0 0 6px; }
+  .shoplogo img { max-width:min(400px, 100%); max-height:150px; }
+  .shoplogo .shopname { font-family:var(--title); font-weight:700; font-size:34px; }
   .hgrid { display:grid; grid-template-columns:2fr 1fr; gap:18px; align-items:start; }
   .hsec { display:flex; align-items:baseline; gap:10px; margin:0 0 10px; } .hsec h2 { margin:0; font-size:21px; flex:1; }
   .hsec a { font-size:14px; }
@@ -42,6 +45,7 @@
   @media (max-width:900px) { .hgrid { grid-template-columns:1fr; } }
 </style>{% endblock %}
 {% block content %}
+{% if not shop.logo %}<p class="small muted" style="text-align:center;margin:-8px 0 14px"><a href="{% url 'sales:settings' %}#shop">＋ Add your shop's logo</a> to show it here.</p>{% endif %}
 <div class="nums">
   <a class="card num{% if to_pick %} hot{% endif %}" href="{% url 'sales:picker' %}"><b>{{ to_pick }}</b><span>order{{ to_pick|pluralize }} to pick</span>{% if packed %}<em>{{ packed }} packed, to ship</em>{% endif %}</a>
   <a class="card num" href="{% url 'sales:orders' %}"><b>{{ today }}</b><span>new order{{ today|pluralize }} today</span>{% if unpaid %}<em>{{ unpaid }} awaiting payment</em>{% endif %}</a>
@@ -60,7 +64,7 @@
     <a class="card menu" href="{% url 'inventory:add' %}"><span class="ic">➕</span><b>Add stock</b><small>Import a BrickStore file and put it in stock.</small></a>
     <a class="card menu" href="{% url 'inventory:purchases' %}"><span class="ic">🧾</span><b>Purchases</b><small>What you bought, from whom, and at what cost.</small></a>
     <a class="card menu" href="{% url 'sales:status' %}">{% if problems %}<span class="cnt">{{ problems|length }}</span>{% endif %}<span class="ic">🚦</span><b>Status</b><small>Marketplaces, syncs, checks and problems to tackle.</small></a>
-    <a class="card menu" href="{% url 'sales:settings' %}"><span class="ic">⚙️</span><b>Settings</b><small>Your preferences, marketplace pricing and the price formula.</small></a>
+    <a class="card menu" href="{% url 'sales:settings' %}"><span class="ic">⚙️</span><b>Settings</b><small>Your preferences, your shop and logo, marketplace pricing and the price formula.</small></a>
     <a class="card menu" href="{% url 'admin:index' %}"><span class="ic">🛠️</span><b>Admin</b><small>Marketplaces, users and the raw data.</small></a>
     <div class="card menu soon"><span class="tag">Soon</span><span class="ic">🏪</span><b>Storefront</b><small>Your own shop, fed by BeSync.</small></div>
     <div class="card menu soon"><span class="tag">Soon</span><span class="ic">📈</span><b>Insight</b><small>Sales, margins and sell-through over time.</small></div>

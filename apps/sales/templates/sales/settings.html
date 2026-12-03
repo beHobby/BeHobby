@@ -12,6 +12,12 @@
   .pct span { display:flex; align-items:center; padding:0 12px; border:2px solid #CFC9BA; border-left:0; border-radius:0 10px 10px 0; background:#FAF8F3; }
   .two { display:grid; grid-template-columns:260px 1fr; gap:24px; } @media (max-width:760px) { .two { grid-template-columns:1fr; } }
   .two h2 { margin-top:0; }
+  .sgrid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px 14px; margin-bottom:8px; }
+  .sgrid label { display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:700; color:var(--muted); }
+  .sgrid label.wide { grid-column:span 3; } .sgrid input { font:inherit; font-weight:400; color:var(--ink); width:100%; }
+  @media (max-width:760px) { .sgrid { grid-template-columns:1fr; } .sgrid label.wide { grid-column:auto; } }
+  .logoprev { display:flex; align-items:center; justify-content:center; min-height:110px; padding:12px; margin:6px 0 12px; border:2px dashed var(--line); border-radius:var(--brick-sm); background:#fff; max-width:420px; }
+  .logoprev img { max-width:400px; max-height:150px; }
 </style>{% endblock %}
 {% block content %}
 {% include "sales/_settings_tabs.html" with active="prefs" %}
@@ -39,6 +45,38 @@
 </form>
 <p class="small muted">The settings above are yours only; each user sets their own.</p>
 </section>
+<section class="tab" id="tab-shop" hidden>
+<form method="post" enctype="multipart/form-data" class="card two">{% csrf_token %}<input type="hidden" name="action" value="shop">
+  <div><h2>My shop</h2><p class="small muted">Your logo shows in the middle of the home page, above the greeting. Your details and contacts are used on packing lists, and later on invoices and buyer e-mails.</p>
+    <p class="small muted">Shop-wide: every user sees it. PNG, JPEG, WebP or GIF up to 2 MB; BeSync shrinks it to fit 800 × 300 px. A logo with a transparent background looks best.</p></div>
+  <div>
+    <h3 style="margin-top:0">Logo</h3>
+    <div class="logoprev">{% if shop.logo %}<img src="{% url 'shop_logo' %}?v={{ shop.updated_at|date:'U' }}" alt="{{ shop.name|default:'Shop logo' }}">{% else %}<span class="muted small">No logo yet</span>{% endif %}</div>
+    <p><label>{% if shop.logo %}Replace the logo{% else %}Logo{% endif %}<br><input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/gif"></label></p>
+    {% if shop.logo %}<p><label><input type="checkbox" name="remove_logo" value="1"> Remove the logo</label></p>{% endif %}
+    <h3>Shop details</h3>
+    <div class="sgrid">
+      <label class="wide">Shop name<input type="text" name="name" value="{{ shop.name }}" maxlength="100" placeholder="e.g. BeHobby"></label>
+      <label class="wide">Company or owner name<input type="text" name="legal_name" value="{{ shop.legal_name }}" maxlength="150"></label>
+      <label class="wide">Street and number<input type="text" name="street" value="{{ shop.street }}" maxlength="150"></label>
+      <label>Postcode<input type="text" name="postcode" value="{{ shop.postcode }}" maxlength="20"></label>
+      <label>City<input type="text" name="city" value="{{ shop.city }}" maxlength="100"></label>
+      <label>Country<input type="text" name="country" value="{{ shop.country }}" maxlength="2" placeholder="BE"></label>
+      <label>VAT number<input type="text" name="vat_number" value="{{ shop.vat_number }}" maxlength="30" placeholder="BE0123456789"></label>
+      <label>Company number<input type="text" name="company_number" value="{{ shop.company_number }}" maxlength="30" placeholder="KBO / BCE"></label>
+      <label>IBAN<input type="text" name="iban" value="{{ shop.iban }}" maxlength="40"></label>
+    </div>
+    <h3>Contact</h3>
+    <div class="sgrid">
+      <label>E-mail<input type="email" name="email" value="{{ shop.email }}"></label>
+      <label>Phone<input type="tel" name="phone" value="{{ shop.phone }}" maxlength="40"></label>
+      <label class="wide">Website<input type="text" name="website" value="{{ shop.website }}" placeholder="https://behobby.com"></label>
+    </div>
+    <p class="small muted">Packing lists show the shop name, e-mail and website; invoices and buyer e-mails will use these details too.</p>
+    <button class="btn primary">Save my shop</button>
+  </div>
+</form>
+</section>
 <section class="tab" id="tab-marketplace-pricing" hidden>
 
 <form method="post" class="card two" id="marketplace-pricing">{% csrf_token %}<input type="hidden" name="action" value="marketplace_pricing">
@@ -54,7 +92,7 @@
 </section>
 <script>
   (function () {
-    const tabs = ["prefs", "marketplace-pricing"];
+    const tabs = ["prefs", "shop", "marketplace-pricing"];
     function show(name) {
       if (!tabs.includes(name)) name = "prefs";
       tabs.forEach(t => {

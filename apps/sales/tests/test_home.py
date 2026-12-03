@@ -37,3 +37,40 @@ def test_price_formula_is_a_settings_tab(client, django_user_model, stock):
     assert "<b>Price formula</b>" not in client.get("/").content.decode()  # no menu tile of its own
     stock_html = client.get(reverse("inventory:list")).content.decode()
     assert f'href="{reverse("inventory:pricing")}"' not in stock_html.split('class="subnav"')[1].split("</nav>")[0]
+
+
+def test_shop_logo_and_details(client, django_user_model, stock):
+    import io
+
+    from PIL import Image
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.core.models import ShopProfile
+
+    client.force_login(django_user_model.objects.create_user("yves", password="x", is_staff=True, is_superuser=True))
+    assert "Add your shop's logo" in client.get("/").content.decode()
+    buf = io.BytesIO()
+    Image.new("RGB", (1600, 400), "yellow").save(buf, "JPEG")
+    logo = SimpleUploadedFile("logo.jpg", buf.getvalue(), content_type="image/jpeg")
+    resp = client.post(reverse("sales:settings"), {"action": "shop", "name": "BeHobby", "email": "info@example.com",
+                                                   "website": "behobby.com", "vat_number": "be0123456789",
+                                                   "street": "Kerkstraat 1", "postcode": "2000", "city": "Antwerpen",
+                                                   "country": "be", "logo": logo})
+    assert resp.status_code == 302 and resp["Location"].endswith("#shop")
+    shop = ShopProfile.current()
+    assert (shop.website, shop.vat_number, shop.country) == ("https://behobby.com", "BE0123456789", "BE")
+    img = Image.open(io.BytesIO(bytes(shop.logo)))
+    assert img.format == "PNG" and img.size == (800, 200)  # shrunk to fit 800 x 300
+    html = client.get("/").content.decode()
+    assert f'src="{reverse("shop_logo")}?v=' in html and "Add your shop's logo" not in html
+    assert client.get(reverse("shop_logo"))["Content-Type"] == "image/png"
+    assert 'value="Kerkstraat 1"' in client.get(reverse("sales:settings")).content.decode()
+    # not an image: refused, the old logo stays
+    client.post(reverse("sales:settings"), {"action": "shop", "name": "BeHobby",
+                                            "logo": SimpleUploadedFile("x.png", b"<svg></svg>")})
+    assert ShopProfile.current().logo
+    # a bad e-mail is refused
+    client.post(reverse("sales:settings"), {"action": "shop", "name": "X", "email": "not-an-email"})
+    assert ShopProfile.current().name == "BeHobby"
+    client.post(reverse("sales:settings"), {"action": "shop", "name": "BeHobby", "remove_logo": "1"})
+    assert not ShopProfile.current().logo and client.get(reverse("shop_logo")).status_code == 404

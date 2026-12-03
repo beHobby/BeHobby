@@ -183,7 +183,33 @@ def picker_settings(request):
 
     from apps.channels import pricing as channel_pricing
 
+    from apps.core.models import ShopProfile
+
     prefs = picker.settings_for(request.user)
+    shop = ShopProfile.current()
+    if request.method == "POST" and request.POST.get("action") == "shop":
+        from django.core.exceptions import ValidationError
+
+        for f in ShopProfile.DETAILS:
+            value = request.POST.get(f, "").strip()
+            setattr(shop, f, value.upper() if f in ("country", "iban", "vat_number") else value)
+        if shop.website and "://" not in shop.website:
+            shop.website = "https://" + shop.website
+        try:
+            shop.full_clean(exclude=["logo", "logo_type"])
+            if request.POST.get("remove_logo"):
+                shop.clear_logo()
+            elif request.FILES.get("logo"):
+                shop.set_logo(request.FILES["logo"])
+        except ValidationError as exc:
+            messages.warning(request, "Not saved: " + "; ".join(
+                f"{ShopProfile._meta.get_field(f).verbose_name}: {' '.join(e)}" for f, e in exc.message_dict.items()))
+        except ValueError as exc:
+            messages.warning(request, str(exc))
+        else:
+            shop.save()
+            messages.success(request, "Shop saved.")
+        return redirect(reverse("sales:settings") + "#shop")
     if request.method == "POST" and request.POST.get("action") == "marketplace_pricing":
         try:
             changed = channel_pricing.set_percentages(
@@ -209,7 +235,7 @@ def picker_settings(request):
         return redirect(request.POST.get("next") or "sales:orders")
     return render(request, "sales/settings.html", {
         "prefs": prefs, "Labels": PickerSettings.Labels, "Confirm": PickerSettings.Confirm,
-        "markets": MARKETS, "marketplaces": channel_pricing.percentages(),
+        "markets": MARKETS, "marketplaces": channel_pricing.percentages(), "shop": shop,
         "next": request.GET.get("next", "")})
 
 
@@ -571,7 +597,10 @@ def home(request):
     shown, _ = st.split_ignored(st.problems(channels, st.timeline()))
     now = timezone.localtime()
     hello = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 18 else "Good evening"
+    from apps.core.models import ShopProfile
+
     return render(request, "sales/home.html", {
+        "shop": ShopProfile.current(),
         "hello": hello, "now": now, "month": _month_stats(),
         "to_pick": by_status.get(S.TO_PICK, 0), "unpaid": by_status.get(S.AWAITING_PAYMENT, 0),
         "packed": by_status.get(S.PACKED, 0), "stock": stock,
@@ -579,3 +608,19 @@ def home(request):
         "channels": channels, "problems": shown, "bad_problems": sum(1 for p in shown if p.level == "bad"),
         "recent": SalesOrder.objects.select_related("channel").order_by("-ordered_at")[:6],
         "news": latest(6), "lots_total": Lot.objects.count()})
+
+
+@staff_member_required
+def shop_logo(request):
+    """The shop's logo (Settings > My shop). The URL carries ?v=<last change>, so browsers may keep it a year."""
+    from django.http import Http404, HttpResponse
+
+    from apps.core.models import ShopProfile
+
+    shop = ShopProfile.current()
+    if not shop.logo:
+        raise Http404
+    resp = HttpResponse(bytes(shop.logo), content_type=shop.logo_type or "image/png")
+    resp["Cache-Control"] = "private, max-age=31536000, immutable"
+    resp["X-Content-Type-Options"] = "nosniff"
+    return resp

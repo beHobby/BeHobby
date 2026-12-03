@@ -101,3 +101,63 @@ class AuditLog(models.Model):
     class Meta:
         ordering = ["-at"]
         indexes = [models.Index(fields=["object_type", "object_id"])]
+
+
+class ShopProfile(TimeStamped):
+    """The shop using BeSync: its name and logo, shown on the home page. One row; the shop edits it in
+    Settings > My shop. The logo is kept in the database (small, resized on upload), so it needs no file storage."""
+
+    name = models.CharField(max_length=100, blank=True, help_text="The name buyers know, e.g. BeHobby")
+    legal_name = models.CharField(max_length=150, blank=True, help_text="Company or owner name for invoices")
+    street = models.CharField(max_length=150, blank=True)
+    postcode = models.CharField(max_length=20, blank=True)
+    city = models.CharField(max_length=100, blank=True)
+    country = models.CharField(max_length=2, blank=True, default="BE", help_text="ISO code, e.g. BE")
+    vat_number = models.CharField(max_length=30, blank=True)
+    company_number = models.CharField(max_length=30, blank=True, help_text="e.g. the KBO/BCE number")
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    website = models.URLField(blank=True)
+    iban = models.CharField(max_length=40, blank=True, help_text="For bank transfers on invoices")
+    logo = models.BinaryField(null=True, blank=True, editable=False)
+    logo_type = models.CharField(max_length=30, blank=True)
+
+    MAX_UPLOAD = 2 * 1024 * 1024
+    MAX_SIZE = (800, 300)  # px, the logo is shown at most 400 x 150
+
+    @classmethod
+    def current(cls) -> "ShopProfile":
+        return cls.objects.order_by("pk").first() or cls.objects.create()
+
+    def set_logo(self, upload) -> None:
+        """Check and shrink an uploaded image (PNG, JPEG, WebP or GIF); raises ValueError with a readable reason."""
+        import io
+
+        from PIL import Image, UnidentifiedImageError
+
+        if upload.size > self.MAX_UPLOAD:
+            raise ValueError("The logo is too big: 2 MB at most.")
+        try:
+            img = Image.open(upload)
+            img.verify()
+            upload.seek(0)
+            img = Image.open(upload)
+        except (UnidentifiedImageError, OSError):
+            raise ValueError("That file is not an image BeSync can read: use PNG, JPEG, WebP or GIF.")
+        if img.format not in ("PNG", "JPEG", "WEBP", "GIF"):
+            raise ValueError("Use a PNG, JPEG, WebP or GIF image.")
+        img = img.convert("RGBA")
+        img.thumbnail(self.MAX_SIZE)
+        out = io.BytesIO()
+        img.save(out, "PNG", optimize=True)
+        self.logo, self.logo_type = out.getvalue(), "image/png"
+
+    DETAILS = ["name", "legal_name", "street", "postcode", "city", "country", "vat_number", "company_number",
+               "email", "phone", "website", "iban"]
+
+    def address_lines(self) -> list[str]:
+        return [x for x in (self.legal_name or self.name, self.street,
+                            " ".join(x for x in (self.postcode, self.city) if x), self.country) if x]
+
+    def clear_logo(self) -> None:
+        self.logo, self.logo_type = None, ""
