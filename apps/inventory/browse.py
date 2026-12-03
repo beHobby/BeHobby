@@ -18,10 +18,11 @@ SORTS = [("item", "Item number"), ("name", "Name"), ("color", "Colour"), ("cond"
          ("qty", "Pieces"), ("price", "Price"), ("cost", "Average cost"), ("markup", "On cost"),
          ("value", "Stock value"), ("bulk", "Bulk"), ("sale", "Sale %"), ("price_updated", "Price updated"),
          ("last_sold", "Last sold"), ("sold_days", "Last sold (days)"), ("sold_qty", "Sold qty (6 months)"),
-         ("new", "Newest")]
+         ("smart", "Smart price"), ("smart_diff", "Smart price vs your price"), ("avg6m", "6-month average"),
+         ("str", "Sell-through rate"), ("new", "Newest")]
 # The direction a column sorts in on the first click: numbers biggest first, text A to Z.
 DESC_FIRST = {"qty", "price", "cost", "markup", "value", "new", "bulk", "sale", "price_updated", "last_sold",
-              "sold_qty"}
+              "sold_qty", "smart", "smart_diff", "avg6m", "str"}
 SOLD_MONTHS = 6
 SKU = re.compile(r"^([SPMIGBOC])(\d.*)$", re.IGNORECASE)
 MONEY = DecimalField(max_digits=14, decimal_places=4)
@@ -50,6 +51,10 @@ class Filters:
     purchase: int | None = None  # purchase number
     note: str = ""  # text in the public comments or the private remarks
     has_note: str = ""  # "" any, "yes", "no"
+    smart: str = ""  # "" any, "higher" / "lower" than your price, "same", "none" (no suggestion)
+    smart_pct: Decimal | None = None  # with higher/lower: at least this many % away
+    str_min: int | None = None  # sell-through rate %
+    str_max: int | None = None
 
     @classmethod
     def from_request(cls, get) -> "Filters":
@@ -79,13 +84,21 @@ class Filters:
             purchase=_int(get.get("purchase")),
             note=get.get("note", "").strip()[:100],
             has_note=pick("has_note", ("yes", "no")),
+            smart=pick("smart", ("higher", "lower", "same", "none")),
+            smart_pct=_dec(get.get("smart_pct")),
+            str_min=_int(get.get("str_min")),
+            str_max=_int(get.get("str_max")),
         )
 
     @property
     def active(self) -> bool:
         return any([self.q, self.type, self.condition, self.location, self.stock != "in", self.listed, self.managed,
                     self.color is not None, self.category, self.qty_active, self.price_active, self.purchase,
-                    self.note_active])
+                    self.note_active, self.smart_active])
+
+    @property
+    def smart_active(self) -> bool:
+        return bool(self.smart) or self.str_min is not None or self.str_max is not None
 
     @property
     def desc(self) -> bool:
@@ -168,6 +181,20 @@ def lots(f: Filters):
         qs = qs.exclude(comments="", remarks="")
     elif f.has_note == "no":
         qs = qs.filter(comments="", remarks="")
+    if f.smart == "none":
+        qs = qs.filter(smart_price__isnull=True)
+    elif f.smart == "same":
+        qs = qs.filter(smart_price=F("price"))
+    elif f.smart in ("higher", "lower"):
+        factor = 1 + (f.smart_pct or 0) / 100 if f.smart == "higher" else 1 - min(f.smart_pct or 0, Decimal(100)) / 100
+        if f.smart == "higher":
+            qs = qs.filter(smart_price__gt=F("price")) if not f.smart_pct else qs.filter(smart_price__gte=F("price") * factor)
+        else:
+            qs = qs.filter(smart_price__lt=F("price")) if not f.smart_pct else qs.filter(smart_price__lte=F("price") * factor)
+    if f.str_min is not None:
+        qs = qs.filter(guide_str__gte=f.str_min)
+    if f.str_max is not None:
+        qs = qs.filter(guide_str__lte=f.str_max)
     if f.q or f.location:
         qs = Lot.objects.filter(pk__in=qs.values("pk"))  # the location join can repeat a lot; one row each
     qs = qs.annotate(
@@ -199,8 +226,15 @@ def lots(f: Filters):
         "last_sold": ["last_sold"],
         "sold_days": ["last_sold"],
         "sold_qty": ["sold_qty"],
+        "smart": ["smart_price"],
+        "smart_diff": ["smart_diff"],
+        "avg6m": ["guide_avg"],
+        "str": ["guide_str"],
         "new": ["created_at"],
     }[f.sort]
+    if f.sort == "smart_diff":
+        qs = qs.annotate(smart_diff=ExpressionWrapper((F("smart_price") - F("price")) / NullIf(F("price"), 0),
+                                                      output_field=MONEY))
     desc = f.desc
     if f.sort == "sold_days":
         desc = not desc  # fewest days ago = the most recent date
@@ -272,8 +306,9 @@ def page_extras(rows, needs: set[str]) -> None:
         from .models import PricingFormula
 
         prices = {lot.pk: (lot.price, lot.qty) for lot in rows}
-        suggestions = {s.lot.pk: s for s in repricing.run(PricingFormula.current(), lots=list(rows),
-                                                          ignore_lock=True).suggestions}
+        found = repricing.run(PricingFormula.current(), lots=list(rows), ignore_lock=True).suggestions
+        repricing.store([s for s in found if s.lot.qty], only_changed=True)  # keep the filters in step with what shows
+        suggestions = {s.lot.pk: s for s in found}
         for lot in rows:
             lot.price, lot.qty = prices[lot.pk]  # the run works on the same objects; keep what the list shows
             s = suggestions.get(lot.pk)

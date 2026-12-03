@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head>{% include "inventory/_phone_head.html" %}<title>Phone camera · BeSync</title>
+<style>
+  .shot { width:100%; max-height:46vh; object-fit:contain; background:#1A1A22; border-radius:14px; display:block; margin:12px 0; }
+  .hit { display:grid; grid-template-columns:56px 1fr; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+  .hit img { width:56px; height:48px; object-fit:contain; background:#fff; border-radius:6px; }
+  .hit .nm { font-weight:700; } .hit .sc { font-size:12.5px; color:var(--muted); } .hit .st { font-size:14px; margin-top:2px; }
+  .hit .st.have { color:var(--ok); font-weight:700; }
+  .row { display:flex; gap:8px; align-items:center; margin:10px 0; } .row select { flex:1; }
+  .paired { display:flex; align-items:center; gap:8px; font-size:14px; background:#E3F4E9; border:2px solid var(--ok); border-radius:12px; padding:8px 12px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--ok); flex:none; }
+</style></head>
+<body><header><b><span>Be</span>Sync</b> Phone camera</header>
+<main>
+  <div class="paired"><span class="dot"></span>Connected: the matches also show on your computer.</div>
+  <div class="row"><select id="kind" aria-label="What is in the photo">{% for v, l in kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+  <label class="btn" for="file">📷 Take a photo</label>
+  <input type="file" id="file" accept="image/*" capture="environment" hidden>
+  <img id="shot" class="shot" alt="" hidden>
+  <div id="out"><p class="muted">One item on a plain background works best. Each photo is sent to Brickognize and the result shows here and on the computer.</p></div>
+  <form id="f" hidden>{% csrf_token %}</form>
+</main>
+<script>
+  const out = document.getElementById('out'), shot = document.getElementById('shot');
+  function el(tag, attrs, ...kids) { const e = document.createElement(tag); Object.assign(e, attrs || {}); kids.forEach(k => e.append(k)); return e; }
+  function shrink(im) {
+    const scale = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * scale); c.height = Math.round(im.naturalHeight * scale);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    return new Promise(res => c.toBlob(b => res([b, c.toDataURL('image/jpeg', .8)]), 'image/jpeg', .85));
+  }
+  document.getElementById('file').addEventListener('change', e => {
+    const file = e.target.files[0]; if (!file) return; e.target.value = '';
+    const im = new Image();
+    im.onload = async () => {
+      const [blob, preview] = await shrink(im); URL.revokeObjectURL(im.src);
+      shot.src = preview; shot.hidden = false;
+      out.replaceChildren(el('p', {className: 'muted', textContent: 'Asking Brickognize…'}));
+      const data = new FormData(document.getElementById('f'));
+      data.append('photo', blob, 'photo.jpg'); data.append('kind', document.getElementById('kind').value);
+      try {
+        const r = await fetch(location.pathname, {method: 'POST', body: data, credentials: 'same-origin'});
+        const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+        if (!j.items.length) { out.replaceChildren(el('p', {className: 'muted', textContent: 'No match. Try closer, on a plain background.'})); return; }
+        out.replaceChildren(...j.items.slice(0, 5).map(it => {
+          const img = el('img', {alt: ''}); if (/^https:\/\//.test(it.image)) img.src = it.image;
+          return el('div', {className: 'hit'}, img, el('div', {},
+            el('div', {className: 'nm', textContent: it.name}),
+            el('div', {className: 'sc', textContent: it.sku + ' · ' + it.score + '% sure'}),
+            el('div', {className: 'st' + (it.lots ? ' have' : ''), textContent: it.lots ? 'In stock: ' + it.lots + ' lot' + (it.lots > 1 ? 's' : '') + ' · ' + it.units.toLocaleString() + ' pcs' : 'Not in stock'})));
+        }));
+      } catch (err) { out.replaceChildren(el('p', {className: 'err', textContent: err.message})); }
+    };
+    im.src = URL.createObjectURL(file);
+  });
+</script></body></html>

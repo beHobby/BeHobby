@@ -163,3 +163,41 @@ def test_smart_price_box_explains_the_steps_and_the_floor(client, django_user_mo
     html = client.get(reverse("inventory:lot", args=[part.pk])).content.decode()
     assert "Overstocked: 120 months of stock for sale, so -30%" in html and "€0.01</b>" in html
     assert "raised to your cost + VAT" in html and "the smart price is 40% lower" in html
+
+
+def test_smart_price_is_kept_on_the_lot_for_filters_and_sorting(client, django_user_model, stock):
+    part, set_lot = stock["part"], stock["set"]
+    guide(part, sold_qty=600, stock_qty=12000, avg="0.10")  # suggests 0.07 for a 0.05 lot: 40% higher
+    guide(set_lot, sold_qty=60, stock_qty=30, avg="300", color=0)  # suggests less than 499.99
+    assert repricing.store_all() == 2
+    part.refresh_from_db()
+    assert (part.smart_price, part.guide_avg, part.guide_str, part.smart_skipped) == (
+        Decimal("0.07"), Decimal("0.1000"), 5, "")
+    set_lot.refresh_from_db()
+    assert set_lot.smart_price < set_lot.price
+    client.force_login(django_user_model.objects.create_user("y", password="x", is_staff=True))
+    url = reverse("inventory:list")
+
+    def pks(**params):
+        return {lot.pk for lot in client.get(url, params).context["rows"]}
+
+    assert pks(smart="higher") == {part.pk} and pks(smart="lower") == {set_lot.pk}
+    assert pks(smart="higher", smart_pct="40") == {part.pk} and pks(smart="higher", smart_pct="41") == set()
+    assert pks(smart="none") == set() and pks(smart="same") == set()
+    assert pks(str_min=50) == {set_lot.pk} and pks(str_max=10) == {part.pk}
+    assert [lot.pk for lot in client.get(url, {"sort": "smart_diff"}).context["rows"]] == [part.pk, set_lot.pk]
+    assert [lot.pk for lot in client.get(url, {"sort": "str"}).context["rows"]] == [set_lot.pk, part.pk]
+    # sold out: the suggestion goes
+    part.batches.update(quantity_remaining=0)
+    repricing.store_all()
+    part.refresh_from_db()
+    assert part.smart_price is None and part.smart_at is None
+
+
+def test_list_keeps_the_stored_smart_price_in_step(client, django_user_model, stock):
+    part = stock["part"]
+    guide(part, sold_qty=600, stock_qty=12000, avg="0.10")
+    client.force_login(django_user_model.objects.create_user("y", password="x", is_staff=True))
+    client.get(reverse("inventory:list"))  # the default columns show the smart price
+    part.refresh_from_db()
+    assert part.smart_price == Decimal("0.07")
