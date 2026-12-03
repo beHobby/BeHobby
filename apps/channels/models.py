@@ -5,6 +5,7 @@ queued in SyncOutbox only when quantity or price differs from that memory. Pushe
 send absolute values, never +/- changes, so a late or repeated push cannot drift.
 """
 
+from django.conf import settings
 from django.db import models
 
 from apps.core.models import TimeStamped, money_field
@@ -221,3 +222,25 @@ class MarketSnapshot(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["item", "color_id", "condition", "kind", "market", "day"],
                                                name="market_snapshot_one_per_day")]
+
+
+class IgnoredAlert(models.Model):
+    """A Status page problem someone chose to ignore. Kept as an archive; the ignore ends ("cleared")
+    when the problem goes away, so it alerts again if it comes back."""
+
+    key = models.CharField(max_length=200, help_text="Which problem: kind, subject and its count")
+    level = models.CharField(max_length=10, blank=True)
+    title = models.CharField(max_length=300)
+    detail = models.TextField(blank=True)
+    ignored_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    ignored_at = models.DateTimeField(auto_now_add=True)
+    note = models.CharField(max_length=300, blank=True)
+    cleared_at = models.DateTimeField(null=True, blank=True, help_text="Set when the problem was gone, or restored")
+    cleared_reason = models.CharField(max_length=20, blank=True, help_text="solved or restored")
+
+    class Meta:
+        ordering = ["-ignored_at"]
+        indexes = [models.Index(fields=["key", "cleared_at"])]
+
+    def __str__(self):
+        return self.title

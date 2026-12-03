@@ -1,0 +1,10 @@
+[Unit]
+Description=BeHobby: nightly marketplace check
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 Europe/Brussels
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target
