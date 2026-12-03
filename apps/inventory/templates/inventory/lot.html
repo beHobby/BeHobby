@@ -50,6 +50,11 @@
   .smart .big { text-align:center; } .smart .big span { display:block; font-size:13px; color:var(--muted); }
   .smart .big b { display:block; font-family:var(--title); font-size:34px; line-height:1.1; }
   .smart p { margin:0 0 6px; font-size:14px; }
+  .smart .steps { margin:0 0 8px; padding:0; list-style:none; counter-reset:st; font-size:14px; }
+  .smart .steps li { counter-increment:st; display:flex; gap:12px; align-items:baseline; padding:5px 0; border-bottom:1px dashed #E6D9AE; }
+  .smart .steps li::before { content:counter(st); flex:none; width:20px; height:20px; border-radius:50%; background:var(--ink); color:#fff; font-size:12px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; }
+  .smart .steps li span { flex:1; } .smart .steps li b { font-family:var(--title); font-size:16px; white-space:nowrap; }
+  .smart .steps li.floor::before { background:var(--warn); }
   .smart .lockmsg { margin:8px 0 0; padding:8px 12px; background:#fff; border:2px solid var(--warn); border-radius:8px; } @media (max-width:600px) { .smart { grid-template-columns:1fr; } }
   .toggle { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border:2px solid #CFC9BA; border-radius:10px; background:#fff; font-size:14px; cursor:pointer; white-space:nowrap; }
   .toggle:has(input:checked) { background:var(--pale); border-color:var(--ink); color:var(--ink); }
@@ -183,8 +188,12 @@
   <div class="smart"><div class="big"><span>Smart price</span><b>{% if smart.price is not None %}€{{ smart.price|floatformat:2 }}{% else %}–{% endif %}</b>
       {% if smart.sell_through is not None %}<span>sell-through {{ smart.sell_through }}%</span>{% endif %}</div>
     <div>{% if smart.price is not None %}
-      <p>{{ smart.market_label }} average sold price <b>€{{ smart.base|floatformat:2 }}</b> × <b>{% if smart.percent >= 0 %}+{% endif %}{{ smart.percent|floatformat:0 }}%</b> for {{ smart.months|floatformat:0 }} months of stock on the market ({{ smart.guide.times_sold }} sales){% if smart.floor %}, raised to the <b>{{ smart.floor }}</b> floor{% endif %}.</p>
-      <p class="small muted">Your price €{{ lot.price|floatformat:2 }}{% if smart.change_pct is not None %} · {% if smart.change_pct > 0 %}+{% endif %}{{ smart.change_pct|floatformat:0 }}% to the smart price{% endif %}.
+      <ol class="steps">
+        <li><span>{{ smart.market_label }} average sold price, last 6 months ({{ smart.guide.times_sold }} sale{{ smart.guide.times_sold|pluralize }})</span><b>€{{ smart.base|floatformat:2 }}</b></li>
+        <li><span>{% if smart.percent < 0 %}Overstocked{% elif smart.percent > 0 %}Sells fast{% else %}Balanced{% endif %}: {{ smart.months|floatformat:0 }} months of stock for sale, so {% if smart.percent >= 0 %}+{% endif %}{{ smart.percent|floatformat:0 }}%</span><b>€{{ smart.market_price|floatformat:2 }}</b></li>
+        {% if smart.floor %}<li class="floor"><span>Too low: raised to {% if smart.floor == "cost" %}your cost + VAT{% if smart.markup %} + {{ smart.markup|floatformat:"-2" }}%{% endif %} (avg cost €{{ smart.avg_cost|floatformat:2 }} excl. VAT){% elif smart.floor == "min price" %}this lot's min price{% else %}the minimum price per piece{% endif %}</span><b>€{{ smart.price|floatformat:2 }}</b></li>{% endif %}
+      </ol>
+      <p class="small muted">Your price €{{ lot.price|floatformat:2 }}{% if smart.change_pct is not None and smart.change_pct %}: the smart price is {% if smart.change_pct > 0 %}{{ smart.change_pct|floatformat:0 }}% higher{% else %}{{ smart.change_pct|floatformat:0|slice:"1:" }}% lower{% endif %}{% elif smart.change_pct is not None %}: same as the smart price{% endif %}.
         <button type="button" class="copy smartbtn2" data-smart="{{ smart.price|amount }}">Use as price</button></p>
       {% if lot.price_locked %}<p class="lockmsg">🔒 <b>This price is locked.</b> The price formula never changes it, so the smart price is only shown for comparison. Untick "Lock price" in Stock &amp; price to let the formula set it.</p>{% endif %}
     {% else %}<p>No smart price: {{ smart.skipped|default:"no data" }}.{% if smart.skipped == "no price guide yet" %} It needs the {{ smart.market_label }} price guide: the nightly refresh fetches it, or set this page's market to {{ smart.market_label }} and click Refresh.{% endif %}</p>{% endif %}

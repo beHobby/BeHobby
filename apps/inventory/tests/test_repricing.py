@@ -154,3 +154,12 @@ def test_locked_lot_still_shows_its_smart_price(client, django_user_model, stock
     html = client.get(reverse("inventory:lot", args=[part.pk])).content.decode()
     assert 'data-smart="0.07"' in html and "This price is locked" in html
     assert {s.lot.pk: s for s in repricing.run().suggestions}[part.pk].skipped == "locked"  # the formula still leaves it
+
+
+def test_smart_price_box_explains_the_steps_and_the_floor(client, django_user_model, stock):
+    client.force_login(django_user_model.objects.create_user("yves", password="x", is_staff=True, is_superuser=True))
+    part = stock["part"]
+    guide(part, sold_qty=600, stock_qty=12000, avg="0.02")  # -30% -> 0.014, below cost 0.02 + VAT
+    html = client.get(reverse("inventory:lot", args=[part.pk])).content.decode()
+    assert "Overstocked: 120 months of stock for sale, so -30%" in html and "€0.01</b>" in html
+    assert "raised to your cost + VAT" in html and "the smart price is 40% lower" in html
