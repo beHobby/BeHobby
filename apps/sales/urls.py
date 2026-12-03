@@ -10,6 +10,7 @@ urlpatterns = [
     path("pick/<int:pk>/audit/<int:location_pk>/", views.audit, name="audit"),
     path("settings/", views.picker_settings, name="settings"),
     path("status/", views.status, name="status"),
+    path("status/check/<int:pk>/", views.status_check, name="status_check"),
     path("pick/<int:pk>/print/", views.pick_print, name="pick_print"),
     path("order/<int:pk>/", views.order, name="order"),
     path("order/<int:pk>/action/", views.order_action, name="order_action"),

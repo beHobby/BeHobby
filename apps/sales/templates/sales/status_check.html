@@ -1,0 +1,57 @@
+{% extends "sales/base.html" %}
+{% block title %}Check {{ channel }}{% endblock %}
+{% block header %}<h1>BeSync vs {{ channel }}</h1><span class="muted small"><a href="{% url 'sales:status' %}#problems">← Status</a></span>{% endblock %}
+{% block head %}<style>
+  .intro { font-size:15px; } .intro p { margin:0 0 6px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin:14px 0 6px; }
+  .tile { margin:0; padding:12px 14px; } .tile b { display:block; font-family:var(--title); font-size:24px; }
+  .tile span { color:var(--muted); font-size:13px; }
+  .dl { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:14px 0; }
+  .kind { padding:0; overflow:hidden; margin-top:16px; }
+  .kind .hd { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:14px 16px 4px; }
+  .kind .hd h2 { margin:0; font-size:20px; flex:1; } .kind .hd .n { font-family:var(--title); font-weight:700; background:var(--warn); color:#fff; border-radius:999px; padding:1px 10px; }
+  .kind .why { display:grid; grid-template-columns:1fr 1fr; gap:10px 18px; padding:4px 16px 12px; font-size:14px; }
+  .kind .why div b { display:block; font-family:var(--title); font-size:13px; color:var(--muted); font-weight:500; }
+  .kind .tablewrap { padding:0 8px 8px; overflow-x:auto; }
+  table.dt { width:100%; border-collapse:collapse; font-size:14px; }
+  .dt th { text-align:left; font-family:var(--title); font-weight:500; color:var(--muted); font-size:13px; padding:6px 8px; border-bottom:2px solid var(--ink); white-space:nowrap; }
+  .dt td { padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; } .dt td.num { text-align:right; white-space:nowrap; }
+  .dt .diff { color:var(--bad); font-weight:800; } .dt small { color:var(--muted); }
+  .clean { font-size:14px; color:var(--muted); margin-top:16px; }
+  @media (max-width:700px) { .kind .why { grid-template-columns:1fr; } }
+</style>{% endblock %}
+{% block content %}
+<div class="card intro">
+  <p>Every night at 04:30 BeSync reads all your lots on {{ channel }} and compares them, one by one, with the stock in BeSync. Nothing is changed on {{ channel }}: this is only a check.</p>
+  <p class="muted small">Check of {{ job.started_at|date:"l d/m/Y H:i" }}{% if job.status == "failed" %} · <span class="bad">failed: {{ job.error|truncatechars:200 }}</span>{% endif %}</p>
+</div>
+<div class="tiles">
+  <div class="card tile"><b>{{ s.remote_lots|floatformat:"g" }}</b><span>lots on {{ channel }}</span></div>
+  <div class="card tile"><b>{{ s.matched|floatformat:"g" }}</b><span>found in BeSync</span></div>
+  <div class="card tile"><b>{{ s.remote_units|floatformat:"g" }}</b><span>units on {{ channel }}</span></div>
+  <div class="card tile"><b>{{ s.our_units_listed|floatformat:"g" }}</b><span>units BeSync would list</span></div>
+</div>
+{% if total %}
+<div class="dl"><a class="btn" href="?download=all">⬇ Download all {{ total|floatformat:"g" }} differences (CSV, Excel)</a>
+  <span class="small muted">One line per lot, with a column saying what differs.</span></div>
+{% endif %}
+
+{% for k in found %}
+<div class="card kind" id="{{ k.key }}">
+  <div class="hd"><h2>{{ k.title }}</h2><span class="n">{{ k.count|floatformat:"g" }}</span><a class="btn" href="?download={{ k.key }}">⬇ CSV</a></div>
+  <div class="why"><div><b>What it means</b>{{ k.means }}</div><div><b>What to do</b>{{ k.todo }}</div></div>
+  {% if k.rows %}<div class="tablewrap"><table class="dt">
+    <tr><th>Item</th><th>Colour</th><th>Condition</th><th style="text-align:right">On {{ channel }}</th><th style="text-align:right">In BeSync</th><th></th></tr>
+    {% for r in k.rows %}<tr>
+      <td><b>{{ r.item }}</b>{% if r.name %}<br><small>{{ r.name|truncatechars:70 }}</small>{% endif %}</td>
+      <td>{{ r.colour|default:"–" }}</td><td>{{ r.condition }}</td>
+      <td class="num">{% if r.remote_quantity is not None %}<span{% if k.key == "quantity_differences" %} class="diff"{% endif %}>{{ r.remote_quantity }}</span> × <span{% if k.key == "price_differences" %} class="diff"{% endif %}>€ {{ r.remote_price }}</span>{% if r.external_id %}<br><small>lot {{ r.external_id }}</small>{% endif %}{% else %}–{% endif %}</td>
+      <td class="num">{% if k.key == "quantity_differences" %}<span class="diff">{{ r.our_quantity }}</span>{% elif k.key == "price_differences" %}<span class="diff">€ {{ r.our_price }}</span>{% elif r.our_quantity is not None %}{{ r.our_quantity }} × € {{ r.our_price }}{% else %}–{% endif %}</td>
+      <td>{% if r.lot_url %}<a href="{{ r.lot_url }}">Lot →</a>{% endif %}</td></tr>{% endfor %}
+  </table>{% if k.more %}<p class="small muted" style="margin:8px">And {{ k.more|floatformat:"g" }} more: download the CSV for all of them.</p>{% endif %}</div>{% endif %}
+</div>
+{% empty %}
+<div class="card allgood" style="background:#E3F4E9;border-color:var(--ok);font-weight:700">✓ BeSync and {{ channel }} match: no differences.</div>
+{% endfor %}
+{% if found and clean %}<p class="clean">No differences in: {% for k in clean %}{{ k.title }}{% if not forloop.last %}, {% endif %}{% endfor %} ✓</p>{% endif %}
+{% endblock %}

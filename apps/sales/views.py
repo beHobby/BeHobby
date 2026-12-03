@@ -494,3 +494,32 @@ def status(request):
         "down": sum(1 for c in channels if c.health in ("down", "errors")),
         "bad_problems": sum(1 for p in shown if p.level == "bad"), "late_jobs": sum(1 for j in jobs if j["late"]),
         "archive": IgnoredAlert.objects.select_related("ignored_by")[:100], "now": timezone.now()})
+
+
+@staff_member_required
+def status_check(request, pk):
+    """One nightly marketplace check, explained: what each kind of difference means, what to do, and a CSV."""
+    from django.http import HttpResponse
+
+    from apps.channels import checkreport
+    from apps.core.models import JobRun
+
+    job = get_object_or_404(JobRun, pk=pk, name__startswith="shadow_compare:")
+    channel = job.name.split(":", 1)[1]
+    want = request.GET.get("download")
+    if want:
+        kinds = None if want == "all" else [want] if want in checkreport.KINDS else []
+        name = f"besync-check-{channel}-{timezone.localtime(job.started_at):%Y%m%d}" + ("" if want == "all" else f"-{want}")
+        resp = HttpResponse(checkreport.as_csv(job, kinds), content_type="text/csv; charset=utf-8")
+        resp["Content-Disposition"] = f'attachment; filename="{name.replace(" ", "-").replace(".", "-")}.csv"'
+        return resp
+    summary = job.summary or {}
+    counts = summary.get("counts", {})
+    data = checkreport.rows(job)
+    sections = [{"key": k, "title": t, "means": m, "todo": d, "count": counts.get(k, len(data[k])),
+                 "rows": data[k][:100], "more": max(0, len(data[k]) - 100)}
+                for k, (t, m, d) in checkreport.KINDS.items()]
+    return render(request, "sales/status_check.html", {
+        "job": job, "channel": channel, "s": summary, "sections": sections,
+        "found": [x for x in sections if x["count"]], "clean": [x for x in sections if not x["count"]],
+        "total": sum(x["count"] for x in sections)})

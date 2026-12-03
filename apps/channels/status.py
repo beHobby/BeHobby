@@ -223,8 +223,8 @@ def problems(statuses: list[ChannelStatus] | None = None, jobs: list[dict] | Non
                                f"Marketplace check of {timezone.localtime(s.last_check.started_at):%d/%m %H:%M}. "
                                + ("While Bricqer still manages this marketplace, some differences are expected. "
                                   if ch.mode == Channel.Mode.SHADOW else "")
-                               + "Details: Admin › Job runs.",
-                               [("Open the check", reverse("admin:core_jobrun_change", args=[s.last_check.pk]))],
+                               + "Open the check for what each difference means, the lots and a download.",
+                               [("See the differences", reverse("sales:status_check", args=[s.last_check.pk]))],
                                change="-".join(str(n) for _, n in s.check_differences)))
         if s.pending and s.oldest_pending and timezone.now() - s.oldest_pending > timedelta(hours=1) \
                 and ch.mode == Channel.Mode.LIVE:

@@ -136,3 +136,31 @@ def test_ignored_alert_shows_again_when_it_changes(staff, stock, bl_channel):
     assert set(IgnoredAlert.objects.values_list("cleared_reason", flat=True)) == {"changed"}
     assert "Changed since ignored" in staff.get(url).content.decode()  # still marked on the next visit
     assert st.problem_count() == 2
+
+
+def test_check_page_explains_and_downloads(staff, stock, bl_channel):
+    from apps.catalog.models import CatalogItem, Color
+
+    CatalogItem.objects.get_or_create(item_type="P", number="3001", defaults={"name": "Brick 2 x 4"})
+    Color.objects.get_or_create(id=5, defaults={"name": "Red"})
+    lot = stock["part"]
+    job = JobRun.objects.create(name=f"shadow_compare:{bl_channel.name}", status=JobRun.Status.OK, summary={
+        "remote_lots": 2, "matched": 1, "remote_units": 12, "our_units_listed": 10,
+        "counts": {"quantity_differences": 1, "only_on_platform": 1},
+        "examples": {"quantity_differences": [{"external_id": "111", "item": "P3001", "color_id": 5, "condition": "U",
+                                               "completeness": "", "remote_quantity": 7, "remote_price": "0.1000",
+                                               "lot_id": lot.pk, "our_quantity": 5}],
+                     "only_on_platform": [{"external_id": "222", "item": "P3001", "color_id": 5, "condition": "N",
+                                           "remote_quantity": 5, "remote_price": "0.2500"}]}})
+    problem = next(p for p in st.problems() if p.key == f"check:{bl_channel.pk}")
+    url = reverse("sales:status_check", args=[job.pk])
+    assert problem.links == [("See the differences", url)] and "/admin/" not in str(problem.links)
+    html = staff.get(url).content.decode()
+    assert "What it means" in html and "Only on the marketplace" in html and "Brick 2 x 4" in html and "Red" in html
+    assert reverse("inventory:lot", args=[lot.pk]) in html
+    resp = staff.get(url, {"download": "all"})
+    assert resp["Content-Disposition"].startswith('attachment; filename="besync-check-BrickLink-')
+    lines = resp.content.decode("utf-8-sig").splitlines()
+    assert lines[0].startswith("Difference;Item;Name") and len(lines) == 3
+    assert lines[1] == f"Quantity differs;P3001;Brick 2 x 4;Red;Used;111;7;0,10;5;;{lot.pk}"
+    assert len(staff.get(url, {"download": "only_on_platform"}).content.decode("utf-8-sig").splitlines()) == 2
