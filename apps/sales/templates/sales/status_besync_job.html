@@ -1,0 +1,63 @@
+{% extends "sales/base.html" %}
+{% block title %}{{ d.label }} · BeSync status{% endblock %}
+{% block header %}<h1>{{ d.label }}</h1>{% endblock %}
+{% block head %}<style>
+  .backbtn { background:var(--ink); color:#fff !important; border-color:var(--ink); font-weight:700; }
+  .tbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 14px; }
+  .periods { display:inline-flex; border:2px solid var(--ink); border-radius:999px; overflow:hidden; background:#fff; margin-left:auto; }
+  .periods a { padding:4px 14px; font-weight:700; font-size:14px; color:var(--ink); }
+  .periods a.on { background:var(--ink); color:#fff; } .periods a:hover { text-decoration:none; background:var(--pale); } .periods a.on:hover { background:var(--ink); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin:0 0 14px; }
+  .tile { margin:0; padding:12px 14px; } .tile b { display:block; font-family:var(--title); font-size:24px; } .tile span { color:var(--muted); font-size:13px; }
+  .hd { display:flex; align-items:center; gap:8px; margin:0 0 10px; } .hd h2 { margin:0; font-size:20px; flex:1; }
+  table.ot { width:100%; border-collapse:collapse; font-size:14px; } .ot th { text-align:left; font-family:var(--title); font-weight:500; color:var(--muted); font-size:13px; padding:6px 8px; border-bottom:2px solid var(--ink); }
+  .ot td { padding:8px; border-bottom:1px solid var(--line); vertical-align:top; } .ot small { color:var(--muted); } .ot td.n, .ot th.n { text-align:right; }
+  .kind { margin:0 0 12px; padding:0; overflow:hidden; }
+  .kind .top { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:12px 16px 2px; }
+  .kind .top b { font-family:var(--title); font-size:17px; flex:1; } .kind .top .n { font-family:var(--title); font-weight:700; background:var(--warn); color:#fff; border-radius:999px; padding:1px 10px; }
+  .kind .why { display:grid; grid-template-columns:1fr 1fr; gap:8px 18px; padding:4px 16px 12px; font-size:14px; }
+  .kind .why b { display:block; font-family:var(--title); font-size:13px; color:var(--muted); font-weight:500; }
+  .kind .mk { font-size:12.5px; color:var(--muted); }
+  details.tech summary { cursor:pointer; font-size:12.5px; color:var(--muted); }
+  details.tech pre { white-space:pre-wrap; word-break:break-word; font-size:12px; background:#F2F0EA; padding:8px; border-radius:6px; margin:6px 0 0; max-height:200px; overflow:auto; }
+  .site { font-size:12.5px; } .site.down { color:var(--bad); font-weight:700; } .site.up { color:#1E6B3D; }
+  .allgood { background:#E3F4E9; border-color:var(--ok); font-weight:700; }
+  @media (max-width:700px) { .kind .why { grid-template-columns:1fr; } }
+</style>{% endblock %}
+{% block content %}
+{% include "sales/_status_tabs.html" with active="besync" %}
+<div class="tbar"><a class="btn backbtn" href="{% url 'sales:status_besync' %}?period={{ d.period }}">← Back to BeSync</a>
+  <nav class="periods" aria-label="Period">{% for key, label in periods %}<a href="?period={{ key }}"{% if d.period == key %} class="on"{% endif %}>{{ label }}</a>{% endfor %}</nav></div>
+
+<div class="tiles">
+  <div class="card tile"><b>{{ d.runs|floatformat:"0g" }}</b><span>runs</span></div>
+  <div class="card tile"><b>{{ d.failed_count|floatformat:"0g" }}</b><span>failed or never finished</span></div>
+  <div class="card tile"><b>{% if d.success is not None %}{{ d.success|floatformat:"-2" }}%{% else %}–{% endif %}</b><span>worked</span></div>
+  <div class="card tile"><b>{% if d.last_ok %}{{ d.last_ok.started_at|date:"d/m H:i" }}{% else %}–{% endif %}</b><span>last run that worked</span></div>
+</div>
+
+<div class="card">
+  <div class="hd"><h2>Per marketplace</h2></div>
+  <table class="ot"><tr><th>Marketplace</th><th class="n">Runs</th><th class="n">Failed</th><th class="n">Worked</th></tr>
+  {% for m in d.markets %}<tr><td>{{ m.market|default:"–" }}</td><td class="n">{{ m.runs|floatformat:"0g" }}</td><td class="n">{% if m.failed %}<b class="bad">{{ m.failed }}</b>{% else %}0{% endif %}</td><td class="n">{% if m.success is not None %}{{ m.success|floatformat:"-2" }}%{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="4" class="muted">No runs in this period.</td></tr>{% endfor %}</table>
+</div>
+
+{% if d.kinds %}
+<div class="hd" style="margin-top:18px"><h2>Why runs failed</h2></div>
+{% for k in d.kinds %}<div class="card kind"><div class="top"><b>{{ k.title }}</b><span class="mk">{{ k.markets|join:", " }}</span><span class="n">{{ k.count }}</span></div>
+  <div class="why"><div><b>What it means</b>{{ k.means }}</div><div><b>What to do</b>{{ k.todo }}</div></div></div>{% endfor %}
+
+<div class="card">
+  <div class="hd"><h2>Failed runs</h2><span class="info left" tabindex="0">i<span class="tip">Newest first. "Website then" shows what BeSync's website check of that marketplace saw in the 10 minutes around the run: if the site was down too, the problem was on the marketplace's side.</span></span></div>
+  <table class="ot"><tr><th>When</th><th>Marketplace</th><th>What happened</th><th>Website then</th></tr>
+  {% for f in d.failed %}<tr><td>{{ f.job.started_at|date:"D d/m H:i" }}{% if f.seconds is not None %}<br><small>after {% if f.seconds < 120 %}{{ f.seconds }} s{% else %}{% widthratio f.seconds 60 1 %} min{% endif %}</small>{% endif %}</td>
+    <td>{{ f.market|default:"–" }}</td>
+    <td><b>{{ f.explain.title }}</b>{% if f.job.error %}<details class="tech"><summary>Technical details</summary><pre>{{ f.job.error|truncatechars:1500 }}</pre></details>{% endif %}</td>
+    <td>{% if f.site %}{% if f.site.down %}<a class="site down" href="{% url 'sales:status_site' f.site.channel.pk %}?day={{ f.job.started_at|date:'Y-m-d' }}">down ({{ f.site.down }} of {{ f.site.checks }} checks)</a>{% elif f.site.checks %}<span class="site up">up</span>{% else %}<small>no check</small>{% endif %}{% else %}<small>–</small>{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% if d.failed|length == 200 %}<p class="small muted">The 200 latest failed runs.</p>{% endif %}
+</div>
+{% else %}<div class="card allgood">✓ No failed runs in this period.</div>{% endif %}
+{% include "sales/_autorefresh.html" with busy="details.tech[open]" %}
+{% endblock %}
