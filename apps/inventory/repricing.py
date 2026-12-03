@@ -146,9 +146,11 @@ def _key(lot: Lot, market: str):
     return (lot.item_id, color, lot.condition, market)
 
 
-def suggest(lot: Lot, formula: PricingFormula, guides: dict, avg_cost: Decimal | None) -> Suggestion:
+def suggest(lot: Lot, formula: PricingFormula, guides: dict, avg_cost: Decimal | None,
+            ignore_lock: bool = False) -> Suggestion:
+    """`ignore_lock` still computes a locked lot's price (the lot page shows it); runs that apply prices skip them."""
     s = Suggestion(lot=lot, avg_cost=avg_cost)
-    if lot.price_locked:
+    if lot.price_locked and not ignore_lock:
         s.skipped = "locked"
         return s
     if lot.item.item_type not in PRICED_TYPES:
@@ -200,7 +202,7 @@ class Run:
         return sum(1 for s in self.suggestions if s.skipped == reason)
 
 
-def run(formula: PricingFormula | None = None, lots=None) -> Run:
+def run(formula: PricingFormula | None = None, lots=None, ignore_lock: bool = False) -> Run:
     """Suggestions for every active lot with stock (or the given lots)."""
     formula = formula or PricingFormula.current()
     if lots is None:
@@ -212,7 +214,7 @@ def run(formula: PricingFormula | None = None, lots=None) -> Run:
     for lot in lots:
         qty, avg = costs.get(lot.pk, (0, None))
         lot.qty = qty
-        out.suggestions.append(suggest(lot, formula, guides, avg))
+        out.suggestions.append(suggest(lot, formula, guides, avg, ignore_lock=ignore_lock))
     return out
 
 
