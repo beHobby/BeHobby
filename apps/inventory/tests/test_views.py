@@ -495,3 +495,22 @@ def test_phone_camera_pairs_and_sends_matches_to_the_computer(staff, stock, clie
     assert staff.post(reverse("inventory:phone_link")).json()["token"] != j["token"]
     assert PhoneLink.objects.count() == 1  # the expired link is cleaned up
     assert Client().post(reverse("inventory:phone_link")).status_code == 302  # computers must be logged in
+
+
+def test_qr_code_scales_without_cropping(monkeypatch):
+    """A fixed-size SVG gets cut off when the page sizes it; the QR must carry a viewBox (segno omitsize)."""
+    import sys
+    import types
+
+    from apps.inventory import phone
+
+    seen = {}
+
+    class Code:
+        def svg_inline(self, **kw):
+            seen.update(kw)
+            return "<svg viewBox='0 0 45 45'></svg>"
+
+    monkeypatch.setitem(sys.modules, "segno", types.SimpleNamespace(make=lambda url, error: seen.update(url=url) or Code()))
+    assert phone.qr_svg("https://app.example/inventory/phone/abc/").startswith("<svg")
+    assert seen["omitsize"] is True and seen["border"] >= 4 and "scale" not in seen
