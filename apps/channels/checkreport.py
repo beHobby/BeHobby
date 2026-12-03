@@ -15,6 +15,13 @@ KINDS = {  # summary key: (title, what it means, what to do)
         "can sell (stock minus units reserved for open orders and the safety stock).",
         "Once BeSync manages this marketplace, the next sync corrects the quantity. While Bricqer still "
         "manages it, a few differences are normal: orders and stock changes reach both tools at different times."),
+    "reserved_differences": (
+        "Open order not taken off",
+        "The marketplace shows exactly the units of an order that is still open in BeSync. BeSync takes those "
+        "units off; the marketplace (Bricqer while it is the master) does not. So one of the two sees that order "
+        "differently: it may be shipped or cancelled already, or Bricqer does not know it.",
+        "Open the order: if it is shipped or cancelled on the marketplace, update it in BeSync. If it is really "
+        "open, the marketplace sells units you no longer have: check the quantity in Bricqer."),
     "price_differences": (
         "Price differs",
         "The marketplace price is not the BeSync price (the lot price plus this marketplace's % in Settings).",
@@ -77,6 +84,7 @@ def rows(job, kinds=None) -> dict[str, list[dict]]:
                 "remote_quantity": r.get("remote_quantity"), "remote_price": _price(r.get("remote_price")),
                 "our_quantity": r.get("our_quantity"), "our_price": _price(r.get("our_price")),
                 "lot_id": r.get("lot_id"),
+                "orders": [(n, ch, reverse("sales:order", args=[pk])) for pk, n, ch in r.get("orders") or []],
                 "lot_url": reverse("inventory:lot", args=[r["lot_id"]]) if r.get("lot_id") else "",
             })
     return out
@@ -116,7 +124,7 @@ def as_csv_many(jobs, kinds=None, base_url="") -> str:
     w = csv.writer(buf, delimiter=";")
     w.writerow(["Marketplace", "Difference", "Item", "Name", "Colour", "Condition", "Marketplace lot ID",
                 "Quantity on the marketplace", "Price on the marketplace", "Quantity in BeSync", "Price in BeSync",
-                "BeSync lot", "What to do", "Checked"])
+                "BeSync lot", "What to do", "Checked", "Open orders"])
     for job in jobs:
         _write_job(w, job, kinds, base_url)
     return buf.getvalue()
@@ -138,8 +146,9 @@ def _write_job(w, job, kinds, base_url):
                 ours = ["not in BeSync"] * 3
             else:
                 ours = [_n(r["our_quantity"]), _eu(r["our_price"]), base_url + r["lot_url"] if r["lot_url"] else ""]
+            orders = ", ".join(f"{n} ({ch})" for n, ch, _ in r["orders"])
             w.writerow([channel, title, r["item"], r["name"], r["colour"], r["condition"], *theirs, *ours, todo,
-                        checked])
+                        checked, orders])
 
 
 def _eu(price: str) -> str:

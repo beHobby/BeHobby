@@ -209,11 +209,13 @@ def lot_detail(request, pk):
     avg_cost = cost_value / costed_units if costed_units else None
     ordered = (OrderLine.objects.filter(lot=lot, order__status__in=OPEN, costs__isnull=True)
                .aggregate(n=Sum(F("quantity") - F("picked_quantity")))["n"] or 0)
+    reserved_by = list(OrderLine.objects.filter(lot=lot, order__status__in=OPEN, costs__isnull=True)
+                       .select_related("order__channel").order_by("order__ordered_at"))
     location_list = list(LotLocation.objects.filter(lot=lot).order_by("-is_primary", "location__code")
                          .values_list("location__code", flat=True))
     return render(request, "inventory/lot.html", {
         "lot": lot, "image": image_url(lot.item, lot.color_id), "batches": batches, "quantity": quantity,
-        "avg_cost": avg_cost, "cost_value": cost_value, "ordered": ordered, "sell_value": quantity * lot.price,
+        "avg_cost": avg_cost, "cost_value": cost_value, "ordered": ordered, "reserved_by": reserved_by, "sell_value": quantity * lot.price,
         "drafts": _drafts(),
         "net_price": excl_vat(lot.price), "vat_factor": vat.factor(),
         "markup": markup_on_cost(lot.price, avg_cost),
