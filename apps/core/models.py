@@ -161,3 +161,66 @@ class ShopProfile(TimeStamped):
 
     def clear_logo(self) -> None:
         self.logo, self.logo_type = None, ""
+
+
+class HealthPoll(models.Model):
+    """BeSync's own health as an outside monitor (HetrixTools) saw it, read every 5 minutes. Kept a year."""
+
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+    source = models.CharField(max_length=20, default="hetrixtools")
+    ok = models.BooleanField(null=True, help_text="Up according to the monitor; null = the monitor could not be read")
+    status = models.CharField(max_length=40, blank=True, help_text="The monitor's own word, e.g. online / offline")
+    uptime = models.FloatField(null=True, blank=True, help_text="Uptime % the monitor reports")
+    ms = models.PositiveIntegerField(null=True, blank=True, help_text="Response time the monitor reports")
+    error = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-at"]
+
+
+class Incident(models.Model):
+    """A note about BeSync itself that every shop sees on Status › BeSync and as a banner on the home page:
+    an outage being worked on, or planned maintenance."""
+
+    class Kind(models.TextChoices):
+        INCIDENT = "incident", "Incident"
+        MAINTENANCE = "maintenance", "Planned maintenance"
+
+    class State(models.TextChoices):
+        INVESTIGATING = "investigating", "Investigating"
+        FIXING = "fixing", "Fix in progress"
+        MONITORING = "monitoring", "Fixed, watching"
+        RESOLVED = "resolved", "Resolved"
+        PLANNED = "planned", "Planned"
+
+    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.INCIDENT)
+    state = models.CharField(max_length=14, choices=State.choices, default=State.INVESTIGATING)
+    title = models.CharField(max_length=200)
+    text = models.TextField(blank=True)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField(null=True, blank=True, help_text="Resolved at, or end of the maintenance")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-starts_at"]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def is_open(self):
+        return self.state != self.State.RESOLVED
+
+
+class Deploy(models.Model):
+    """Each new version of BeSync seen running (recorded when the code's commit changes)."""
+
+    commit = models.CharField(max_length=40, unique=True)
+    committed_at = models.DateTimeField(null=True, blank=True)
+    subject = models.CharField(max_length=300, blank=True)
+    seen_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-seen_at"]

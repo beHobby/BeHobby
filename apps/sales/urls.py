@@ -12,6 +12,7 @@ urlpatterns = [
     path("status/", views.status, name="status"),
     path("status/check/<int:pk>/", views.status_check, name="status_check"),
     path("status/website/<int:pk>/", views.status_site, name="status_site"),
+    path("status/besync/", views.status_besync, name="status_besync"),
     path("status/trends/", views.status_trends, name="status_trends"),
     path("status/check/all.csv", views.status_check_all, name="status_check_all"),
     path("pick/<int:pk>/print/", views.pick_print, name="pick_print"),

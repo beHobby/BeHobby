@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "BeSync's own status",
+     "Status › BeSync: is BeSync up (checked from outside by HetrixTools), did its background work run, any "
+     "incident or planned maintenance, and which version runs. Open incidents also show on the home page.",
+     "sales:status_besync", ()),
     (date(2026, 12, 3), "Trends",
      "Status › Trends: your stock and sales (value, units, lots, orders, revenue, average per day), and per "
      "marketplace the home page answer time, the API calls and the nightly check differences, by month, quarter "
