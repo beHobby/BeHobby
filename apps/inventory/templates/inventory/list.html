@@ -12,6 +12,39 @@
   .lot .chips { display:flex; gap:5px; align-items:center; margin-top:3px; flex-wrap:wrap; }
   .chip { font-size:12px; font-weight:700; padding:0 7px; border-radius:6px; border:1.5px solid #CFC9BA; color:var(--muted); background:#fff; }
   .fpanel { padding:14px 16px 6px; } .fpanel .search { border:2px solid #CFC9BA; } .fpanel[hidden] { display:none; }
+  .chipsrow { margin-top:-4px; }
+  .dd { position:relative; } .dd > summary { list-style:none; cursor:pointer; font-size:14px; padding:8px 14px; border:2px solid #CFC9BA; border-radius:999px; background:#fff; color:var(--text); white-space:nowrap; user-select:none; }
+  .dd > summary::-webkit-details-marker { display:none; } .dd > summary.on { background:var(--pale); color:var(--ink); border-color:var(--ink); font-weight:700; }
+  .dd[open] > summary { border-color:var(--ink); }
+  .pop { position:absolute; z-index:30; top:calc(100% + 6px); left:0; width:300px; max-width:calc(100vw - 40px); background:#fff; border:2px solid var(--ink); border-radius:12px; box-shadow:4px 4px 0 rgba(26,26,34,.15); padding:10px; }
+  .pop .find { width:100%; font:inherit; font-size:14px; padding:8px 10px; border:2px solid #CFC9BA; border-radius:8px; margin-bottom:6px; }
+  .pop .opts { max-height:320px; overflow:auto; }
+  .pop .opt { display:flex; align-items:center; gap:4px; padding:6px 8px; border-radius:8px; cursor:pointer; font-size:14px; }
+  .pop .opt:hover { background:var(--pale); } .pop .opt.cur { background:var(--pale); font-weight:700; }
+  .pop .opt input { position:absolute; opacity:0; pointer-events:none; } .pop .opt .n { margin-left:auto; color:var(--muted); font-size:12.5px; padding-left:8px; }
+  .pop.form label { display:block; font-size:13px; color:var(--muted); margin:0 0 8px; } .pop.form .ph { margin:0 0 10px; font-size:13px; color:var(--muted); }
+  .pop.form input, .pop.form select { display:block; width:100%; margin-top:3px; font:inherit; font-size:14px; padding:7px 10px; border:2px solid #CFC9BA; border-radius:8px; background:#fff; color:var(--text); }
+  .pop.form .act { text-align:right; }
+  .scanbtn { display:inline-flex; align-items:center; gap:6px; font:inherit; font-size:14px; font-weight:700; padding:8px 14px; border:2px solid var(--ink); border-radius:999px; background:var(--yellow); color:var(--ink); cursor:pointer; }
+  dialog.scan { width:min(980px, calc(100vw - 24px)); max-height:calc(100vh - 24px); padding:0; border:2px solid var(--ink); border-radius:16px; background:#fff; }
+  dialog.scan::backdrop { background:rgba(26,26,34,.55); }
+  .scan .bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px 16px; border-bottom:2px solid var(--line); }
+  .scan .bar h3 { margin:0; flex:1; font-size:20px; } .scan .bar select { font:inherit; font-size:14px; padding:6px 10px; border:2px solid #CFC9BA; border-radius:999px; }
+  .scan .x { font-size:22px; background:none; border:0; cursor:pointer; padding:0 6px; }
+  .scan .body { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
+  .scan [hidden] { display:none !important; } .scan .body > * { min-width:0; } .scan .cam { background:#1A1A22; position:relative; min-height:300px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+  .scan .cam video, .scan .cam img { width:100%; max-width:100%; min-width:0; max-height:60vh; object-fit:contain; display:block; }
+  .scan .cam .msg { color:#fff; padding:20px; text-align:center; font-size:14px; }
+  .scan .side { padding:14px 16px; overflow:auto; max-height:70vh; }
+  .scan .btns { display:flex; gap:8px; flex-wrap:wrap; padding:12px 16px; border-top:2px solid var(--line); }
+  .scan .btns .btn { flex:1; text-align:center; justify-content:center; }
+  .scan kbd { font-size:11px; background:var(--ink); color:#fff; border-radius:5px; padding:1px 6px; margin-left:6px; }
+  .hit { display:grid; grid-template-columns:64px 1fr; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+  .hit:first-child { border-top:0; } .hit img { width:64px; height:56px; object-fit:contain; background:#fff; }
+  .hit .nm { font-weight:700; color:var(--ink); } .hit .sc { font-size:12px; color:var(--muted); } .hit .st { font-size:13.5px; margin-top:3px; }
+  .hit .st a { font-weight:700; } .hit .no { color:var(--muted); }
+  .colguess { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px; font-size:13px; } .colguess span { display:inline-flex; align-items:center; padding:2px 8px; border:1.5px solid var(--line); border-radius:999px; }
+  @media (max-width:760px) { .scan .body { grid-template-columns:1fr; } .scan .cam { min-height:220px; } }
   .phead { align-items:center; } .linkbtn { background:none; border:0; font-family:var(--title); font-weight:500; font-size:15px; color:var(--ink); cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:8px; }
   .ttabs { display:flex; gap:4px; margin:6px 0 16px; padding:5px; background:#fff; border:2px solid var(--ink); border-radius:var(--brick-sm); overflow-x:auto; box-shadow:3px 3px 0 rgba(26,26,34,.12); }
   .ttabs a { flex:1; text-align:center; padding:8px 16px; border-radius:8px; color:var(--ink); font-family:var(--title); font-weight:500; font-size:16px; white-space:nowrap; }
@@ -52,6 +85,39 @@
     <select name="managed" {% if f.managed %}class="on"{% endif %}><option value="">Bricqer and BeSync lots</option><option value="bricqer" {% if f.managed == "bricqer" %}selected{% endif %}>Still in Bricqer</option><option value="own" {% if f.managed == "own" %}selected{% endif %}>Added in BeSync</option></select>
     <input type="text" name="location" value="{{ f.location }}" placeholder="Location starts with…" size="14" {% if f.location %}class="on"{% endif %}>
     <select name="sort">{% for v, l in sorts %}<option value="{{ v }}" {% if f.sort == v %}selected{% endif %}>Sort: {{ l }}</option>{% endfor %}</select>
+  </div>
+  <div class="tools chipsrow">
+    <details class="dd"><summary {% if f.color is not None %}class="on"{% endif %}>{% if f.color is not None %}Colour: {{ color_name|default:f.color }}{% else %}Colour{% endif %} ▾</summary>
+      <div class="pop list"><input type="search" class="find" placeholder="Search colours…" autocomplete="off">
+        <div class="opts"><label class="opt{% if f.color is None %} cur{% endif %}"><input type="radio" name="color" value="" {% if f.color is None %}checked{% endif %}>All colours</label>
+        {% for c in colors %}<label class="opt{% if f.color == c.color_id %} cur{% endif %}" data-name="{{ c.color__name|lower }}"><input type="radio" name="color" value="{{ c.color_id }}" {% if f.color == c.color_id %}checked{% endif %}><span class="sw" style="background:#{{ c.color__rgb|default:'fff' }}"></span>{{ c.color__name }}<span class="n">{{ c.n|floatformat:"g" }}</span></label>{% endfor %}</div></div></details>
+    <details class="dd"><summary {% if f.category %}class="on"{% endif %}>{% if f.category %}Category: {{ category_name|default:f.category }}{% else %}Category{% endif %} ▾</summary>
+      <div class="pop list"><input type="search" class="find" placeholder="Search categories…" autocomplete="off">
+        <div class="opts"><label class="opt{% if not f.category %} cur{% endif %}"><input type="radio" name="category" value="" {% if not f.category %}checked{% endif %}>All categories</label>
+        {% for c in categories %}<label class="opt{% if f.category == c.item__category_id %} cur{% endif %}" data-name="{{ c.item__category__name|lower }}"><input type="radio" name="category" value="{{ c.item__category_id }}" {% if f.category == c.item__category_id %}checked{% endif %}>{{ c.item__category__name }}<span class="n">{{ c.n|floatformat:"g" }}</span></label>{% endfor %}</div></div></details>
+    <details class="dd"><summary {% if f.qty_active %}class="on"{% endif %}>Quantity{% if f.qmin is not None %} ≥ {{ f.qmin }}{% endif %}{% if f.qmax is not None %} ≤ {{ f.qmax }}{% endif %}{% if f.bulk == "yes" %} · bulk{% elif f.bulk == "no" %} · no bulk{% endif %} ▾</summary>
+      <div class="pop form"><p class="ph">Pieces in stock per lot.</p>
+        <label>Minimum <input type="number" min="0" name="qmin" value="{{ f.qmin|default_if_none:'' }}" placeholder="Any"></label>
+        <label>Maximum <input type="number" min="0" name="qmax" value="{{ f.qmax|default_if_none:'' }}" placeholder="Unlimited"></label>
+        <label>Bulk (BrickLink minimum buy) <select name="bulk"><option value="">Any</option><option value="yes" {% if f.bulk == "yes" %}selected{% endif %}>Bulk lots only</option><option value="no" {% if f.bulk == "no" %}selected{% endif %}>No bulk</option></select></label>
+        <div class="act"><button class="btn primary" type="submit">Search</button></div></div></details>
+    <details class="dd"><summary {% if f.price_active %}class="on"{% endif %}>Price{% if f.pmin is not None %} ≥ €{{ f.pmin }}{% endif %}{% if f.pmax is not None %} ≤ €{{ f.pmax }}{% endif %}{% if f.sale == "yes" %} · on sale{% elif f.sale == "no" %} · no sale{% endif %}{% if f.locked == "yes" %} · locked{% elif f.locked == "no" %} · not locked{% endif %} ▾</summary>
+      <div class="pop form"><p class="ph">Price per piece incl. VAT.</p>
+        <label>Minimum € <input type="text" inputmode="decimal" name="pmin" value="{{ f.pmin|default_if_none:'' }}" placeholder="Any"></label>
+        <label>Maximum € <input type="text" inputmode="decimal" name="pmax" value="{{ f.pmax|default_if_none:'' }}" placeholder="Unlimited"></label>
+        <label>Sale <select name="sale"><option value="">Show all</option><option value="yes" {% if f.sale == "yes" %}selected{% endif %}>On sale</option><option value="no" {% if f.sale == "no" %}selected{% endif %}>Not on sale</option></select></label>
+        <label>Price lock <select name="locked"><option value="">Show all</option><option value="yes" {% if f.locked == "yes" %}selected{% endif %}>Locked (repricing skips them)</option><option value="no" {% if f.locked == "no" %}selected{% endif %}>Not locked</option></select></label>
+        <div class="act"><button class="btn primary" type="submit">Search</button></div></div></details>
+    <details class="dd"><summary {% if f.purchase %}class="on"{% endif %}>{% if f.purchase %}Purchase #{{ f.purchase }}{% else %}Purchase{% endif %} ▾</summary>
+      <div class="pop list"><input type="search" class="find" placeholder="Search purchases or suppliers…" autocomplete="off">
+        <div class="opts"><label class="opt{% if not f.purchase %} cur{% endif %}"><input type="radio" name="purchase" value="" {% if not f.purchase %}checked{% endif %}>All purchases</label>
+        {% for p in purchases %}<label class="opt{% if f.purchase == p.purchase_line__purchase__number %} cur{% endif %}" data-name="{{ p.purchase_line__purchase__number }} {{ p.purchase_line__purchase__description|lower }} {{ p.purchase_line__purchase__supplier__name|lower }}"><input type="radio" name="purchase" value="{{ p.purchase_line__purchase__number }}" {% if f.purchase == p.purchase_line__purchase__number %}checked{% endif %}><span><b>#{{ p.purchase_line__purchase__number }}</b> {{ p.purchase_line__purchase__description|default:p.purchase_line__purchase__supplier__name|default:""|truncatechars:40 }}{% if p.purchase_line__purchase__purchase_date %} <small class="muted">{{ p.purchase_line__purchase__purchase_date|date:"d/m/Y" }}</small>{% endif %}</span><span class="n">{{ p.n|floatformat:"g" }}</span></label>{% endfor %}</div></div></details>
+    <details class="dd"><summary {% if f.note_active %}class="on"{% endif %}>{% if f.note %}Notes: “{{ f.note|truncatechars:20 }}”{% elif f.has_note == "yes" %}With notes{% elif f.has_note == "no" %}Without notes{% else %}Notes{% endif %} ▾</summary>
+      <div class="pop form"><p class="ph">The public comments buyers see and your private remarks.</p>
+        <label>Contains <input type="text" name="note" value="{{ f.note }}" placeholder="e.g. scratches"></label>
+        <label>Show <select name="has_note"><option value="">All lots</option><option value="yes" {% if f.has_note == "yes" %}selected{% endif %}>Lots with comments or remarks</option><option value="no" {% if f.has_note == "no" %}selected{% endif %}>Lots without</option></select></label>
+        <div class="act"><button class="btn primary" type="submit">Search</button></div></div></details>
+    <button type="button" class="scanbtn" id="openscan" title="Photo search with Brickognize"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> Photo search</button>
     {% if f.active %}<a class="small" href="{% url 'inventory:list' %}">Clear filters</a>{% endif %}
   </div>
 </form>
@@ -90,9 +156,111 @@
   {% if page.has_next %}<a class="btn" href="?{{ query }}{% if query %}&{% endif %}page={{ page.next_page_number }}">Next ›</a>{% endif %}
 </div>{% endif %}
 <p class="muted small">Prices are incl. {% vat_rate %}% VAT (what the buyer pays), costs excl. VAT. "On cost" is the profit on the price excl. VAT, as a % of the FIFO cost of the pieces still in stock.</p>
+<dialog class="scan" id="scan">
+  <div class="bar"><h3>Photo search</h3>
+    <select id="scankind" aria-label="What is in the photo">{% for v, l in scan_kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+    <button type="button" class="x" id="closescan" aria-label="Close">×</button></div>
+  <div class="body">
+    <div class="cam" id="cam"><video id="video" playsinline muted hidden></video><img id="shot" alt="" hidden><p class="msg" id="cammsg">Starting the camera…</p></div>
+    <div class="side" id="side"><p class="muted small" style="margin-top:0">Put one item on a plain background and take a photo. Brickognize recognises parts, minifigs and sets; choosing the kind above makes it more accurate. BeSync then shows what you have of each match.</p></div>
+  </div>
+  <div class="btns">
+    <label class="btn">Choose a photo<input type="file" id="scanfile" accept="image/*" capture="environment" hidden></label>
+    <button type="button" class="btn primary" id="capture">Take photo<kbd>space</kbd></button>
+  </div>
+  <form id="scanform" hidden>{% csrf_token %}</form>
+</dialog>
 <script>
   const form = document.getElementById('filters');
-  form.querySelectorAll('select').forEach(s => s.addEventListener('change', () => form.submit()));
+  form.querySelectorAll('select').forEach(s => { if (!s.closest('.pop')) s.addEventListener('change', () => form.submit()); });
+  // Dropdown chips: radio lists submit on pick, the search box narrows the list, one open at a time.
+  form.querySelectorAll('.pop.list input[type=radio]').forEach(r => r.addEventListener('change', () => form.submit()));
+  form.querySelectorAll('.pop .find').forEach(inp => inp.addEventListener('input', () => {
+    const q = inp.value.trim().toLowerCase();
+    inp.parentNode.querySelectorAll('.opt[data-name]').forEach(o => { o.hidden = q && !o.dataset.name.includes(q); });
+  }));
+  const dds = [...form.querySelectorAll('details.dd')];
+  dds.forEach(d => d.addEventListener('toggle', () => {
+    if (d.open) { dds.forEach(o => { if (o !== d) o.open = false; }); const f = d.querySelector('.find, input'); if (f) f.focus(); }
+  }));
+  document.addEventListener('click', e => { if (!e.target.closest('details.dd')) dds.forEach(d => d.open = false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') dds.forEach(d => d.open = false); });
+
+  // Photo search (Brickognize).
+  const dlg = document.getElementById('scan'), video = document.getElementById('video'), shot = document.getElementById('shot');
+  const cammsg = document.getElementById('cammsg'), side = document.getElementById('side');
+  let stream = null, busy = false;
+  const listUrl = '{% url "inventory:list" %}', addUrl = '{% url "inventory:add" %}';
+  function el(tag, attrs, ...kids) { const e = document.createElement(tag); Object.assign(e, attrs || {}); kids.forEach(k => e.append(k)); return e; }
+  async function startCam() {
+    shot.hidden = true; cammsg.hidden = false; cammsg.textContent = 'Starting the camera…';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { cammsg.textContent = 'No camera here. Use "Choose a photo".'; return; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 1280}}});
+      video.srcObject = stream; await video.play(); video.hidden = false; cammsg.hidden = true;
+    } catch (e) { cammsg.textContent = 'The camera is blocked or missing. Allow it in the browser, or use "Choose a photo".'; }
+  }
+  function stopCam() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.hidden = true; }
+  document.getElementById('openscan').addEventListener('click', () => { dlg.showModal(); startCam(); });
+  document.getElementById('closescan').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('close', stopCam);
+  function shrink(source, w, h) {
+    const scale = Math.min(1, 1024 / Math.max(w, h)), c = document.createElement('canvas');
+    c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+    c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+    return new Promise(res => c.toBlob(b => res([b, c.toDataURL('image/jpeg', .85)]), 'image/jpeg', .85));
+  }
+  async function send(blob, preview) {
+    if (busy) return; busy = true;
+    shot.src = preview; shot.hidden = false; video.hidden = true; cammsg.hidden = true;
+    side.replaceChildren(el('p', {className: 'muted', textContent: 'Asking Brickognize…'}));
+    const data = new FormData(document.getElementById('scanform'));
+    data.append('photo', blob, 'photo.jpg'); data.append('kind', document.getElementById('scankind').value);
+    try {
+      const r = await fetch('{% url "inventory:scan" %}', {method: 'POST', body: data, credentials: 'same-origin'});
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+      show(j);
+    } catch (e) { side.replaceChildren(el('p', {className: 'neg', textContent: e.message})); }
+    busy = false;
+    if (stream) setTimeout(() => { if (stream) { shot.hidden = true; video.hidden = false; } }, 1500);
+  }
+  function show(j) {
+    const out = [];
+    if (j.colors && j.colors.length) {
+      out.push(el('div', {className: 'colguess'}, el('b', {textContent: 'Colour:'}),
+        ...j.colors.slice(0, 3).map(c => el('span', {}, el('i', {className: 'sw', style: 'background:#' + (c.rgb || 'fff')}), c.name + ' ' + c.score + '%'))));
+    }
+    if (!j.items.length) out.push(el('p', {className: 'muted', textContent: 'No match. Try a closer photo on a plain background.'}));
+    const col = (j.colors && j.colors[0] && j.colors[0].id != null && j.colors[0].score >= 50) ? j.colors[0] : null;
+    j.items.forEach(it => {
+      const img = el('img', {alt: '', loading: 'lazy'}); if (/^https:\/\//.test(it.image)) img.src = it.image;
+      const st = el('div', {className: 'st'});
+      if (it.lots) {
+        st.append(el('a', {href: listUrl + '?q=' + encodeURIComponent(it.sku), textContent: 'In stock: ' + it.lots + ' lot' + (it.lots > 1 ? 's' : '') + ' · ' + it.units.toLocaleString() + ' pcs'}));
+        if (col && it.type === 'P') st.append(' · ', el('a', {href: listUrl + '?q=' + encodeURIComponent(it.sku) + '&color=' + col.id, textContent: 'in ' + col.name}));
+      } else {
+        st.append(el('span', {className: 'no', textContent: 'Not in stock · '}), el('a', {href: addUrl, textContent: 'Add stock'}));
+      }
+      if (/^https:\/\//.test(it.bricklink)) st.append(' · ', el('a', {href: it.bricklink, target: '_blank', rel: 'noopener', textContent: 'BrickLink'}));
+      out.push(el('div', {className: 'hit'}, img, el('div', {},
+        el('div', {className: 'nm', textContent: it.name}),
+        el('div', {className: 'sc', textContent: it.sku + (it.category ? ' · ' + it.category : '') + ' · ' + it.score + '% sure'}), st)));
+    });
+    side.replaceChildren(...out);
+  }
+  document.getElementById('capture').addEventListener('click', async () => {
+    if (!stream || video.hidden) { if (!stream) document.getElementById('scanfile').click(); return; }
+    const [b, p] = await shrink(video, video.videoWidth, video.videoHeight); send(b, p);
+  });
+  document.getElementById('scanfile').addEventListener('change', e => {
+    const file = e.target.files[0]; if (!file) return;
+    const im = new Image(); im.onload = async () => { const [b, p] = await shrink(im, im.naturalWidth, im.naturalHeight); URL.revokeObjectURL(im.src); send(b, p); };
+    im.src = URL.createObjectURL(file); e.target.value = '';
+  });
+  dlg.addEventListener('keydown', e => {
+    if (e.code === 'Space' && !['SELECT', 'INPUT', 'BUTTON'].includes(e.target.tagName)) { e.preventDefault(); document.getElementById('capture').click(); }
+  });
   // Hide filters (remembered on this device), like BL Metrics.
   const tog = document.getElementById('togglefilters');
   const setHidden = h => { form.hidden = h; tog.querySelector('span').textContent = h ? 'Show filters' : 'Hide filters'; };

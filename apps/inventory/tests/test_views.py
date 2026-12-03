@@ -310,3 +310,81 @@ def test_contains_tab_shows_colour_and_pieces_in_stock(staff, stock):
     assert (part["color"].name, part["in_stock"], part["lot"]) == ("Black", 100, stock["part"].pk)
     html = page.content.decode()
     assert "<b>100</b> in stock" in html and '<span class="rcol">' in html
+
+
+def test_bricqer_style_filters(staff, stock):
+    from apps.catalog.models import Category
+
+    bricks = Category.objects.create(id=5, name="Brick")
+    stock["part"].item.category = Category.objects.create(id=6, name="Brick, Plain", parent=bricks)
+    stock["part"].item.save()
+    Lot.objects.filter(pk=stock["part"].pk).update(bulk=10, remarks="Check scratches", sale_percent=5)
+    Lot.objects.filter(pk=stock["set"].pk).update(price_locked=True)
+    url = reverse("inventory:list")
+
+    def pks(**params):
+        return {lot.pk for lot in staff.get(url, params).context["rows"]}
+
+    part, set_ = stock["part"].pk, stock["set"].pk
+    assert pks(color=11) == {part} and pks(color=0) == {set_}
+    assert pks(category=5) == {part} and pks(category=6) == {part}  # a parent category includes its children
+    assert pks(qmin=50) == {part} and pks(qmax=3) == {set_} and pks(qmin=4, qmax=99) == set()
+    assert pks(bulk="yes") == {part} and pks(bulk="no") == {set_}
+    assert pks(pmin="1") == {set_} and pks(pmax="0,10") == {part}
+    assert pks(sale="yes") == {part} and pks(locked="yes") == {set_} and pks(locked="no") == {part}
+    assert pks(purchase=1) == {part, set_} and pks(purchase=2) == set()
+    assert pks(note="scratch") == {part} and pks(has_note="no") == {set_}
+    assert pks(pmin="abc", qmin="-1") == {part, set_}  # nonsense is ignored
+    resp = staff.get(url, {"type": "P"})
+    assert [(c["color__name"], c["n"]) for c in resp.context["colors"]] == [("Black", 1)]
+    assert [c["item__category__name"] for c in resp.context["categories"]] == ["Brick, Plain"]
+    assert [p["purchase_line__purchase__number"] for p in resp.context["purchases"]] == [1]
+    page = staff.get(url, {"color": 11}).content.decode()
+    assert "Colour: Black" in page and "Photo search" in page and "Clear filters" in page
+
+
+class FakeResponse:
+    def __init__(self, status, data):
+        self.status_code, self._data = status, data
+
+    def json(self):
+        return self._data
+
+
+def test_photo_search_shows_what_we_have(staff, stock, monkeypatch):
+    from apps.inventory import brickognize
+
+    sent = {}
+
+    def post(url, **kw):
+        sent.update(url=url, **kw)
+        return FakeResponse(200, {"listing_id": "qry-1", "bounding_box": {}, "colors": [{"id": "11", "name": "Black", "score": .9}], "items": [
+            {"id": "3001", "name": "Brick 2 x 4", "img_url": "https://img/3001.png", "category": "Brick", "type": "part", "score": .93,
+             "external_sites": [{"name": "bricklink", "url": "https://www.bricklink.com/v2/catalog/catalogitem.page?P=3001"}]},
+            {"id": "75367", "name": "Venator", "img_url": "", "category": None, "type": "set", "score": .6, "external_sites": []},
+            {"id": "sw0001", "name": "Luke", "img_url": "", "category": None, "type": "fig", "score": .55, "external_sites": []},
+        ]})
+
+    monkeypatch.setattr(brickognize.requests, "post", post)
+    photo = SimpleUploadedFile("p.jpg", b"\xff\xd8jpeg", content_type="image/jpeg")
+    j = staff.post(reverse("inventory:scan"), {"photo": photo, "kind": "P"}).json()
+    assert sent["url"].endswith("/predict/parts/") and sent["params"]["predict_color"] == "true"
+    assert [(i["sku"], i["lots"], i["units"]) for i in j["items"]] == [("P3001", 1, 100), ("S75367-1", 1, 3), ("Msw0001", 0, 0)]
+    assert j["colors"][0] == {"name": "Black", "id": 11, "rgb": "", "score": 90}
+
+
+def test_photo_search_errors(staff, db, monkeypatch):
+    from apps.inventory import brickognize
+
+    url = reverse("inventory:scan")
+    assert staff.post(url, {}).status_code == 400
+    text = SimpleUploadedFile("a.txt", b"hi", content_type="text/plain")
+    assert "isn't a photo" in staff.post(url, {"photo": text}).json()["error"]
+
+    def down(url, **kw):
+        raise brickognize.requests.ConnectionError("x")
+
+    monkeypatch.setattr(brickognize.requests, "post", down)
+    photo = SimpleUploadedFile("p.jpg", b"\xff\xd8", content_type="image/jpeg")
+    assert "can't be reached" in staff.post(url, {"photo": photo}).json()["error"]
+    assert staff.get(url).status_code == 405
