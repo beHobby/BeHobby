@@ -48,7 +48,7 @@
   dialog.scan { width:min(980px, calc(100vw - 24px)); max-height:calc(100vh - 24px); padding:0; border:2px solid var(--ink); border-radius:16px; background:#fff; }
   dialog.scan::backdrop { background:rgba(26,26,34,.55); }
   .scan .bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px 16px; border-bottom:2px solid var(--line); }
-  .scan .bar h3 { margin:0; flex:1; font-size:20px; } .scan .bar select { font:inherit; font-size:14px; padding:6px 10px; border:2px solid #CFC9BA; border-radius:999px; }
+  .scan .bar h3 { margin:0; flex:1; font-size:20px; } .scan .bar select { max-width:230px; text-overflow:ellipsis; font:inherit; font-size:14px; padding:6px 10px; border:2px solid #CFC9BA; border-radius:999px; }
   .scan .x { font-size:22px; background:none; border:0; cursor:pointer; padding:0 6px; }
   .scan .body { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
   .scan [hidden] { display:none !important; } .scan .body > * { min-width:0; } .scan .cam { background:#1A1A22; position:relative; min-height:300px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
@@ -62,6 +62,14 @@
   .hit:first-child { border-top:0; } .hit img { width:64px; height:56px; object-fit:contain; background:#fff; }
   .hit .nm { font-weight:700; color:var(--ink); } .hit .sc { font-size:12px; color:var(--muted); } .hit .st { font-size:13.5px; margin-top:3px; }
   .hit .st a { font-weight:700; } .hit .no { color:var(--muted); }
+  .autobtn { font:inherit; font-size:14px; font-weight:700; padding:6px 12px; border:2px solid #CFC9BA; border-radius:999px; background:#fff; cursor:pointer; }
+  .autobtn.on { background:var(--ink); color:#fff; border-color:var(--ink); } .autobtn.on::before { content:"● "; color:var(--yellow); } .autobtn:disabled { opacity:.4; cursor:default; }
+  .autost { position:absolute; left:12px; bottom:12px; background:rgba(26,26,34,.82); color:#fff; font-size:13px; font-weight:700; padding:4px 10px; border-radius:999px; }
+  .pair { display:flex; gap:18px; align-items:center; background:#fff; border-radius:14px; padding:16px; margin:16px; max-width:520px; }
+  .pair.small { position:absolute; right:10px; top:10px; margin:0; padding:8px 10px; max-width:240px; } .pair.small .qr, .pair.small #pairhow, .pair.small .code { display:none; }
+  .pair .qr svg { display:block; width:170px; height:170px; } .pair .how p { margin:6px 0; font-size:14px; }
+  .pair .u { font-family:ui-monospace,Menlo,monospace; font-weight:700; } .pair .code { font-family:var(--title); font-size:30px; font-weight:700; letter-spacing:5px; }
+  .pair .st { color:var(--muted); font-weight:700; } .pair .st.ok { color:var(--ok); }
   .colguess { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px; font-size:13px; } .colguess span { display:inline-flex; align-items:center; padding:2px 8px; border:1.5px solid var(--line); border-radius:999px; }
   @media (max-width:760px) { .scan .body { grid-template-columns:1fr; } .scan .cam { min-height:220px; } }
   .phead { align-items:center; } .linkbtn { background:none; border:0; font-family:var(--title); font-weight:500; font-size:15px; color:var(--ink); cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:8px; }
@@ -162,13 +170,19 @@
 </form></dialog>
 <dialog class="scan" id="scan">
   <div class="bar"><h3>Photo search</h3>
+    <select id="camsel" aria-label="Camera"><option value="">Camera…</option><option value="phone">📱 Phone camera</option></select>
     <select id="scankind" aria-label="What is in the photo">{% for v, l in scan_kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+    <button type="button" class="autobtn" id="autobtn" aria-pressed="false" title="Take the photo by itself once an item lies still under the camera">Auto-recognize</button>
     <button type="button" class="x" id="closescan" aria-label="Close">×</button></div>
   <div class="body">
-    <div class="cam" id="cam"><video id="video" playsinline muted hidden></video><img id="shot" alt="" hidden><p class="msg" id="cammsg">Starting the camera…</p></div>
+    <div class="cam" id="cam"><video id="video" playsinline muted hidden></video><img id="shot" alt="" hidden><p class="msg" id="cammsg">Starting the camera…</p>
+      <div class="pair" id="pair" hidden><div class="qr" id="qr"></div><div class="how"><b>Use your phone as the camera</b>
+        <p id="pairhow">Scan the QR code with your phone, or open <span class="u" id="pairurl"></span> and type</p><p class="code" id="paircode"></p>
+        <p class="st" id="pairst">Waiting for your phone…</p></div></div>
+      <span class="autost" id="autost" hidden></span></div>
     <div class="side" id="side"><p class="muted small" style="margin-top:0">Put one item on a plain background and take a photo. Brickognize recognises parts, minifigs and sets; choosing the kind above makes it more accurate. BeSync then shows what you have of each match.</p></div>
   </div>
-  <div class="btns">
+  <div class="btns" id="scanbtns">
     <label class="btn">Choose a photo<input type="file" id="scanfile" accept="image/*" capture="environment" hidden></label>
     <button type="button" class="btn primary" id="capture">Take photo<kbd>space</kbd></button>
   </div>
@@ -218,24 +232,85 @@
     li.parentNode.insertBefore(dragged, after ? li.nextElementSibling : li);
   });
 
-  // Photo search (Brickognize).
+  // Photo search (Brickognize): pick a camera (remembered), or pair a phone, optionally auto-recognize.
   const dlg = document.getElementById('scan'), video = document.getElementById('video'), shot = document.getElementById('shot');
-  const cammsg = document.getElementById('cammsg'), side = document.getElementById('side');
-  let stream = null, busy = false;
+  const cammsg = document.getElementById('cammsg'), side = document.getElementById('side'), camsel = document.getElementById('camsel');
+  const pair = document.getElementById('pair'), autobtn = document.getElementById('autobtn'), autost = document.getElementById('autost');
+  let stream = null, busy = false, poller = null, lastSeq = 0;
   const listUrl = '{% url "inventory:list" %}', addUrl = '{% url "inventory:add" %}';
+  const store = {get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                 set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }};
   function el(tag, attrs, ...kids) { const e = document.createElement(tag); Object.assign(e, attrs || {}); kids.forEach(k => e.append(k)); return e; }
-  async function startCam() {
-    shot.hidden = true; cammsg.hidden = false; cammsg.textContent = 'Starting the camera…';
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { cammsg.textContent = 'No camera here. Use "Choose a photo".'; return; }
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 1280}}});
-      video.srcObject = stream; await video.play(); video.hidden = false; cammsg.hidden = true;
-    } catch (e) { cammsg.textContent = 'The camera is blocked or missing. Allow it in the browser, or use "Choose a photo".'; }
+  async function listCameras() {
+    let devs = [];
+    try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch (e) {}
+    const want = camsel.value;
+    camsel.replaceChildren(...devs.map((d, i) => el('option', {value: d.deviceId, textContent: '🎥 ' + (d.label || 'Camera ' + (i + 1))})),
+                           el('option', {value: 'phone', textContent: '📱 Phone camera'}));
+    if ([...camsel.options].some(o => o.value === want)) camsel.value = want;
   }
-  function stopCam() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.hidden = true; }
-  document.getElementById('openscan').addEventListener('click', () => { dlg.showModal(); startCam(); });
+  async function startCam(deviceId) {
+    stopCam(); stopPhone(); shot.hidden = true; cammsg.hidden = false; cammsg.textContent = 'Starting the camera…';
+    document.getElementById('scanbtns').hidden = false;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { cammsg.textContent = 'No camera here. Use "Choose a photo" or a phone camera.'; await listCameras(); return; }
+    try {
+      const video_ = deviceId ? {deviceId: {exact: deviceId}, width: {ideal: 1280}} : {facingMode: 'environment', width: {ideal: 1280}};
+      try { stream = await navigator.mediaDevices.getUserMedia({video: video_}); }
+      catch (e) { if (!deviceId) throw e; stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 1280}}}); }
+      video.srcObject = stream; await video.play(); video.hidden = false; cammsg.hidden = true;
+      await listCameras();
+      const used = stream.getVideoTracks()[0].getSettings().deviceId;
+      if (used) camsel.value = used;
+      if (autoOn) startAuto();
+    } catch (e) { cammsg.textContent = 'The camera is blocked or missing. Allow it in the browser, use "Choose a photo", or pick 📱 Phone camera.'; await listCameras(); camsel.value = ''; }
+  }
+  function stopCam() { stopAuto(); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.hidden = true; }
+  camsel.addEventListener('change', () => {
+    if (camsel.value === 'phone') { store.set('besync.camera', 'phone'); startPhone(); }
+    else if (camsel.value) { store.set('besync.camera', camsel.value); startCam(camsel.value); }
+  });
+  document.getElementById('openscan').addEventListener('click', () => {
+    dlg.showModal();
+    const saved = store.get('besync.camera');
+    if (saved === 'phone') { camsel.value = 'phone'; startPhone(); } else startCam(saved || '');
+  });
   document.getElementById('closescan').addEventListener('click', () => dlg.close());
-  dlg.addEventListener('close', stopCam);
+  dlg.addEventListener('close', () => { stopCam(); stopPhone(); });
+
+  // Phone camera: the computer shows a QR code and a short code; photos taken on the phone arrive here.
+  async function startPhone() {
+    stopCam(); shot.hidden = true; cammsg.hidden = true; pair.hidden = false; pair.classList.remove('small'); autobtn.disabled = true;
+    side.replaceChildren(el('p', {className: 'muted small', textContent: 'Photos you take on the phone show here with what you have in stock.'}));
+    document.getElementById('scanbtns').hidden = true;
+    document.getElementById('pairst').textContent = 'Connecting…';
+    try {
+      const data = new FormData(document.getElementById('scanform'));
+      const r = await fetch('{% url "inventory:phone_link" %}', {method: 'POST', body: data, credentials: 'same-origin'});
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not make a phone link.');
+      const qr = document.getElementById('qr'); qr.innerHTML = j.qr || ''; qr.hidden = !j.qr;
+      document.getElementById('pairhow').firstChild.textContent = j.qr ? 'Scan the QR code with your phone, or open ' : 'On your phone, open ';
+      document.getElementById('pairurl').textContent = j.short_url.replace(/^https?:\/\//, '');
+      document.getElementById('paircode').textContent = j.code;
+      lastSeq = -1; poll(j.poll); poller = setInterval(() => poll(j.poll), 2000);
+    } catch (e) { document.getElementById('pairst').textContent = e.message; }
+  }
+  function stopPhone() { if (poller) clearInterval(poller); poller = null; pair.hidden = true; autobtn.disabled = false; }
+  async function poll(url) {
+    try {
+      const r = await fetch(url + '?after=' + Math.max(lastSeq, 0), {credentials: 'same-origin'});
+      const j = await r.json();
+      if (!r.ok) { document.getElementById('pairst').textContent = j.error; stopPhone(); pair.hidden = false; return; }
+      document.getElementById('pairst').textContent = j.phone_seen ? '✓ Phone connected. Take photos on the phone.' : 'Waiting for your phone…';
+      document.getElementById('pairst').classList.toggle('ok', !!j.phone_seen);
+      if (lastSeq < 0) { lastSeq = j.last; return; }  // only photos taken from now on
+      for (const res of j.results) {
+        lastSeq = Math.max(lastSeq, res.seq);
+        if (res.photo) { shot.src = res.photo; shot.hidden = false; pair.classList.add('small'); }
+        show(res);
+      }
+    } catch (e) {}
+  }
+
   function shrink(source, w, h) {
     const scale = Math.min(1, 1024 / Math.max(w, h)), c = document.createElement('canvas');
     c.width = Math.round(w * scale); c.height = Math.round(h * scale);
@@ -281,10 +356,11 @@
     });
     side.replaceChildren(...out);
   }
-  document.getElementById('capture').addEventListener('click', async () => {
-    if (!stream || video.hidden) { if (!stream) document.getElementById('scanfile').click(); return; }
+  async function capture() {
+    if (!stream || video.hidden || busy) return;
     const [b, p] = await shrink(video, video.videoWidth, video.videoHeight); send(b, p);
-  });
+  }
+  document.getElementById('capture').addEventListener('click', () => { if (!stream) document.getElementById('scanfile').click(); else capture(); });
   document.getElementById('scanfile').addEventListener('change', e => {
     const file = e.target.files[0]; if (!file) return;
     const im = new Image(); im.onload = async () => { const [b, p] = await shrink(im, im.naturalWidth, im.naturalHeight); URL.revokeObjectURL(im.src); send(b, p); };
@@ -292,6 +368,45 @@
   });
   dlg.addEventListener('keydown', e => {
     if (e.code === 'Space' && !['SELECT', 'INPUT', 'BUTTON'].includes(e.target.tagName)) { e.preventDefault(); document.getElementById('capture').click(); }
+  });
+
+  // Auto-recognize: watch a small grey copy of the picture; when something new lies still for about a
+  // second (and it isn't the empty background it started from), take the photo by itself.
+  const STILL = 3, CHANGE = 14, STEADY_TICKS = 3, TICK = 300;
+  let autoOn = store.get('besync.autoScan') === '1', autoTimer = null, empty = null, lastShot = null, prev = null, steady = 0;
+  const probe = document.createElement('canvas'); probe.width = 64; probe.height = 48;
+  const pctx = probe.getContext('2d', {willReadFrequently: true});
+  function sample() {
+    if (!video.videoWidth) return null;
+    pctx.drawImage(video, 0, 0, 64, 48);
+    const d = pctx.getImageData(0, 0, 64, 48).data, g = new Uint8Array(64 * 48);
+    for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10;
+    return g;
+  }
+  function diff(a, b) { if (!a || !b) return 255; let t = 0; for (let i = 0; i < a.length; i++) t += Math.abs(a[i] - b[i]); return t / a.length; }
+  function setAutoState(text) { autost.textContent = text; autost.hidden = !text; }
+  function startAuto() {
+    stopAuto(); if (!stream) return;
+    empty = null; lastShot = null; prev = null; steady = 0;
+    setAutoState('Auto: keep the background empty for a second…');
+    autoTimer = setInterval(() => {
+      if (video.hidden) return;  // showing the last photo
+      const cur = sample(); if (!cur) return;
+      steady = diff(cur, prev) < STILL ? steady + 1 : 0; prev = cur;
+      if (!empty) { if (steady >= STEADY_TICKS) { empty = cur; setAutoState('Auto: put an item under the camera'); } return; }
+      if (busy) { setAutoState('Auto: searching…'); return; }
+      const isNew = diff(cur, empty) > CHANGE && diff(cur, lastShot) > CHANGE;
+      if (steady === 0) setAutoState('Auto: hold still…');
+      else if (!isNew) setAutoState(diff(cur, empty) > CHANGE ? 'Auto: done. Put the next item' : 'Auto: put an item under the camera');
+      if (steady >= STEADY_TICKS && isNew) { lastShot = cur; setAutoState('Auto: searching…'); capture(); }
+    }, TICK);
+  }
+  function stopAuto() { if (autoTimer) clearInterval(autoTimer); autoTimer = null; setAutoState(''); }
+  function paintAuto() { autobtn.classList.toggle('on', autoOn); autobtn.setAttribute('aria-pressed', autoOn ? 'true' : 'false'); }
+  paintAuto();
+  autobtn.addEventListener('click', () => {
+    autoOn = !autoOn; store.set('besync.autoScan', autoOn ? '1' : '0'); paintAuto();
+    if (autoOn) startAuto(); else stopAuto();
   });
   // Hide filters (remembered on this device), like BL Metrics.
   const tog = document.getElementById('togglefilters');

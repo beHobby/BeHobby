@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.bricqer.importer import _split_locations
 from apps.catalog.models import Category, Color, ItemType
@@ -25,7 +26,7 @@ from apps.purchasing.posting import PostingError, allocate_by_price, post_purcha
 from apps.sales.picker import settings_for
 from apps.sales.picking import image_url
 
-from . import browse, brickognize, columns
+from . import browse, brickognize, columns, phone
 from .models import CostAdjustment, Lot, LotLocation, StockBatch, StockMovement
 from .services import InsufficientStock, set_batch_quantity, set_locations, update_lot
 
@@ -141,6 +142,62 @@ def save_columns(request):
     prefs.save()
     back = request.POST.get("next", "")
     return redirect(back if back.startswith("/inventory/") else reverse("inventory:list"))
+
+
+@staff_member_required
+@require_POST
+def phone_link(request):
+    """Photo search › Phone camera: the user's pairing link (QR code, short code) for their phone."""
+    link = phone.link_for(request.user)
+    url = request.build_absolute_uri(reverse("inventory:phone", args=[link.token]))
+    return JsonResponse({"token": link.token, "code": link.code, "url": url, "qr": phone.qr_svg(url),
+                         "short_url": request.build_absolute_uri(reverse("inventory:phone_code")),
+                         "poll": reverse("inventory:phone_results", args=[link.token])})
+
+
+@staff_member_required
+def phone_results(request, token):
+    """The computer asks for the phone's new photo searches (after the last one it showed)."""
+    link = phone.live(token=token)
+    if link is None or link.user_id != request.user.pk:
+        return JsonResponse({"error": "This phone link has expired. Choose the phone camera again."}, status=404)
+    after = browse._int(request.GET.get("after")) or 0
+    return JsonResponse({"phone_seen": link.phone_seen_at.isoformat() if link.phone_seen_at else None,
+                         "last": link.photos, "results": [r for r in link.results if r["seq"] > after]})
+
+
+def phone_code(request):
+    """On the phone: type the short code shown on the computer (no login needed)."""
+    error = ""
+    if request.method == "POST":
+        link = phone.live(code=request.POST.get("code", ""))
+        if link:
+            return redirect("inventory:phone", link.token)
+        error = "That code is unknown or has expired. Check the code on the computer."
+    return render(request, "inventory/phone_code.html", {"error": error})
+
+
+def phone_camera(request, token):
+    """The phone's camera page. The token in the address is the key, so the phone needs no login."""
+    link = phone.live(token=token)
+    if link is None:
+        return render(request, "inventory/phone_code.html",
+                      {"error": "This link has expired. Choose “Phone camera” on the computer again."}, status=404)
+    if request.method == "POST":
+        if link.photos >= link.MAX_PHOTOS:
+            return JsonResponse({"error": "This link has reached its photo limit. Pair the phone again."}, status=429)
+        photo = request.FILES.get("photo")
+        try:
+            answer = brickognize.predict(photo, request.POST.get("kind", ""))
+        except brickognize.ScanError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
+        result = brickognize.matches(answer)
+        phone.add_result(link, phone.thumbnail(photo), result)
+        return JsonResponse(result)
+    if link.phone_seen_at is None:
+        link.phone_seen_at = timezone.now()
+        link.save(update_fields=["phone_seen_at"])
+    return render(request, "inventory/phone_camera.html", {"link": link, "kinds": brickognize.KINDS})
 
 
 @staff_member_required

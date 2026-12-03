@@ -3,6 +3,7 @@ from decimal import Decimal
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.inventory.models import Location, Lot, LotLocation, LotPriceHistory, StockMovement
 from apps.purchasing.models import Purchase
@@ -448,3 +449,49 @@ def test_columns_can_be_chosen_and_ordered(staff, stock):
     assert "Smart price" in page and "Last sold (days)" in page and "no price guide yet" in page
     staff.post(reverse("inventory:columns"), {"action": "reset", "next": "https://evil.example/"})
     assert [c.key for c in staff.get(url).context["columns"]] == columns.DEFAULT
+
+
+def test_phone_camera_pairs_and_sends_matches_to_the_computer(staff, stock, client, monkeypatch):
+    from django.test import Client
+
+    from apps.inventory import brickognize
+    from apps.inventory.models import PhoneLink
+
+    j = staff.post(reverse("inventory:phone_link")).json()
+    assert len(j["code"]) == 6 and j["url"].endswith(f"/inventory/phone/{j['token']}/")
+    assert staff.post(reverse("inventory:phone_link")).json()["token"] == j["token"]  # the same link while valid
+    polled = staff.get(j["poll"]).json()
+    assert polled == {"phone_seen": None, "last": 0, "results": []}
+
+    phone = Client(enforce_csrf_checks=False)  # the phone is not logged in
+    assert phone.post(reverse("inventory:phone_code"), {"code": j["code"].lower()})["Location"].endswith(j["token"] + "/")
+    assert "unknown or has expired" in phone.post(reverse("inventory:phone_code"), {"code": "ZZZZZZ"}).content.decode()
+    page = phone.get(reverse("inventory:phone", args=[j["token"]]))
+    assert page.status_code == 200 and "Take a photo" in page.content.decode()
+
+    monkeypatch.setattr(brickognize.requests, "post", lambda url, **kw: FakeResponse(200, {"items": [
+        {"id": "3001", "name": "Brick 2 x 4", "img_url": "", "category": "Brick", "type": "part", "score": .9,
+         "external_sites": []}]}))
+    from PIL import Image
+    import io
+    buf = io.BytesIO()
+    Image.new("RGB", (800, 600), "red").save(buf, "JPEG")
+    photo = SimpleUploadedFile("p.jpg", buf.getvalue(), content_type="image/jpeg")
+    r = phone.post(reverse("inventory:phone", args=[j["token"]]), {"photo": photo, "kind": "P"}).json()
+    assert r["items"][0]["lots"] == 1
+    polled = staff.get(j["poll"] + "?after=0").json()
+    assert polled["last"] == 1 and polled["phone_seen"]
+    assert polled["results"][0]["photo"].startswith("data:image/jpeg;base64,")
+    assert polled["results"][0]["items"][0]["sku"] == "P3001"
+    assert staff.get(j["poll"] + "?after=1").json()["results"] == []
+
+    # someone else's link or an expired one
+    other = Client()
+    from django.contrib.auth.models import User
+    other.force_login(User.objects.create_user("ann", password="x", is_staff=True))
+    assert other.get(j["poll"]).status_code == 404
+    PhoneLink.objects.update(created_at=PhoneLink.objects.get().created_at - timezone.timedelta(hours=9))
+    assert phone.get(reverse("inventory:phone", args=[j["token"]])).status_code == 404
+    assert staff.post(reverse("inventory:phone_link")).json()["token"] != j["token"]
+    assert PhoneLink.objects.count() == 1  # the expired link is cleaned up
+    assert Client().post(reverse("inventory:phone_link")).status_code == 302  # computers must be logged in

@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "Photo search: pick a camera, use your phone, auto-recognize",
+     "Photo search now lets you switch between cameras (remembered), use your phone as the camera (scan the "
+     "QR code or type the short code; the matches show on the computer and the phone), and Auto-recognize: "
+     "the photo is taken by itself once an item lies still under the camera.", "inventory:list", ()),
     (date(2026, 12, 3), "Filter and sort on the smart price",
      "Inventory › Smart price filter: lots where the price formula suggests a higher or lower price (at least "
      "x% away), the same price, or none, and by the market's sell-through rate. The Smart price, 6m avg and STR "

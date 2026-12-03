@@ -244,3 +244,26 @@ class StockSnapshot(models.Model):
 
     def __str__(self):
         return f"Stock {self.day}: {self.units} units in {self.lots} lots"
+
+
+class PhoneLink(models.Model):
+    """A phone used as the camera of Photo search on a computer (like Bricqer's "Connect your phone camera").
+    The computer shows a QR code / short code; the phone opens that page (no login: the token is the key),
+    takes photos, and the computer shows the matches. Links expire after a few hours."""
+
+    HOURS = 8
+    MAX_PHOTOS = 500
+
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="phone_links")
+    token = models.CharField(max_length=40, unique=True)
+    code = models.CharField(max_length=8, unique=True, help_text="Short code to type on the phone")
+    created_at = models.DateTimeField(auto_now_add=True)
+    phone_seen_at = models.DateTimeField(null=True, blank=True)
+    photos = models.PositiveIntegerField(default=0)
+    results = models.JSONField(default=list, blank=True, help_text="The last few photo searches: [{seq, at, photo, answer}]")
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Phone link {self.code} ({self.user})"
