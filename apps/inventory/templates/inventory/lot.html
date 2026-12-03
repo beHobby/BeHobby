@@ -177,7 +177,7 @@
     <span class="arrow">→</span>
     <div><label class="f" for="new_location">New location</label><input class="field" id="new_location" name="new_location" placeholder="e.g. B07" autocomplete="off" required></div></div>
   <label class="chk"><input type="radio" name="mode" value="replace" checked> Move everything to the new location</label>
-  <label class="chk"><input type="radio" name="mode" value="add"> Keep the current one and add the new one</label>
+  {% if not one_bin %}<label class="chk"><input type="radio" name="mode" value="add"> Keep the current one and add the new one</label>{% endif %}
   <p class="sum" id="movesum"></p>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="movecancel">Cancel</button><button class="btn primary" id="moveok" disabled>Confirm move</button></div>
 </form></dialog>
@@ -260,7 +260,9 @@
   const current = JSON.parse(document.getElementById('locs').textContent);
   function moveSummary() {
     const add = dlg.querySelector('input[name=mode]:checked').value === 'add';
-    const next = newLoc.value.split(/\s*(?:,|\s\+\s)\s*/).map(s => s.trim()).filter(Boolean);
+    let next = newLoc.value.split(/\s*(?:,|\s\+\s)\s*/).map(s => s.trim()).filter(Boolean);
+    if ({{ upper_bins|yesno:"true,false" }}) next = next.map(s => s.toUpperCase());
+    if ({{ one_bin|yesno:"true,false" }}) next = next.slice(0, 1);
     const after = add ? [...current, ...next.filter(c => !current.includes(c))] : next;
     sum.textContent = next.length ? `${current.join(', ') || 'none'}  →  ${after.join(', ')}` : '';
     ok.disabled = !next.length || after.join() === current.join();

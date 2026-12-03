@@ -267,3 +267,33 @@ class PhoneLink(models.Model):
 
     def __str__(self):
         return f"Phone link {self.code} ({self.user})"
+
+
+class InventorySettings(TimeStamped):
+    """Shop-wide inventory settings (Settings › Inventory, one row): how bins work and what new lots get."""
+
+    class LocationStrategy(models.TextChoices):
+        SEVERAL = "several", "Several bins per lot (unconsolidated)"
+        ONE = "one", "One bin per lot (consolidated)"
+
+    class NewLotPrice(models.TextChoices):
+        FILE = "file", "The price in the file or purchase"
+        FORMULA = "formula", "The price formula's price, when it has one"
+
+    location_strategy = models.CharField(max_length=10, choices=LocationStrategy.choices,
+                                         default=LocationStrategy.SEVERAL)
+    uppercase_locations = models.BooleanField(default=True, help_text="a100 becomes A100")
+    suggest_old_location = models.BooleanField(
+        default=True, help_text="Stock coming back for a sold-out or archived lot goes to its last bin")
+    lock_price_with_comment = models.BooleanField(
+        default=False, help_text="A lot with a comment gets its price locked, so repricing leaves it alone")
+    new_lots_listed = models.BooleanField(default=True, help_text="False: new lots start in the stockroom")
+    new_lot_price = models.CharField(max_length=10, choices=NewLotPrice.choices, default=NewLotPrice.FILE)
+
+    @classmethod
+    def current(cls) -> "InventorySettings":
+        return cls.objects.order_by("pk").first() or cls.objects.create()
+
+    def clean_code(self, code: str) -> str:
+        code = (code or "").strip()
+        return code.upper() if self.uppercase_locations else code

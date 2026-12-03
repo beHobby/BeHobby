@@ -7,6 +7,7 @@
 <nav class="stabs" role="tablist">
   <a href="{% url 'sales:settings' %}#prefs" data-tab="prefs"{% if active == "prefs" %} class="on"{% endif %}>My preferences</a>
   <a href="{% url 'sales:settings' %}#shop" data-tab="shop"{% if active == "shop" %} class="on"{% endif %}>My shop</a>
+  <a href="{% url 'sales:settings' %}#inventory" data-tab="inventory"{% if active == "inventory" %} class="on"{% endif %}>Inventory</a>
   <a href="{% url 'sales:settings' %}#marketplace-pricing" data-tab="marketplace-pricing"{% if active == "marketplace-pricing" %} class="on"{% endif %}>Marketplace pricing</a>
   <a href="{% url 'inventory:pricing' %}" data-tab="formula"{% if active == "formula" %} class="on"{% endif %}>Price formula</a>
 </nav>
