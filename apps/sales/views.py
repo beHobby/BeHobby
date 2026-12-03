@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 from django.contrib import messages
 from django.db.models import Count, Q, Sum
 from django.contrib.admin.views.decorators import staff_member_required
@@ -575,12 +576,82 @@ def status_check_all(request):
     return resp
 
 
+def health(request):
+    """For outside monitors (HetrixTools): "ok" when BeSync answers and its database works, else HTTP 503.
+    No login, no data."""
+    from django.db import connection
+    from django.http import HttpResponse
+
+    try:
+        with connection.cursor() as c:
+            c.execute("SELECT 1")
+            c.fetchone()
+    except Exception:
+        return HttpResponse("database down", status=503, content_type="text/plain")
+    resp = HttpResponse("ok", content_type="text/plain")
+    resp["Cache-Control"] = "no-store"
+    return resp
+
+
+@staff_member_required
+def status_besync(request):
+    """BeSync's own health for every shop: uptime as HetrixTools sees it, heartbeat gaps, background jobs,
+    incidents and maintenance, and the version running."""
+    from apps.core import health as hl
+    from apps.core.models import Deploy, Incident
+
+    if request.method == "POST" and request.user.is_superuser:
+        form = request.POST
+        inc = Incident.objects.filter(pk=form.get("pk")).first() if form.get("pk") else Incident()
+        if form.get("action") == "delete" and inc.pk:
+            inc.delete()
+            messages.success(request, "Note deleted.")
+            return redirect(reverse("sales:status_besync") + "#incidents")
+        inc.kind = form.get("kind") if form.get("kind") in Incident.Kind.values else Incident.Kind.INCIDENT
+        inc.state = form.get("state") if form.get("state") in Incident.State.values else Incident.State.INVESTIGATING
+        inc.title = form.get("title", "").strip()[:200]
+        inc.text = form.get("text", "").strip()[:5000]
+        tz = timezone.get_current_timezone()
+
+        def when(name):
+            try:
+                return timezone.make_aware(datetime.fromisoformat(form.get(name, "")), tz)
+            except ValueError:
+                return None
+
+        inc.starts_at = when("starts_at") or inc.starts_at or timezone.now()
+        inc.ends_at = when("ends_at")
+        if inc.state == Incident.State.RESOLVED and not inc.ends_at:
+            inc.ends_at = timezone.now()
+        if not inc.title:
+            messages.error(request, "Give the note a title.")
+        else:
+            inc.created_by = inc.created_by or request.user
+            inc.save()
+            messages.success(request, "Note saved: every shop sees it on this tab and on the home page.")
+        return redirect(reverse("sales:status_besync") + "#incidents")
+    from apps.core.version import NAME, VERSION
+
+    hl.record_deploy()
+    period = request.GET.get("period", "month")
+    ctx = _status_context()
+    edit = Incident.objects.filter(pk=request.GET.get("edit")).first() if request.GET.get("edit") else None
+    return render(request, "sales/status_besync.html", {
+        "down": ctx["down"], "problems": ctx["problems"], "bad_problems": ctx["bad_problems"],
+        "late_jobs": ctx["late_jobs"], "h": hl.history(period), "jobs": hl.jobs(period),
+        "incidents": Incident.objects.all()[:30], "edit": edit, "kinds": Incident.Kind.choices,
+        "states": Incident.State.choices, "deploys": Deploy.objects.all()[:10], "running": hl.running_commit(),
+        "version": f"{NAME} {VERSION}", "now": timezone.localtime(),
+        "periods": [("month", "Month"), ("quarter", "Quarter"), ("year", "Year")]})
+
+
 @staff_member_required
 def home(request):
     """Start page: every menu, today's numbers, the marketplace status and what's new."""
     from django.db.models import DecimalField, ExpressionWrapper, F
 
     from apps.channels import status as st
+    from apps.core.health import banner as health_banner
     from apps.core.news import latest
     from apps.inventory.models import Lot, StockBatch
 
@@ -607,6 +678,7 @@ def home(request):
         "today": SalesOrder.objects.filter(ordered_at__date=now.date()).exclude(status=S.CANCELLED).count(),
         "channels": channels, "problems": shown, "bad_problems": sum(1 for p in shown if p.level == "bad"),
         "recent": SalesOrder.objects.select_related("channel").order_by("-ordered_at")[:6],
+        "incidents": health_banner(),
         "news": latest(6), "lots_total": Lot.objects.count()})
 
 
