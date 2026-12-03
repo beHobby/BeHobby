@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "More inventory filters and photo search",
+     "Inventory: filter by colour, category, quantity (and bulk), price (on sale, price lock), purchase and "
+     "notes, each list showing how many lots match. Photo search sends a photo to Brickognize and shows what "
+     "you have of each match.", "inventory:list", ()),
     (date(2026, 12, 3), "BeSync tab badge, every Status page refreshes",
      "The BeSync tab shows a badge when BeSync is down, has an incident or maintenance, or runs failed in the "
      "last 24 hours. Every Status page now says when it was checked and refreshes every minute.",

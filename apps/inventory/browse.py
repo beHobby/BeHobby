@@ -5,7 +5,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
-from django.db.models import DecimalField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum, Value
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 
 from apps.catalog.models import ItemType
@@ -29,6 +29,18 @@ class Filters:
     listed: str = ""  # "" all, "listed", "stockroom"
     managed: str = ""  # "" all, "own", "bricqer"
     sort: str = "item"
+    color: int | None = None  # BrickLink colour id
+    category: int | None = None  # BrickLink category id (its sub-categories too)
+    qmin: int | None = None
+    qmax: int | None = None
+    bulk: str = ""  # "" any, "yes" bulk > 1, "no"
+    pmin: Decimal | None = None
+    pmax: Decimal | None = None
+    sale: str = ""  # "" any, "yes", "no"
+    locked: str = ""  # "" any, "yes", "no"
+    purchase: int | None = None  # purchase number
+    note: str = ""  # text in the public comments or the private remarks
+    has_note: str = ""  # "" any, "yes", "no"
 
     @classmethod
     def from_request(cls, get) -> "Filters":
@@ -45,11 +57,51 @@ class Filters:
             listed=pick("listed", ("listed", "stockroom")),
             managed=pick("managed", ("own", "bricqer")),
             sort=pick("sort", dict(SORTS), "item"),
+            color=_int(get.get("color")),
+            category=_int(get.get("category")),
+            qmin=_int(get.get("qmin")),
+            qmax=_int(get.get("qmax")),
+            bulk=pick("bulk", ("yes", "no")),
+            pmin=_dec(get.get("pmin")),
+            pmax=_dec(get.get("pmax")),
+            sale=pick("sale", ("yes", "no")),
+            locked=pick("locked", ("yes", "no")),
+            purchase=_int(get.get("purchase")),
+            note=get.get("note", "").strip()[:100],
+            has_note=pick("has_note", ("yes", "no")),
         )
 
     @property
     def active(self) -> bool:
-        return any([self.q, self.type, self.condition, self.location, self.stock != "in", self.listed, self.managed])
+        return any([self.q, self.type, self.condition, self.location, self.stock != "in", self.listed, self.managed,
+                    self.color is not None, self.category, self.qty_active, self.price_active, self.purchase,
+                    self.note_active])
+
+    @property
+    def qty_active(self) -> bool:
+        return self.qmin is not None or self.qmax is not None or bool(self.bulk)
+
+    @property
+    def price_active(self) -> bool:
+        return self.pmin is not None or self.pmax is not None or bool(self.sale or self.locked)
+
+    @property
+    def note_active(self) -> bool:
+        return bool(self.note or self.has_note)
+
+
+def _int(text) -> int | None:
+    text = str(text or "").strip()
+    return int(text) if text.isdigit() and len(text) < 10 else None
+
+
+def _dec(text) -> Decimal | None:
+    text = str(text or "").strip().replace("€", "").replace(",", ".")
+    try:
+        value = Decimal(text) if text else None
+    except ArithmeticError:
+        return None
+    return value if value is not None and value.is_finite() and 0 <= value < 10**8 else None
 
 
 def _search(qs, text: str):
@@ -80,6 +132,28 @@ def lots(f: Filters):
         qs = qs.filter(is_listed=f.listed == "listed")
     if f.managed:
         qs = qs.filter(managed_by=f.managed)
+    if f.color is not None:
+        qs = qs.filter(color_id=f.color)
+    if f.category:
+        qs = qs.filter(Q(item__category_id=f.category) | Q(item__category__parent_id=f.category))
+    if f.bulk:
+        qs = qs.filter(bulk__gt=1) if f.bulk == "yes" else qs.filter(bulk__lte=1)
+    if f.pmin is not None:
+        qs = qs.filter(price__gte=f.pmin)
+    if f.pmax is not None:
+        qs = qs.filter(price__lte=f.pmax)
+    if f.sale:
+        qs = qs.filter(sale_percent__gt=0) if f.sale == "yes" else qs.filter(sale_percent=0)
+    if f.locked:
+        qs = qs.filter(price_locked=f.locked == "yes")
+    if f.purchase:
+        qs = qs.filter(pk__in=StockBatch.objects.filter(purchase_line__purchase__number=f.purchase).values("lot_id"))
+    for word in f.note.split():
+        qs = qs.filter(Q(comments__icontains=word) | Q(remarks__icontains=word))
+    if f.has_note == "yes":
+        qs = qs.exclude(comments="", remarks="")
+    elif f.has_note == "no":
+        qs = qs.filter(comments="", remarks="")
     if f.q or f.location:
         qs = Lot.objects.filter(pk__in=qs.values("pk"))  # the location join can repeat a lot; one row each
     qs = qs.annotate(
@@ -90,6 +164,10 @@ def lots(f: Filters):
         qs = qs.filter(qty__gt=0)
     elif f.stock == "out":
         qs = qs.filter(qty=0)
+    if f.qmin is not None:
+        qs = qs.filter(qty__gte=f.qmin)
+    if f.qmax is not None:
+        qs = qs.filter(qty__lte=f.qmax)
     order = {
         "item": ["item__item_type", "item__number", "color__name", "condition"],
         "qty": ["-qty", "item__number"],
@@ -110,6 +188,30 @@ def lots(f: Filters):
 def type_counts(f: Filters) -> dict[str, int]:
     """Lots per item type with every filter applied except the type itself (for the tabs above the list)."""
     return dict(Counter(t for t in lots(replace(f, type="")).values_list("item__item_type", flat=True)))
+
+
+def color_counts(f: Filters) -> list[dict]:
+    """Colours of the lots matching every filter except the colour itself, with how many lots each."""
+    ids = lots(replace(f, color=None, sort="item")).order_by().values("pk")
+    return list(Lot.objects.filter(pk__in=ids).values("color_id", "color__name", "color__rgb")
+                .annotate(n=Count("id")).order_by("color__name"))
+
+
+def category_counts(f: Filters) -> list[dict]:
+    """Categories of the lots matching every filter except the category itself, with how many lots each."""
+    ids = lots(replace(f, category=None, sort="item")).order_by().values("pk")
+    return list(Lot.objects.filter(pk__in=ids, item__category__isnull=False)
+                .values("item__category_id", "item__category__name").annotate(n=Count("id"))
+                .order_by("item__category__name"))
+
+
+def purchase_choices(f: Filters) -> list[dict]:
+    """Purchases that still have stock in the lots matching every filter except the purchase, newest first."""
+    ids = lots(replace(f, purchase=None, sort="item")).order_by().values("pk")
+    return list(StockBatch.objects.filter(lot__in=ids, purchase_line__isnull=False)
+                .values("purchase_line__purchase__number", "purchase_line__purchase__description",
+                        "purchase_line__purchase__supplier__name", "purchase_line__purchase__purchase_date")
+                .annotate(n=Count("lot", distinct=True)).order_by("-purchase_line__purchase__number"))
 
 
 @dataclass

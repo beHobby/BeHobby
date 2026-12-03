@@ -7,12 +7,14 @@ from django import forms
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.paginator import Paginator
+from django.http import JsonResponse
+from django.views.decorators.http import require_POST
 from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from apps.bricqer.importer import _split_locations
-from apps.catalog.models import Color, ItemType
+from apps.catalog.models import Category, Color, ItemType
 from apps.core import vat
 from apps.core.vat import excl_vat
 from apps.purchasing.brickstore import BrickStoreError, draft_purchase_from_bsx, parse_bsx
@@ -23,7 +25,7 @@ from apps.purchasing.posting import PostingError, allocate_by_price, post_purcha
 from apps.sales.picker import settings_for
 from apps.sales.picking import image_url
 
-from . import browse
+from . import browse, brickognize
 from .models import CostAdjustment, Lot, LotLocation, StockBatch, StockMovement
 from .services import InsufficientStock, set_batch_quantity, set_locations, update_lot
 
@@ -91,6 +93,7 @@ def inventory(request):
     params = request.GET.copy()
     params.pop("page", None)
     by_type = browse.type_counts(f)
+    colors = browse.color_counts(f)
     tabs = [("", "All", sum(by_type.values()))] + [(v, label + "s", by_type[v]) for v, label in ItemType.choices
                                                      if by_type.get(v) or f.type == v]
     return render(request, "inventory/list.html", {
@@ -98,7 +101,28 @@ def inventory(request):
         "types": ItemType.choices, "stocks": browse.STOCK_FILTERS, "sorts": browse.SORTS,
         "query": params.urlencode(), "drafts": _drafts(),
         "base_query": _without(request.GET, "page", "type"), "sort_query": _without(request.GET, "page", "sort"),
+        "colors": colors, "categories": browse.category_counts(f),
+        "purchases": browse.purchase_choices(f), "scan_kinds": brickognize.KINDS,
+        "color_name": _picked_name(colors, "color_id", "color__name", f.color) if f.color is not None else "",
+        "category_name": (Category.objects.filter(pk=f.category).values_list("name", flat=True).first() or "")
+        if f.category else "",
     })
+
+
+def _picked_name(rows, key, name, value) -> str:
+    return next((r[name] for r in rows if r[key] == value), "") or (
+        Color.objects.filter(pk=value).values_list("name", flat=True).first() or "")
+
+
+@staff_member_required
+@require_POST
+def scan(request):
+    """Photo search: forward the photo to Brickognize and say what we have of each match."""
+    try:
+        answer = brickognize.predict(request.FILES.get("photo"), request.POST.get("kind", ""))
+    except brickognize.ScanError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    return JsonResponse(brickognize.matches(answer))
 
 
 def markup_on_cost(price, cost) -> Decimal | None:
