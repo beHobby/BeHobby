@@ -79,6 +79,7 @@ class Suggestion:
     base: Decimal | None = None
     guide: Guide | None = None
     floor: str = ""  # which floor won: "min price", "cost", "per piece"
+    market_price: Decimal | None = None  # market average x the %, before any floor
     skipped: str = ""  # why there is no suggestion
     avg_cost: Decimal | None = None
 
@@ -176,6 +177,7 @@ def suggest(lot: Lot, formula: PricingFormula, guides: dict, avg_cost: Decimal |
     s.percent = percent_for(s.months, points_for(formula, lot.item.item_type))
     s.base = guide.sold_avg
     price = (guide.sold_avg * Decimal(str(1 + s.percent / 100))).quantize(CENT, rounding=ROUND_HALF_EVEN)
+    s.market_price = price
     floors = [("per piece", Decimal(str(formula.min_piece_price)))]
     if lot.min_price:
         floors.append(("min price", lot.min_price))

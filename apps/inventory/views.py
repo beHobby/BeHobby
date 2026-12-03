@@ -516,6 +516,7 @@ def _smart_price(lot):
         return None
     s = s[0]
     s.market_label = dict(market.MARKETS).get(s.guide.market if s.guide else formula.market, "")
+    s.markup = formula.min_markup_pct
     s.sell_through = (round(100 * s.guide.sold_qty / (s.guide.sold_qty + s.guide.stock_qty))
                       if s.guide and (s.guide.sold_qty + s.guide.stock_qty) else None)
     return s
