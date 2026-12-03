@@ -470,9 +470,15 @@ def status(request):
 
     if request.method == "POST":
         if request.POST.get("action") == "ignore" and request.POST.get("key"):
+            key = request.POST["key"][:200]
+            now = next((p for p in st.problems() if p.key == key), None)  # the problem as it is right now
+            IgnoredAlert.objects.filter(key=key, cleared_at__isnull=True).update(
+                cleared_at=timezone.now(), cleared_reason="changed")
             IgnoredAlert.objects.create(
-                key=request.POST["key"][:200], level=request.POST.get("level", "")[:10],
-                title=request.POST.get("title", "")[:300], detail=request.POST.get("detail", "")[:2000],
+                key=key, level=(now.level if now else request.POST.get("level", ""))[:10],
+                title=(now.title if now else request.POST.get("title", ""))[:300],
+                detail=(now.detail if now else request.POST.get("detail", ""))[:2000],
+                change=(now.change if now else "")[:200],
                 note=request.POST.get("note", "").strip()[:300], ignored_by=request.user)
             messages.success(request, "Alert ignored. You find it under Ignored alerts.")
         elif request.POST.get("action") == "restore":

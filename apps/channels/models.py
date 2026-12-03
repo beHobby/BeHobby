@@ -228,9 +228,12 @@ class MarketSnapshot(models.Model):
 
 class IgnoredAlert(models.Model):
     """A Status page problem someone chose to ignore. Kept as an archive; the ignore ends ("cleared")
-    when the problem goes away, so it alerts again if it comes back."""
+    when the problem goes away or changes, so it alerts again."""
 
-    key = models.CharField(max_length=200, help_text="Which problem: kind, subject and its count")
+    key = models.CharField(max_length=200, help_text="Which problem: kind and subject")
+    change = models.CharField(max_length=200, blank=True,
+                              help_text="The problem as it was when ignored (count, error, outage start); "
+                                        "a difference ends the ignore")
     level = models.CharField(max_length=10, blank=True)
     title = models.CharField(max_length=300)
     detail = models.TextField(blank=True)
@@ -238,7 +241,7 @@ class IgnoredAlert(models.Model):
     ignored_at = models.DateTimeField(auto_now_add=True)
     note = models.CharField(max_length=300, blank=True)
     cleared_at = models.DateTimeField(null=True, blank=True, help_text="Set when the problem was gone, or restored")
-    cleared_reason = models.CharField(max_length=20, blank=True, help_text="solved or restored")
+    cleared_reason = models.CharField(max_length=20, blank=True, help_text="solved, changed or restored")
 
     class Meta:
         ordering = ["-ignored_at"]

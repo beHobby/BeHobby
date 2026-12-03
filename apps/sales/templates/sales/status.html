@@ -50,6 +50,7 @@
   .tl td { padding:9px 10px; border-bottom:1px solid var(--line); } .tl td b { font-family:var(--title); }
   .tablewrap { overflow-x:auto; padding:6px 8px; }
   .arch .btn { min-height:32px; padding:3px 12px; font-size:13px; }
+  .chg { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:99px; background:#FFF1CC; color:#8A5A00; font-size:12px; font-weight:800; }
 </style>{% endblock %}
 {% block content %}
 
@@ -94,7 +95,7 @@
 <section class="tab" id="tab-problems">
 {% for p in problems %}
 <div class="card prob {{ p.level }}"><span class="bar"></span>
-  <div class="body"><b>{{ p.title }}</b>{% if p.detail %}<p>{{ p.detail }}</p>{% endif %}
+  <div class="body"><b>{{ p.title }}</b>{% if p.changed_since %} <span class="chg">Changed since ignored</span><div class="small muted">Ignored {{ p.changed_since.ignored_at|date:"d/m H:i" }} by {{ p.changed_since.ignored_by.get_username|default:"–" }}, then: {{ p.changed_since.detail|default:p.changed_since.title|truncatechars:160 }}</div>{% endif %}{% if p.detail %}<p>{{ p.detail }}</p>{% endif %}
     {% if p.links %}<div class="links">{% for label, url in p.links %}<a href="{{ url }}">{{ label }}</a>{% endfor %}{% if p.more %}<span class="muted">and {{ p.more }} more</span>{% endif %}</div>{% endif %}</div>
   <div class="act"><details><summary>Ignore</summary>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="ignore"><input type="hidden" name="key" value="{{ p.key }}">
@@ -113,7 +114,7 @@
   {% for a in archive %}<tr><td><b>{{ a.title }}</b>{% if a.detail %}<div class="small muted">{{ a.detail|truncatechars:160 }}</div>{% endif %}</td>
     <td>{{ a.ignored_at|date:"d/m/Y H:i" }}<div class="small muted">{{ a.ignored_by.get_username|default:"–" }}</div></td>
     <td>{{ a.note|default:"–" }}</td>
-    <td>{% if a.cleared_at %}<span class="small">{% if a.cleared_reason == "restored" %}Shown again{% else %}<span class="ok">Solved</span>{% endif %} {{ a.cleared_at|date:"d/m H:i" }}</span>
+    <td>{% if a.cleared_at %}<span class="small">{% if a.cleared_reason == "restored" %}Shown again{% elif a.cleared_reason == "changed" %}<span class="late">Changed, shown again</span>{% else %}<span class="ok">Solved</span>{% endif %} {{ a.cleared_at|date:"d/m H:i" }}</span>
       {% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="restore"><input type="hidden" name="pk" value="{{ a.pk }}"><button class="btn">Show again</button></form>{% endif %}</td></tr>{% endfor %}
 </table>{% else %}<p class="muted small" style="margin:6px">No ignored alerts. Ignore one above and it is kept here.</p>{% endif %}</div>
 </section>

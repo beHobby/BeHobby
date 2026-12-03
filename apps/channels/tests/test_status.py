@@ -50,7 +50,7 @@ def test_ignore_archive_and_alert_again(staff, bl_channel):
     url = reverse("sales:status")
     page = staff.get(url)
     assert "BrickLink is offline" in page.content.decode()
-    key = f"channel:{bl_channel.pk}:down"
+    key = f"channel:{bl_channel.pk}"
     staff.post(url, {"action": "ignore", "key": key, "title": "BrickLink is offline", "note": "maintenance"})
     page = staff.get(url)
     assert all(p.key != key for p in page.context["problems"]) and page.context["ignored_now"][0].key == key
@@ -111,3 +111,28 @@ def test_website_check(staff, bl_channel):
     assert st.problem_count() == 1
     assert "Website: down" in staff.get(reverse("sales:status")).content.decode()
     assert woo.pk
+
+
+def test_ignored_alert_shows_again_when_it_changes(staff, stock, bl_channel):
+    url = reverse("sales:status")
+    bl_channel.status, bl_channel.last_error = Channel.Status.DOWN, "Timeout after 30 s at 10:05"
+    bl_channel.save()
+    listing = Listing.objects.create(channel=bl_channel, lot=stock["part"], external_id="1")
+    SyncOutbox.objects.create(listing=listing, quantity=1, price=Decimal("1"), status=SyncOutbox.Status.FAILED)
+    for key in (f"channel:{bl_channel.pk}", f"outbox_failed:{bl_channel.pk}"):
+        staff.post(url, {"action": "ignore", "key": key, "title": "x"})
+    keys = lambda: {p.key for p in staff.get(url).context["problems"]}  # noqa: E731
+    assert f"channel:{bl_channel.pk}" not in keys() and st.problem_count() == 0
+    # same failure, other numbers: still ignored
+    Channel.objects.filter(pk=bl_channel.pk).update(last_error="Timeout after 31 s at 10:15")
+    assert f"channel:{bl_channel.pk}" not in keys() and st.problem_count() == 0
+    # one more change failed, and the marketplace now answers with another error: both show again
+    SyncOutbox.objects.create(listing=listing, quantity=2, price=Decimal("1"), status=SyncOutbox.Status.FAILED)
+    assert st.problem_count() == 1  # the outbox count changed
+    Channel.objects.filter(pk=bl_channel.pk).update(last_error="HTTP 401 invalid token")
+    page = staff.get(url)
+    assert {f"channel:{bl_channel.pk}", f"outbox_failed:{bl_channel.pk}"} <= {p.key for p in page.context["problems"]}
+    assert "Changed since ignored" in page.content.decode()
+    assert set(IgnoredAlert.objects.values_list("cleared_reason", flat=True)) == {"changed"}
+    assert "Changed since ignored" in staff.get(url).content.decode()  # still marked on the next visit
+    assert st.problem_count() == 2
