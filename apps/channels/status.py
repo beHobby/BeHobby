@@ -59,6 +59,7 @@ CHECK = Schedule("check", "Marketplace check (BeSync vs each marketplace)", dail
 
 CHECK_LABELS = {  # shadow_compare summary counts, in the words of the Status page
     "quantity_differences": "quantity differs",
+    "reserved_differences": "open order not taken off",
     "price_differences": "price differs",
     "only_on_platform": "only on the marketplace",
     "only_in_our_stock": "only in BeSync",

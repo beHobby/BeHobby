@@ -107,7 +107,7 @@
     {% if category_chain or lot.item.theme %}<div class="muted small" style="margin-top:4px">{% if category_chain %}BrickLink: {% for c in category_chain %}{{ c.name }}{% if not forloop.last %} › {% endif %}{% endfor %}{% endif %}{% if category_chain and lot.item.theme %} · {% endif %}{% if lot.item.theme %}Brickset: {{ lot.item.theme }}{% if lot.item.subtheme %} › {{ lot.item.subtheme }}{% endif %}{% endif %}</div>{% endif %}
     <div class="links">{% for short, title, url in links %}<a class="{{ short }}" href="{{ url }}" target="_blank" rel="noopener" title="{{ title }}">{{ short }} ↗</a>{% endfor %}</div></div>
   <div class="kpis">
-    <div><span>In stock</span><b>{{ quantity|floatformat:"g" }}</b>{% if ordered %}<em>{{ ordered }} reserved</em>{% endif %}</div>
+    <div><span>In stock</span><b>{{ quantity|floatformat:"g" }}</b>{% if ordered %}<em><a href="#reserved">{{ ordered }} reserved</a></em>{% endif %}</div>
     <div><span>Your price <span class="vat">incl. VAT</span></span><b>€{{ lot.price|floatformat:2 }}</b><em>€{{ net_price|floatformat:2 }} excl. VAT{% if market.sold.qty_avg is not None %} · market €{{ market.sold.qty_avg|floatformat:2 }}{% endif %}</em></div>
     <div><span>Avg cost <span class="vat">excl. VAT</span></span><b>{% if avg_cost is not None %}€{{ avg_cost|floatformat:3 }}{% else %}–{% endif %}</b><em class="{% if markup is not None and markup < 0 %}neg{% endif %}">{% if markup is not None %}€{{ profit|floatformat:2 }} profit excl. VAT · {{ markup|floatformat:0 }}% on cost{% else %}no cost{% endif %}</em></div>
     <div><span>Sell-through</span><b>{% if market.sell_through is not None %}{{ market.sell_through }}%{% else %}–{% endif %}</b><em>last 6 months</em></div>
@@ -127,7 +127,9 @@
 <section class="tab" id="tab-stock"><div class="cols"><div>
 <form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="save"><input type="hidden" name="tab" value="stock">
   <div class="form">
-    <label>Total quantity</label><div class="inl"><b style="font-size:18px">{{ quantity }}</b> <span class="muted small">({{ ordered }} reserved for orders) · change it under batch-level quantities</span></div>
+    <label>Total quantity</label><div class="inl"><b style="font-size:18px">{{ quantity }}</b> <span class="muted small">({% if ordered %}<a href="#reserved">{{ ordered }} reserved for orders</a>{% else %}0 reserved for orders{% endif %}) · change it under batch-level quantities</span>
+      {% if reserved_by %}<div id="reserved" class="small" style="flex-basis:100%;margin-top:6px">Reserved by:
+        {% for l in reserved_by %}<a href="{% url 'sales:order' l.order.pk %}">order {{ l.order.number }}</a> ({{ l.order.channel.name }}{% if l.order.channel_order_ref %} #{{ l.order.channel_order_ref }}{% endif %}, {{ l.order.get_status_display|lower }}, {{ l.order.ordered_at|date:"d/m/Y" }}, {{ l.quantity }}×){% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}</div>
     <label for="bulk">Bulk qty</label><div class="inl"><input class="field" id="bulk" name="bulk" type="number" min="1" value="{{ lot.bulk }}" style="max-width:120px"><span class="small muted">BrickLink minimum buy</span></div>
     {% if lot.item.item_type == "S" %}<label for="completeness">Completeness</label><select class="field" id="completeness" name="completeness" style="max-width:200px">{% for v, l in completeness_choices %}<option value="{{ v }}" {% if lot.completeness == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% endif %}
     <label for="price">Price <span class="vat">incl. VAT</span></label><div class="inl"><div class="pre" style="flex:1;min-width:120px"><span>€</span><input class="field" id="price" name="price" inputmode="decimal" value="{{ lot.price|amount }}" style="border-radius:0">

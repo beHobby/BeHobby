@@ -200,6 +200,29 @@ def test_units_reserved_for_open_orders_are_not_counted(bl_channel, stock):
     assert report.quantity_differences == []
 
 
+def test_marketplace_still_counting_an_open_order_is_its_own_difference(bl_channel, stock):
+    from datetime import datetime, timezone
+
+    from apps.sales.models import OrderLine, SalesOrder
+
+    part = stock["part"]
+    part.managed_by = Lot.ManagedBy.BRICQER
+    part.save()
+    order = SalesOrder.objects.create(number=808, channel=bl_channel, channel_order_ref="808",
+                                      ordered_at=datetime(2026, 12, 1, tzinfo=timezone.utc), status="to_pick")
+    OrderLine.objects.create(order=order, lot=part, quantity=10, unit_price=Decimal("0.05"))
+    inventory = {"meta": {"code": 200}, "data": [
+        {"inventory_id": 701, "item": {"no": "3001", "type": "PART"}, "color_id": 11, "quantity": 100,
+         "new_or_used": "U", "unit_price": "0.0500"}]}
+    report = compare_inventory(bl_channel, BrickLinkAdapter(bl_channel, session=FakeSession().add(
+        "GET", r"/inventories$", inventory)))
+    # BeSync: 100 - 10 for order 808 = 90; BrickLink still shows 100
+    assert report.quantity_differences == []
+    [row] = report.reserved_differences
+    assert (row["remote_quantity"], row["our_quantity"], row["orders"]) == (100, 90, [[order.pk, 808, "BrickLink"]])
+    assert report.summary()["counts"]["reserved_differences"] == 1
+
+
 def test_an_empty_platform_lot_does_not_take_our_lot_from_the_live_one(bl_channel, stock):
     part = stock["part"]
     Listing.objects.create(lot=part, channel=bl_channel, external_id="700")  # linked earlier to the old lot

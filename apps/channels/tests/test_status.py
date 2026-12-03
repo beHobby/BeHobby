@@ -180,3 +180,14 @@ def test_check_page_explains_and_downloads(staff, stock, bl_channel):
     assert [l.split(";")[0] for l in both[1:]] == ["BrickLink", "BrickLink", "BrickOwl"]
     assert both[3].startswith("BrickOwl;Only in BeSync;P3001;Brick 2 x 4;Red;Used;not on BrickOwl;not on BrickOwl;not on BrickOwl;5;0,10;")
     assert len(staff.get(url, {"download": "only_on_platform"}).content.decode("utf-8-sig").splitlines()) == 2
+
+
+def test_lot_page_lists_the_orders_that_reserve_it(staff, stock, bl_channel):
+    from apps.sales.models import OrderLine, SalesOrder
+
+    order = SalesOrder.objects.create(number=808, channel=bl_channel, channel_order_ref="12345",
+                                      ordered_at=timezone.now(), status="to_pick")
+    OrderLine.objects.create(order=order, lot=stock["part"], quantity=1, unit_price=Decimal("1"))
+    html = staff.get(reverse("inventory:lot", args=[stock["part"].pk])).content.decode()
+    assert 'href="#reserved">1 reserved' in html and "order 808</a> (BrickLink #12345" in html
+    assert reverse("sales:order", args=[order.pk]) in html

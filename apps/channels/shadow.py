@@ -36,6 +36,7 @@ class ShadowReport:
     empty_on_platform: int = 0
     our_units_listed: int = 0
     quantity_differences: list = field(default_factory=list)
+    reserved_differences: list = field(default_factory=list)  # quantity differs by exactly the open orders
     price_differences: list = field(default_factory=list)
     only_on_platform: list = field(default_factory=list)
     only_in_our_stock: list = field(default_factory=list)
@@ -54,6 +55,7 @@ class ShadowReport:
             "our_units_listed": self.our_units_listed,
             "counts": {
                 "quantity_differences": len(self.quantity_differences),
+                "reserved_differences": len(self.reserved_differences),
                 "price_differences": len(self.price_differences),
                 "only_on_platform": len(self.only_on_platform),
                 "only_in_our_stock": len(self.only_in_our_stock),
@@ -62,7 +64,7 @@ class ShadowReport:
             },
             "examples": {
                 k: getattr(self, k)[:EXAMPLES]
-                for k in ["quantity_differences", "price_differences", "only_on_platform", "only_in_our_stock",
+                for k in ["quantity_differences", "reserved_differences", "price_differences", "only_on_platform", "only_in_our_stock",
                           "unmapped_items", "ambiguous"]
             },
         }
@@ -80,6 +82,7 @@ class ShadowReport:
         ]
         labels = {
             "quantity_differences": "Quantity differs:",
+            "reserved_differences": "Open order not taken off:",
             "price_differences": "Price differs:",
             "only_on_platform": "Only on the platform:",
             "only_in_our_stock": "Only in our stock:",
@@ -124,6 +127,19 @@ def reserved_for_open_orders() -> dict[int, int]:
     return {r["lot_id"]: r["units"] for r in rows}
 
 
+def _open_order_numbers() -> dict[int, list]:
+    """lot id -> [[order pk, order number, channel], ...] of the open orders counted in reserved_for_open_orders."""
+    from apps.sales.models import OrderLine, SalesOrder
+
+    open_statuses = [SalesOrder.Status.AWAITING_PAYMENT, SalesOrder.Status.TO_PICK, SalesOrder.Status.PACKED]
+    out: dict[int, list] = {}
+    for lot_id, pk, number, channel in (OrderLine.objects.filter(
+            order__status__in=open_statuses, lot__managed_by=Lot.ManagedBy.BRICQER, costs__isnull=True)
+            .values_list("lot_id", "order_id", "order__number", "order__channel__name").distinct()):
+        out.setdefault(lot_id, []).append([pk, number, channel])
+    return out
+
+
 @transaction.atomic
 def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
     report = ShadowReport(channel=channel.name, remote_lots=len(remote))
@@ -135,7 +151,9 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
         )
     }
     # Bricqer's export still counts units reserved for open orders; the platforms already took them off.
-    for lot_id, units in reserved_for_open_orders().items():
+    reserved = reserved_for_open_orders()
+    reserved_orders = _open_order_numbers()
+    for lot_id, units in reserved.items():
         if lot_id in lots:
             lots[lot_id].qty = max(lots[lot_id].qty - units, 0)
     listings = {l.lot_id: l for l in Listing.objects.filter(channel=channel)}
@@ -173,7 +191,12 @@ def _compare(channel: Channel, remote, price_tolerance) -> ShadowReport:
 
         expected = max(lot.qty - channel.safety_stock, 0) if lot.is_listed else 0
         if expected != r.quantity:
-            report.quantity_differences.append({**desc, "lot_id": lot_id, "our_quantity": expected})
+            row = {**desc, "lot_id": lot_id, "our_quantity": expected}
+            if reserved.get(lot_id) and r.quantity == expected + reserved[lot_id]:
+                # the marketplace still counts the units of an order that is open in BeSync
+                report.reserved_differences.append({**row, "orders": reserved_orders.get(lot_id, [])})
+            else:
+                report.quantity_differences.append(row)
         expected_price = channel_price(lot.price, channel, rule)
         tie = rounding_tie_alternative(lot.price, channel, rule)
         if tie is None and lot.managed_by == Lot.ManagedBy.BRICQER:
