@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "Your logo on the home page",
+     "Settings › My shop: upload your shop's logo and name; they show in the middle of the home page.", "sales:settings", ()),
+    (date(2026, 12, 3), "Price formula moved to Settings",
+     "Settings now has three tabs: My preferences, Marketplace pricing and Price formula.", "inventory:pricing", ()),
     (date(2026, 12, 3), "Home page",
      "One place for every menu, today's numbers, the marketplace status and this news.", "", ()),
     (date(2026, 12, 3), "Open orders in the marketplace check",

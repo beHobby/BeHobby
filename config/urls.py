@@ -10,6 +10,7 @@ admin.site.site_title = "BeHobby"
 
 urlpatterns = [
     path("", sales_views.home, name="home"),
+    path("shop/logo.png", sales_views.shop_logo, name="shop_logo"),
     path("health", lambda request: HttpResponse("ok", content_type="text/plain")),
     path("admin/", admin.site.urls),
     path("orders/", include("apps.sales.urls")),

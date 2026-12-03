@@ -1,6 +1,8 @@
 {% extends "sales/print_base.html" %}
+{% load sales_tags %}
 {% block title %}Packing list{% endblock %}
 {% block content %}
+{% shop_profile as shop %}
 {% for order, lines, qty in pages %}
 <div class="page">
   <table style="margin-bottom:12px"><tr>
@@ -35,7 +37,8 @@
     {% endfor %}
     </tbody>
   </table>
-  <p class="small" style="margin-top:14px">Thank you for your order! Questions? Reply to your order message or mail us via behobby.com.</p>
+  <p class="small" style="margin-top:14px">Thank you for your order! Questions? Reply to your order message{% if shop.email %} or mail us at {{ shop.email }}{% elif shop.website %} or contact us via {{ shop.website }}{% else %} or mail us via behobby.com{% endif %}.</p>
+  {% if shop.name or shop.legal_name %}<p class="small" style="margin-top:4px;color:#666">{{ shop.name|default:shop.legal_name }}{% if shop.name and shop.legal_name and shop.legal_name != shop.name %} ({{ shop.legal_name }}){% endif %}{% if shop.street %} · {{ shop.street }}{% endif %}{% if shop.postcode or shop.city %} · {{ shop.postcode }} {{ shop.city }}{% endif %}{% if shop.country %} · {{ shop.country }}{% endif %}{% if shop.vat_number %} · VAT {{ shop.vat_number }}{% endif %}{% if shop.website %} · {{ shop.website }}{% endif %}</p>{% endif %}
 </div>
 {% endfor %}
 {% endblock %}

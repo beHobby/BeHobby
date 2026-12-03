@@ -130,3 +130,11 @@ def status_problems():
         return problem_count()
     except Exception:  # never break a page for a badge
         return 0
+
+
+@register.simple_tag
+def shop_profile():
+    """The shop's name, logo and contacts (Settings > My shop)."""
+    from apps.core.models import ShopProfile
+
+    return ShopProfile.current()

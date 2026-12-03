@@ -2,5 +2,4 @@
   <a href="{% url 'inventory:list' %}" {% if request.resolver_match.url_name == "list" or request.resolver_match.url_name == "lot" %}class="on"{% endif %}>Stock</a>
   <a href="{% url 'inventory:add' %}" {% if request.resolver_match.url_name == "add" %}class="on"{% endif %}>＋ Add stock</a>
   <a href="{% url 'inventory:purchases' %}" {% if request.resolver_match.url_name == "purchases" or request.resolver_match.url_name == "purchase" %}class="on"{% endif %}>Purchases{% if drafts %} <span class="count" title="Drafts waiting">{{ drafts }}</span>{% endif %}</a>
-  <a href="{% url 'inventory:pricing' %}" {% if request.resolver_match.url_name == "pricing" %}class="on"{% endif %}>Price formula</a>
 </nav>

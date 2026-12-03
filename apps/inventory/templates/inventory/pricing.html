@@ -1,7 +1,7 @@
 {% extends "sales/base.html" %}
 {% load sales_tags %}
-{% block title %}Price formula · Inventory{% endblock %}
-{% block header %}{% endblock %}
+{% block title %}Price formula · Settings{% endblock %}
+{% block header %}<h1>Settings</h1>{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
   .ttabs { display:flex; gap:4px; margin:6px 0 12px; padding:5px; background:#fff; border:2px solid var(--ink); border-radius:var(--brick-sm); overflow-x:auto; box-shadow:3px 3px 0 rgba(26,26,34,.12); }
   .ttabs a { flex:1; text-align:center; padding:8px 14px; border-radius:8px; color:var(--ink); font-family:var(--title); font-weight:500; font-size:16px; white-space:nowrap; }
@@ -30,10 +30,11 @@
   }
 </style>{% endblock %}
 {% block content %}
+{% include "sales/_settings_tabs.html" with active="formula" %}
 <div class="phead"><div class="t"><h2>Price formula</h2>
   <p class="muted">BrickLink {{ market_label }} sales of the last 6 months, adjusted to the months of stock on the market: overstock goes below the market, fast sellers above it.</p></div>
   <a class="btn" href="#formula">Edit the formula ↓</a></div>
-{% include "inventory/_subnav.html" %}
+
 
 <div class="stats">
   <div class="card"><b>{{ n_changes|floatformat:"g" }}</b><span>lots get a new price</span></div>
