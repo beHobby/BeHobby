@@ -109,8 +109,9 @@
 <body>
 <header class="top">
   <div class="sx-bar">
-    <a class="brand" href="{% url 'sales:orders' %}" title="BeSync · Orders">{% include "sales/_logo.html" %}</a>
+    <a class="brand" href="{% url 'home' %}" title="BeSync · Home">{% include "sales/_logo.html" %}</a>
     <nav class="mainnav">
+      <a href="{% url 'home' %}" {% if request.resolver_match.url_name == "home" %}class="on"{% endif %}>Home</a>
       <a href="{% url 'sales:orders' %}" {% if request.resolver_match.app_name == "sales" and request.resolver_match.url_name != "picker" and request.resolver_match.url_name != "pick" and request.resolver_match.url_name != "audit" and request.resolver_match.url_name|slice:":6" != "status" %}class="on"{% endif %}>Orders</a>
       <a href="{% url 'sales:picker' %}" {% if request.resolver_match.url_name == "picker" or request.resolver_match.url_name == "pick" or request.resolver_match.url_name == "audit" %}class="on"{% endif %}>Picker</a>
       <a href="{% url 'inventory:list' %}" {% if request.resolver_match.app_name == "inventory" %}class="on"{% endif %}>Inventory</a>

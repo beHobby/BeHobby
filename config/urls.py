@@ -3,11 +3,13 @@ from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.urls import include, path
 
+from apps.sales import views as sales_views
+
 admin.site.site_header = "BeHobby"
 admin.site.site_title = "BeHobby"
 
 urlpatterns = [
-    path("", lambda request: redirect("admin:index")),
+    path("", sales_views.home, name="home"),
     path("health", lambda request: HttpResponse("ok", content_type="text/plain")),
     path("admin/", admin.site.urls),
     path("orders/", include("apps.sales.urls")),

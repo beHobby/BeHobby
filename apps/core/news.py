@@ -1,0 +1,32 @@
+"""What's new in BeSync, newest first, for the home page. Add a line here with each change users notice.
+
+Each item: (date, title, text, url name or "" , url args)."""
+
+from datetime import date
+
+NEWS = [
+    (date(2026, 12, 3), "Home page",
+     "One place for every menu, today's numbers, the marketplace status and this news.", "", ()),
+    (date(2026, 12, 3), "Open orders in the marketplace check",
+     "Lots where a marketplace still counts an open order get their own group, and the lot page lists the orders "
+     "that reserve units.", "sales:status", ()),
+    (date(2026, 12, 3), "Marketplace check explained, with CSV",
+     "See the differences per marketplace with what each means and what to do, and download them for Excel, "
+     "one marketplace or all.", "sales:status", ()),
+    (date(2026, 12, 3), "Ignored alerts come back when they change",
+     "An ignored alert shows again when the count, the error or the outage changes.", "sales:status", ()),
+    (date(2026, 12, 3), "Website checks",
+     "BeSync checks the home page of each marketplace every 5 minutes: up, slow or down.", "sales:status", ()),
+    (date(2026, 12, 3), "Status page",
+     "Marketplace health, last and next syncs, background jobs and the problems to tackle.", "sales:status", ()),
+    (date(2026, 12, 2), "Smart price, explained",
+     "The lot page shows how the smart price is built, also for lots with a locked price.", "inventory:pricing", ()),
+    (date(2026, 12, 2), "Set themes from Brickset",
+     "Sets get their Brickset theme and subtheme, and BrickLink categories their parents.", "inventory:list", ()),
+]
+
+
+def latest(n: int = 6):
+    from django.urls import reverse
+
+    return [{"date": d, "title": t, "text": x, "url": reverse(u, args=a) if u else ""} for d, t, x, u, a in NEWS[:n]]

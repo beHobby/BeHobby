@@ -1,6 +1,6 @@
 import json
 from django.contrib import messages
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
 from django.contrib.admin.views.decorators import staff_member_required
 from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -547,3 +547,35 @@ def status_check_all(request):
                         content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = f'attachment; filename="besync-check-all-marketplaces-{timezone.localdate():%Y%m%d}.csv"'
     return resp
+
+
+@staff_member_required
+def home(request):
+    """Start page: every menu, today's numbers, the marketplace status and what's new."""
+    from django.db.models import DecimalField, ExpressionWrapper, F
+
+    from apps.channels import status as st
+    from apps.core.news import latest
+    from apps.inventory.models import Lot, StockBatch
+
+    S = SalesOrder.Status
+    by_status = dict(SalesOrder.objects.filter(archived_at__isnull=True, status__in=[
+        S.AWAITING_PAYMENT, S.TO_PICK, S.PACKED]).values_list("status").annotate(n=Count("id")))
+    in_stock = StockBatch.objects.filter(quantity_remaining__gt=0)
+    money = DecimalField(max_digits=14, decimal_places=4)
+    stock = in_stock.aggregate(
+        units=Sum("quantity_remaining"), lots=Count("lot", distinct=True),
+        cost=Sum(ExpressionWrapper(F("quantity_remaining") * F("unit_cost"), output_field=money)),
+        sell=Sum(ExpressionWrapper(F("quantity_remaining") * F("lot__price"), output_field=money)))
+    channels = st.channel_statuses()
+    shown, _ = st.split_ignored(st.problems(channels, st.timeline()))
+    now = timezone.localtime()
+    hello = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 18 else "Good evening"
+    return render(request, "sales/home.html", {
+        "hello": hello, "now": now, "month": _month_stats(),
+        "to_pick": by_status.get(S.TO_PICK, 0), "unpaid": by_status.get(S.AWAITING_PAYMENT, 0),
+        "packed": by_status.get(S.PACKED, 0), "stock": stock,
+        "today": SalesOrder.objects.filter(ordered_at__date=now.date()).exclude(status=S.CANCELLED).count(),
+        "channels": channels, "problems": shown, "bad_problems": sum(1 for p in shown if p.level == "bad"),
+        "recent": SalesOrder.objects.select_related("channel").order_by("-ordered_at")[:6],
+        "news": latest(6), "lots_total": Lot.objects.count()})
