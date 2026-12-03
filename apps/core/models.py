@@ -26,6 +26,11 @@ class Country(models.Model):
     standard_vat_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     # Postal-code prefixes that sit outside the EU VAT area (e.g. FR overseas departments 971-976).
     vat_excluded_postcode_prefixes = models.JSONField(default=list, blank=True)
+    vat_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True,
+                                   help_text="VAT % BeSync charges buyers here (Settings › VAT); empty = the shop's own")
+    margin_scheme = models.BooleanField(default=False, help_text="Used goods sold here under the VAT margin scheme")
+    label_name = models.CharField(max_length=100, blank=True,
+                                  help_text="Country name printed on address labels, e.g. Deutschland")
 
     class Meta:
         ordering = ["name"]
@@ -119,6 +124,8 @@ class ShopProfile(TimeStamped):
     phone = models.CharField(max_length=40, blank=True)
     website = models.URLField(blank=True)
     iban = models.CharField(max_length=40, blank=True, help_text="For bank transfers on invoices")
+    oss_registered = models.BooleanField(
+        default=False, help_text="Registered for the EU One-Stop Shop: EU consumers pay their own country's VAT")
     logo = models.BinaryField(null=True, blank=True, editable=False)
     logo_type = models.CharField(max_length=30, blank=True)
 

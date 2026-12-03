@@ -281,6 +281,18 @@ def problems(statuses: list[ChannelStatus] | None = None, jobs: list[dict] | Non
                                "At or under their \"low stock at\" quantity: time to buy more.",
                                [_lot_link(l) for l in low[:4]] + [("See them all", reverse("inventory:list") + "?low=yes&stock=all")],
                                max(0, len(low) - 4), change=str(len(low))))
+    from apps.core import vat as vat_rules
+    from apps.core.models import ShopProfile
+
+    if not ShopProfile.current().oss_registered:
+        oss = vat_rules.oss_sales()
+        if oss["pct"] >= 80:
+            out.append(Problem("oss_limit", "bad" if oss["pct"] >= 100 else "warn",
+                               f"EU sales abroad at €{oss['total']:,.0f} of the €10,000 OSS limit ({oss['pct']:.0f}%)",
+                               "Above €10,000 a year in sales to consumers in other EU countries, their own VAT applies: "
+                               "register for the One-Stop Shop and switch it on in Settings › VAT.",
+                               [("Settings › VAT", reverse("sales:settings") + "#vat")],
+                               change=f"{int(oss['pct'] // 10)}"))
     located = set(LotLocation.objects.values_list("lot_id", flat=True))
     lost = [lot for lot in in_stock if lot.pk not in located]
     if lost:

@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "VAT per country and the OSS limit",
+     "Settings › VAT: every EU country with its VAT rate, margin scheme and the name printed on labels; "
+     "\"Update tax rates\" for OSS or not in one click; and how close your EU sales abroad are to the €10,000 "
+     "One-Stop Shop limit this year (Status warns from 80%).", "sales:settings", ()),
     (date(2026, 12, 3), "Low-stock rules by sell-through",
      "Settings › Inventory: set low-stock quantities by BrickLink sell-through rate (parts and minifigs/sets "
      "separately), so you don't have to fill in every lot. A lot's own \"Low stock at\" still wins.",
