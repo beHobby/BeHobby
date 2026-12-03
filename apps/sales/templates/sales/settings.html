@@ -21,7 +21,8 @@
   .opt { display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:2px solid var(--line); border-radius:var(--brick-sm); background:#fff; cursor:pointer; }
   .opt input { margin-top:4px; }
   table.rules { border-collapse:collapse; margin:8px 0 4px; } table.rules th { font-size:12px; color:var(--muted); text-align:left; padding:2px 10px 4px 0; font-weight:600; }
-  table.rules td { padding:3px 10px 3px 0; } table.rules .pct input { width:70px; margin:0; } .opt b { display:block; } .opt small { display:block; color:var(--muted); font-size:13px; margin-top:2px; }
+  table.rules td { padding:3px 10px 3px 0; }
+  .rmrule { border:0; background:none; font-size:22px; line-height:1; color:var(--muted); cursor:pointer; padding:4px 8px; border-radius:8px; } .rmrule:hover { background:#FDECEA; color:var(--bad, #c0392b); } table.rules .pct input { width:70px; margin:0; } .opt b { display:block; } .opt small { display:block; color:var(--muted); font-size:13px; margin-top:2px; }
   .logoprev img { max-width:400px; max-height:150px; }
 </style>{% endblock %}
 {% block content %}
@@ -123,12 +124,14 @@
     <label class="opt"><input type="checkbox" name="low_stock_alerts" value="1" {% if inv.low_stock_alerts %}checked{% endif %}>
       <span><b>Low-stock alerts</b><small>Status shows lots at or under their low-stock quantity. The Inventory list has a Low stock filter either way.</small></span></label>
     <div class="opt" style="cursor:default"><span style="flex:1"><b>Low-stock quantity by sell-through rate</b>
-      <small>For every lot without its own "Low stock at" (lot page): the first row its BrickLink sell-through rate reaches (6 months, the price formula's market) gives the quantity. Fast sellers can get a higher number so you restock in time. Leave a quantity empty for no alert.</small>
-      <table class="rules"><tr><th>Sell-through from</th><th>Parts and others: low at</th><th>Minifigs and sets: low at</th></tr>
-        {% for r in low_rules %}<tr><td><span class="pct"><input type="text" inputmode="numeric" name="rule_str_{{ forloop.counter0 }}" value="{{ r.0|default_if_none:'' }}" aria-label="Sell-through from %"><span>%</span></span></td>
-          <td><span class="pct"><input type="text" inputmode="numeric" name="rule_parts_{{ forloop.counter0 }}" value="{{ r.1|default_if_none:'' }}" placeholder="–" aria-label="Parts"><span>pcs</span></span></td>
-          <td><span class="pct"><input type="text" inputmode="numeric" name="rule_other_{{ forloop.counter0 }}" value="{{ r.2|default_if_none:'' }}" placeholder="–" aria-label="Minifigs and sets"><span>pcs</span></span></td></tr>{% endfor %}
-      </table><small>Empty "from" = row not used. Example: from 70% → 20 parts / 2 sets; from 40% → 10 / 1; below 40% no alert.</small></span></div>
+      <small>For every lot without its own "Low stock at" (lot page): the range its BrickLink sell-through rate falls in (6 months, the price formula's market) gives the quantity; if ranges overlap, the higher one wins. Fast sellers can get a higher number so you restock in time. Leave a quantity empty for no alert.</small>
+      <table class="rules" id="lowrules"><tr><th>Sell-through from</th><th>to</th><th>Parts and others: low at</th><th>Minifigs and sets: low at</th><th></th></tr>
+        {% for r in low_rules %}<tr><td><span class="pct"><input type="text" inputmode="numeric" name="rule_from" value="{{ r.0|default_if_none:'' }}" placeholder="0" aria-label="Sell-through from %"><span>%</span></span></td>
+          <td><span class="pct"><input type="text" inputmode="numeric" name="rule_to" value="{{ r.1|default_if_none:'' }}" placeholder="100" aria-label="Sell-through to %"><span>%</span></span></td>
+          <td><span class="pct"><input type="text" inputmode="numeric" name="rule_parts" value="{{ r.2|default_if_none:'' }}" placeholder="–" aria-label="Parts"><span>pcs</span></span></td>
+          <td><span class="pct"><input type="text" inputmode="numeric" name="rule_other" value="{{ r.3|default_if_none:'' }}" placeholder="–" aria-label="Minifigs and sets"><span>pcs</span></span></td>
+          <td><button type="button" class="rmrule" title="Delete this row" aria-label="Delete this row">×</button></td></tr>{% endfor %}
+      </table><button type="button" class="btn soft" id="addrule" style="min-height:34px;padding:4px 12px">+ Add a row</button><small>Example: 70–100% → 20 parts / 2 sets; 40–69% → 10 / 1; 0–39% empty = no alert. Empty "from" = 0, empty "to" = 100.</small></span></div>
     <label class="opt"><span style="flex:1"><b>Archive sold-out lots after</b>
       <span class="pct" style="margin:6px 0"><input type="text" inputmode="numeric" name="archive_after_months" value="{{ inv.archive_after_months }}" aria-label="Months"><span>months</span></span>
       <small>Lots with no stock and no movement for this long are archived every night, so the lists stay short. They keep their bin, price and history; when the item comes back it goes to the old bin. 0 = never.</small></span></label>
@@ -151,6 +154,19 @@
 <p class="small muted">How BeSync sets the lot price itself: see the <a href="{% url 'inventory:pricing' %}">Price formula</a> tab.</p>
 </section>
 <script>
+  (function () {
+    const table = document.getElementById("lowrules"), add = document.getElementById("addrule");
+    if (!table) return;
+    const blank = table.querySelector("tr:last-child").cloneNode(true);
+    blank.querySelectorAll("input").forEach(i => i.value = "");
+    table.addEventListener("click", e => {
+      const btn = e.target.closest(".rmrule");
+      if (!btn) return;
+      const rows = table.querySelectorAll("tr").length - 1;
+      if (rows > 1) btn.closest("tr").remove(); else btn.closest("tr").querySelectorAll("input").forEach(i => i.value = "");
+    });
+    add.addEventListener("click", () => { const r = blank.cloneNode(true); table.querySelector("tbody").appendChild(r); r.querySelector("input").focus(); });
+  })();
   (function () {
     const tabs = ["prefs", "shop", "inventory", "marketplace-pricing"];
     function show(name) {

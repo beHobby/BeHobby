@@ -218,13 +218,17 @@ def test_low_stock_rules_by_sell_through(staff, stock):
     from apps.inventory.rules import low_stock_rules, rule_for
 
     staff.post(reverse("sales:settings"), {"action": "inventory", "low_stock_alerts": "1",
-                                           "rule_str_0": "40", "rule_parts_0": "100", "rule_other_0": "",
-                                           "rule_str_1": "70", "rule_parts_1": "150", "rule_other_1": "5",
-                                           "rule_str_2": ""})
-    assert InventorySettings.current().low_stock_rules == [[70, 150, 5], [40, 100, None]]
+                                           "rule_from": ["40", "70", ""], "rule_to": ["69", "", ""],
+                                           "rule_parts": ["100", "150", "3"], "rule_other": ["", "5", ""]})
+    assert InventorySettings.current().low_stock_rules == [[70, 100, 150, 5], [40, 69, 100, None]]
     rules = low_stock_rules()
-    assert rule_for("P", 80, rules) == (150, 70) and rule_for("P", 50, rules) == (100, 40)
-    assert rule_for("S", 80, rules) == (5, 70) and rule_for("S", 50, rules) is None and rule_for("P", 10, rules) is None
+    assert rule_for("P", 80, rules) == (150, 70, 100) and rule_for("P", 50, rules) == (100, 40, 69)
+    assert rule_for("S", 80, rules) == (5, 70, 100) and rule_for("S", 50, rules) is None
+    assert rule_for("P", 10, rules) is None
+    bad = staff.post(reverse("sales:settings"), {"action": "inventory", "rule_from": ["60"], "rule_to": ["20"],
+                                                 "rule_parts": ["1"], "rule_other": [""]}, follow=True)
+    assert "the first number must be the lowest" in bad.content.decode()
+    assert len(InventorySettings.current().low_stock_rules) == 2
 
     part, set_lot = stock["part"], stock["set"]  # 100 parts, 3 sets
     from apps.inventory import repricing
@@ -238,4 +242,4 @@ def test_low_stock_rules_by_sell_through(staff, stock):
     assert [r.pk for r in staff.get(url, {"low": "yes"}).context["page"].object_list] == [set_lot.pk]
     assert "1 lot low on stock" in {x.key: x for x in problems([], [])}["low_stock"].title
     page = staff.get(reverse("inventory:lot", args=[set_lot.pk])).content.decode()
-    assert "5 (rule)" in page and "from 70%" in page
+    assert "5 (rule)" in page and "70–100%" in page
