@@ -1,7 +1,9 @@
 {% extends "sales/base.html" %}
 {% block title %}Check {{ channel }}{% endblock %}
-{% block header %}<h1>BeSync vs {{ channel }}</h1><span class="muted small"><a href="{% url 'sales:status' %}#{{ back }}">← Back to {% if back == "marketplaces" %}Marketplaces{% else %}Problems to tackle{% endif %}</a></span>{% endblock %}
+{% block header %}<h1>BeSync vs {{ channel }}</h1>{% endblock %}
 {% block head %}<style>
+  .backbtn { background:var(--ink); color:#fff !important; border-color:var(--ink); font-weight:700; }
+  .backbtn:hover { background:#000; text-decoration:none; }
   .intro { font-size:15px; } .intro p { margin:0 0 6px; }
   .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin:14px 0 6px; }
   .tile { margin:0; padding:12px 14px; } .tile b { display:block; font-family:var(--title); font-size:24px; }
@@ -22,6 +24,7 @@
 </style>{% endblock %}
 {% block content %}
 {% include "sales/_status_tabs.html" with active=back %}
+<p style="margin:0 0 14px"><a class="btn backbtn" href="{% url 'sales:status' %}#{{ back }}">← Back to {% if back == "marketplaces" %}Marketplaces{% else %}Problems to tackle{% endif %}</a></p>
 <div class="card intro">
   <p>Every night at 04:30 BeSync reads all your lots on {{ channel }} and compares them, one by one, with the stock in BeSync. Nothing is changed on {{ channel }}: this is only a check.</p>
   <p class="muted small">Check of {{ job.started_at|date:"l d/m/Y H:i" }}{% if job.status == "failed" %} · <span class="bad">failed: {{ job.error|truncatechars:200 }}</span>{% endif %}</p>
@@ -56,4 +59,5 @@
 <div class="card allgood" style="background:#E3F4E9;border-color:var(--ok);font-weight:700">✓ BeSync and {{ channel }} match: no differences.</div>
 {% endfor %}
 {% if found and clean %}<p class="clean">No differences in: {% for k in clean %}{{ k.title }}{% if not forloop.last %}, {% endif %}{% endfor %} ✓</p>{% endif %}
+<p style="margin:22px 0 0"><a class="btn backbtn" href="{% url 'sales:status' %}#{{ back }}">← Back to {% if back == "marketplaces" %}Marketplaces{% else %}Problems to tackle{% endif %}</a></p>
 {% endblock %}
