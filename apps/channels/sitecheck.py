@@ -83,4 +83,58 @@ def summary(channel: Channel) -> dict:
     up = sum(1 for r in rows if r["ok"])
     state = "down" if not last["ok"] else ("slow" if (last["ms"] or 0) > SLOW_MS else "up")
     return {"last": last, "state": state, "uptime": round(100 * up / len(rows), 1), "checks": len(rows),
-            "down_since": down_since, "bars": [r["ok"] for r in reversed(rows[:48])]}
+            "down_since": down_since, "bars": [{"at": r["at"], "ok": r["ok"], "ms": r["ms"], "slow": r["ok"] and (r["ms"] or 0) > SLOW_MS,
+                      "error": r["error"]} for r in reversed(rows[:48])]}
+
+
+def history(channel: Channel, day=None) -> dict:
+    """The website history of one marketplace: one entry per day of the last KEEP_DAYS days (uptime,
+    response times, outages), and for `day` (a date) its checks one by one, grouped per hour."""
+    from datetime import datetime, time as dtime
+
+    tz = timezone.get_current_timezone()
+    today = timezone.localdate()
+    start = datetime.combine(today - timedelta(days=KEEP_DAYS - 1), dtime.min, tzinfo=tz)
+    rows = list(SiteCheck.objects.filter(channel=channel, at__gte=start).order_by("at")
+                .values("at", "ok", "ms", "status_code", "error"))
+    days = {today - timedelta(days=i): [] for i in range(KEEP_DAYS - 1, -1, -1)}
+    for r in rows:
+        r["at"] = timezone.localtime(r["at"])
+        r["slow"] = r["ok"] and (r["ms"] or 0) > SLOW_MS
+        days.setdefault(r["at"].date(), []).append(r)
+    summary = []
+    for d, checks in days.items():
+        ms = sorted(c["ms"] for c in checks if c["ok"] and c["ms"] is not None)
+        down = sum(1 for c in checks if not c["ok"])
+        slow = sum(1 for c in checks if c["slow"])
+        summary.append({
+            "day": d, "checks": len(checks), "down": down, "slow": slow,
+            "uptime": round(100 * (len(checks) - down) / len(checks), 1) if checks else None,
+            "avg_ms": round(sum(ms) / len(ms)) if ms else None, "max_ms": ms[-1] if ms else None,
+            "state": "none" if not checks else "down" if down else "slow" if slow else "up"})
+    outages, current = [], None
+    for r in rows:  # consecutive failed checks = one outage
+        if not r["ok"]:
+            if current is None:
+                current = {"start": r["at"], "end": r["at"], "checks": 0, "errors": []}
+                outages.append(current)
+            current["end"], current["checks"] = r["at"], current["checks"] + 1
+            if r["error"] and r["error"] not in current["errors"]:
+                current["errors"].append(r["error"])
+        elif current is not None:
+            current["back"] = r["at"]
+            current = None
+    for o in outages:
+        o["minutes"] = round(((o.get("back") or timezone.localtime()) - o["start"]).total_seconds() / 60)
+    checked = [r for r in rows if r["ok"] and r["ms"] is not None]
+    out = {"url": url_for(channel), "days": summary, "outages": list(reversed(outages)),
+           "uptime": round(100 * sum(1 for r in rows if r["ok"]) / len(rows), 2) if rows else None,
+           "checks": len(rows), "avg_ms": round(sum(r["ms"] for r in checked) / len(checked)) if checked else None,
+           "day": day, "hours": []}
+    if day is not None:
+        hours = {h: [] for h in range(24)}
+        for r in days.get(day, []):
+            hours[r["at"].hour].append(r)
+        out["hours"] = [{"hour": h, "checks": c} for h, c in hours.items()]
+        out["day_summary"] = next((s for s in summary if s["day"] == day), None)
+    return out

@@ -5,6 +5,9 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "Website history and info balloons",
+     "Click a marketplace's website bar for 30 days of history: a bar per day, each check of a day, and the outages. "
+     "The ⓘ balloons on the Status page explain what each badge, bar and number means.", "sales:status", ()),
     (date(2026, 12, 3), "Your logo on the home page",
      "Settings › My shop: upload your shop's logo and name; they show in the middle of the home page.", "sales:settings", ()),
     (date(2026, 12, 3), "Price formula moved to Settings",

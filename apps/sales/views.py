@@ -624,3 +624,23 @@ def shop_logo(request):
     resp["Cache-Control"] = "private, max-age=31536000, immutable"
     resp["X-Content-Type-Options"] = "nosniff"
     return resp
+
+
+@staff_member_required
+def status_site(request, pk):
+    """30 days of website checks of one marketplace: a bar per day, the outages, and one day check by check."""
+    from datetime import date
+
+    from apps.channels import sitecheck
+    from apps.channels.models import Channel
+
+    channel = get_object_or_404(Channel, pk=pk)
+    try:
+        day = date.fromisoformat(request.GET.get("day", ""))
+    except ValueError:
+        day = timezone.localdate()
+    ctx = _status_context()
+    return render(request, "sales/status_site.html", {
+        "down": ctx["down"], "problems": ctx["problems"], "bad_problems": ctx["bad_problems"],
+        "late_jobs": ctx["late_jobs"], "back": "marketplaces", "channel": channel,
+        "h": sitecheck.history(channel, day), "slow_ms": sitecheck.SLOW_MS, "keep_days": sitecheck.KEEP_DAYS})

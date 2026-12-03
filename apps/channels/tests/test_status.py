@@ -191,3 +191,24 @@ def test_lot_page_lists_the_orders_that_reserve_it(staff, stock, bl_channel):
     html = staff.get(reverse("inventory:lot", args=[stock["part"].pk])).content.decode()
     assert 'href="#reserved">1 reserved' in html and "order 808</a> (BrickLink #12345" in html
     assert reverse("sales:order", args=[order.pk]) in html
+
+
+def test_website_history(staff, bl_channel):
+    from apps.channels import sitecheck
+    from apps.channels.models import SiteCheck
+
+    now = timezone.now()
+    for minutes, ok, ms, err in [(60, True, 300, ""), (55, False, None, "HTTP 503"), (50, False, None, "HTTP 503"),
+                                 (45, True, 6000, ""), (40, True, 400, "")]:
+        c = SiteCheck.objects.create(channel=bl_channel, url="https://www.bricklink.com/", ok=ok, ms=ms, error=err)
+        SiteCheck.objects.filter(pk=c.pk).update(at=now - timedelta(minutes=minutes))
+    h = sitecheck.history(bl_channel, timezone.localdate())
+    assert len(h["days"]) == sitecheck.KEEP_DAYS and h["days"][-1]["state"] == "down"
+    [o] = h["outages"]
+    assert (o["checks"], o["minutes"], o["errors"]) == (2, 10, ["HTTP 503"])
+    assert h["uptime"] == 60.0 and sum(len(x["checks"]) for x in h["hours"]) == 5
+    url = reverse("sales:status_site", args=[bl_channel.pk])
+    html = staff.get(url).content.decode()
+    assert "BrickLink website history" in html and "HTTP 503" in html and 'data-tab="marketplaces" class="on"' in html
+    assert staff.get(url, {"day": "nonsense"}).status_code == 200
+    assert url in staff.get(reverse("sales:status")).content.decode()  # linked from the card
