@@ -408,6 +408,43 @@ def test_every_column_sorts_both_ways(staff, stock):
         flipped = "asc" if key in ("qty", "price", "cost", "markup", "value") else "desc"
         assert order(sort=key, dir=flipped)[0] != first, key
     assert order(sort="color") == order(sort="color", dir="desc")[::-1]
-    heads = staff.get(url, {"sort": "price", "type": "P"}).context["heads"]
+    heads = {c.key: h for c, h in staff.get(url, {"sort": "price", "type": "P"}).context["head_cells"]}
     assert heads["price"] == {"href": "?type=P&sort=price&dir=asc", "on": True, "arrow": "↓"}
     assert heads["color"]["href"] == "?type=P&sort=color" and heads["qty"]["href"] == "?type=P&sort=qty"
+
+
+def test_columns_can_be_chosen_and_ordered(staff, stock):
+    from apps.inventory import columns
+    from apps.sales.models import OrderLine, SalesOrder
+    from apps.channels.models import Channel
+    from django.utils import timezone
+
+    url = reverse("inventory:list")
+    assert [c.key for c in staff.get(url).context["columns"]] == columns.DEFAULT
+    resp = staff.post(reverse("inventory:columns"), {"col": ["qty", "item", "last_sold", "sold_days", "sold_qty",
+                                                             "price_updated", "bogus", "qty", "profit", "value"],
+                                                     "next": "/inventory/?type=P", "action": "save"})
+    assert resp["Location"] == "/inventory/?type=P"
+    resp = staff.get(url)
+    assert [c.key for c in resp.context["columns"]] == ["qty", "item", "last_sold", "sold_days", "sold_qty",
+                                                        "price_updated", "profit", "value"]
+    chooser = resp.context["chooser"]
+    assert [c.key for c, on in chooser if on][:2] == ["qty", "item"] and len(chooser) == len(columns.COLUMNS)
+    part = {lot.pk: lot for lot in resp.context["rows"]}[stock["part"].pk]
+    assert (part.last_sold, part.sold_days, part.sold_qty, part.stock_value) == (None, None, 0, Decimal("5.0000"))
+    # an order 3 days ago
+    order = SalesOrder.objects.create(number=1, channel=Channel.objects.create(name="BrickLink", kind="bricklink"),
+                                      channel_order_ref="1", ordered_at=timezone.now() - timezone.timedelta(days=3))
+    OrderLine.objects.create(order=order, lot=stock["part"], quantity=7, unit_price=Decimal("0.05"))
+    part = {lot.pk: lot for lot in staff.get(url).context["rows"]}[stock["part"].pk]
+    assert (part.sold_days, part.sold_qty) == (3, 7)
+    for key in ("last_sold", "sold_days", "sold_qty", "price_updated", "bulk", "sale"):
+        assert staff.get(url, {"sort": key}).status_code == 200, key
+    assert [lot.pk for lot in staff.get(url, {"sort": "sold_qty"}).context["rows"]][0] == stock["part"].pk
+    assert [lot.pk for lot in staff.get(url, {"sort": "sold_days"}).context["rows"]][0] == stock["part"].pk
+    # every column renders
+    staff.post(reverse("inventory:columns"), {"col": [c.key for c in columns.COLUMNS]})
+    page = staff.get(url).content.decode()
+    assert "Smart price" in page and "Last sold (days)" in page and "no price guide yet" in page
+    staff.post(reverse("inventory:columns"), {"action": "reset", "next": "https://evil.example/"})
+    assert [c.key for c in staff.get(url).context["columns"]] == columns.DEFAULT

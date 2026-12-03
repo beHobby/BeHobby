@@ -3,13 +3,32 @@
 {% block title %}Inventory{% endblock %}
 {% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
-  .lot { display:grid; grid-template-columns:52px minmax(180px,2fr) minmax(120px,1fr) 34px minmax(80px,.8fr) 80px 76px 80px 64px 14px;
-         align-items:center; gap:10px; padding:8px 14px; border-top:1px solid var(--line); color:var(--text); }
-  .lot.head { border-top:2px solid var(--ink); font-family:var(--title); font-size:14px; font-weight:500; color:var(--muted); padding-top:10px; padding-bottom:10px; background:#FAF8F3; }
-  .lot.head .vat { display:block; width:max-content; margin:2px 0 0 auto; font-size:9px; line-height:14px; }
-  .lot.head a { color:var(--muted); } .lot.head a:hover { color:var(--ink); text-decoration:none; } .lot.head a.on { color:var(--ink); font-weight:700; }
-  .lot .nm { display:block; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .lot .chips { display:flex; gap:5px; align-items:center; margin-top:3px; flex-wrap:wrap; }
+  table.lots { width:100%; border-collapse:collapse; font-size:14px; }
+  table.lots th { text-align:left; font-family:var(--title); font-size:14px; font-weight:500; color:var(--muted); padding:10px 8px; background:#FAF8F3; border-top:2px solid var(--ink); border-bottom:1px solid var(--line); white-space:nowrap; vertical-align:bottom; }
+  table.lots th a { color:var(--muted); } table.lots th a:hover { color:var(--ink); text-decoration:none; } table.lots th.on a { color:var(--ink); font-weight:700; }
+  table.lots th .vat { display:block; width:max-content; font-size:9px; line-height:14px; text-transform:uppercase; letter-spacing:.3px; background:var(--line); border-radius:4px; padding:0 4px; margin-top:2px; }
+  table.lots th.num .vat { margin-left:auto; }
+  table.lots td { padding:8px; border-top:1px solid var(--line); vertical-align:middle; color:var(--text); }
+  table.lots td:first-child, table.lots th:first-child { padding-left:14px; } table.lots .go { width:14px; color:var(--muted); padding-right:12px; }
+  table.lots tbody tr { cursor:pointer; } table.lots tbody tr:hover { background:#FFFAEA; }
+  table.lots tr.zero { opacity:.6; } table.lots .img { width:52px; } table.lots .nw { white-space:nowrap; }
+  table.lots .it { min-width:180px; } table.lots .txt { min-width:140px; max-width:260px; font-size:13px; color:var(--muted); }
+  table.lots .q { font-weight:700; } table.lots small { font-size:11.5px; }
+  .lot .nm, table.lots .nm { display:block; font-weight:700; color:var(--ink); }
+  .colpick { list-style:none; margin:0; padding:0; border:2px solid var(--line); border-radius:12px; overflow:hidden; }
+  .colpick li { display:grid; grid-template-columns:26px 22px 150px 1fr auto; gap:10px; align-items:center; padding:9px 12px; border-top:1px solid var(--line); background:#fff; }
+  .colpick li:first-child { border-top:0; } .colpick li.off { background:#FAF8F3; } .colpick li.off b { color:var(--muted); }
+  .colpick li.drag { opacity:.4; } .colpick li.over { box-shadow:inset 0 3px 0 var(--ink); }
+  .colpick .h { cursor:grab; color:var(--muted); font-size:18px; text-align:center; user-select:none; }
+  .colpick .d { font-size:13px; color:var(--muted); } .colpick .mv button { background:none; border:1.5px solid var(--line); border-radius:6px; cursor:pointer; padding:0 6px; margin-left:2px; }
+  .colpick input { width:18px; height:18px; accent-color:var(--ink); }
+  dialog.cols { width:min(760px, calc(100vw - 24px)); max-height:calc(100vh - 24px); border:2px solid var(--ink); border-radius:16px; padding:0; }
+  dialog.cols::backdrop { background:rgba(26,26,34,.55); }
+  dialog.cols .bar { display:flex; align-items:center; gap:8px; padding:14px 18px; border-bottom:2px solid var(--line); } dialog.cols .bar h3 { margin:0; flex:1; font-size:20px; }
+  dialog.cols .in { padding:14px 18px; overflow:auto; max-height:calc(100vh - 200px); } dialog.cols .in p { margin:0 0 12px; color:var(--muted); font-size:14px; }
+  dialog.cols .ft { display:flex; gap:8px; justify-content:flex-end; padding:12px 18px; border-top:2px solid var(--line); }
+  @media (max-width:620px) { .colpick li { grid-template-columns:22px 20px 1fr auto; } .colpick .d { display:none; } }
+  .chips { display:flex; gap:5px; align-items:center; margin-top:3px; flex-wrap:wrap; }
   .chip { font-size:12px; font-weight:700; padding:0 7px; border-radius:6px; border:1.5px solid #CFC9BA; color:var(--muted); background:#fff; }
   .fpanel { padding:14px 16px 6px; } .fpanel .search { border:2px solid #CFC9BA; } .fpanel[hidden] { display:none; }
   .chipsrow { margin-top:-4px; }
@@ -53,25 +72,12 @@
   .total { display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:10px; align-items:center; padding:14px 18px; background:var(--pale); }
   .total b { font-family:var(--title); font-size:18px; } .total .title { font-size:16px; letter-spacing:.5px; } .total > span { font-size:13px; line-height:1.35; }
   @media (max-width:700px) { .total { grid-template-columns:1fr 1fr; } }
-  .lot:not(.head):hover { background:#FFFAEA; text-decoration:none; }
-  .lot .it { min-width:0; }
-  .lot .col { display:flex; align-items:center; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .lot .q { font-weight:700; }
-  .lot .go { color:var(--muted); }
-  .lot.zero { opacity:.6; }
-  @media (max-width:820px) {
-    .lot { grid-template-columns:52px 1fr auto 12px; grid-template-areas:"img it q go" "img col pr go" "img loc mg go"; row-gap:2px; }
-    .lot.head { display:none; }
-    .lot > .img { grid-area:img; } .lot > .it { grid-area:it; } .lot > .col { grid-area:col; } .lot > .locs { grid-area:loc; }
-    .lot > .q { grid-area:q; } .lot > .pr { grid-area:pr; } .lot > .mg { grid-area:mg; } .lot > .go { grid-area:go; }
-    .lot > .cd, .lot > .cost { display:none; }
-    .lot .col::before { content:attr(data-cond); font-size:11px; font-weight:800; margin-right:6px; color:var(--muted); }
-  }
 </style>{% endblock %}
 {% block content %}
 <div class="phead"><div class="t"><h2>Inventory</h2>
   <p class="muted">{{ totals.lots|floatformat:"g" }} lot{{ totals.lots|pluralize }} · {{ totals.units|floatformat:"g" }} pieces{% if f.active %} matching your filters{% endif %}</p></div>
   <button type="button" class="linkbtn" id="togglefilters"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg> <span>Hide filters</span></button>
+  <button type="button" class="linkbtn" id="opencols"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 4h18v16H3zM9 4v16M15 4v16"/></svg> <span>Columns</span></button>
   <a class="btn primary" href="{% url 'inventory:add' %}">＋ Add stock</a></div>
 {% include "inventory/_subnav.html" %}
 
@@ -129,29 +135,11 @@
     <span><b>{{ totals.units|floatformat:"g" }}</b> pieces<br><b>{{ totals.lots|floatformat:"g" }}</b> lots</span>
     <span><b>€{{ totals.sell_value|floatformat:"2g" }}</b><br><span class="muted">selling value incl. VAT</span></span>
     <span><b>€{{ totals.cost_value|floatformat:"2g" }}</b><br><span class="muted">cost (FIFO) excl. VAT{% if totals.units_without_cost %} · <span style="color:var(--warn)">{{ totals.units_without_cost|floatformat:"g" }} pieces without cost</span>{% endif %}</span></span></div>
-  <div class="lot head"><span></span>
-    {% with h=heads %}<a href="{{ h.item.href }}" title="Sort by item number"{% if h.item.on %} class="on"{% endif %}>Item {{ h.item.arrow }}</a>
-    <a href="{{ h.color.href }}"{% if h.color.on %} class="on"{% endif %}>Colour {{ h.color.arrow }}</a>
-    <a href="{{ h.cond.href }}"{% if h.cond.on %} class="on"{% endif %}>Cond. {{ h.cond.arrow }}</a>
-    <a href="{{ h.location.href }}"{% if h.location.on %} class="on"{% endif %}>Location {{ h.location.arrow }}</a>
-    <a class="num{% if h.qty.on %} on{% endif %}" href="{{ h.qty.href }}">{{ h.qty.arrow }} Your qty</a>
-    <a class="num{% if h.price.on %} on{% endif %}" href="{{ h.price.href }}">{{ h.price.arrow }} Price <span class="vat">incl. VAT</span></a>
-    <a class="num{% if h.cost.on %} on{% endif %}" href="{{ h.cost.href }}">{{ h.cost.arrow }} Avg cost <span class="vat">excl. VAT</span></a>
-    <a class="num{% if h.markup.on %} on{% endif %}" href="{{ h.markup.href }}">{{ h.markup.arrow }} On cost</a>{% endwith %}<span></span></div>
-  {% for lot in rows %}
-  <a class="lot{% if not lot.qty %} zero{% endif %}" href="{% url 'inventory:lot' lot.pk %}">
-    <span class="img">{% if lot.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ lot.image }}" alt="" loading="lazy">{% endif %}</span>
-    <span class="it"><span class="nm">{{ lot.item.name|default:"–" }}</span><span class="chips"><span class="chip">{{ lot.item.item_type }} {{ lot.item.number }}</span>{% if lot.completeness %}<span class="tag">{{ lot.get_completeness_display }}</span>{% endif %}{% if not lot.is_listed %}<span class="tag warn">Stockroom</span>{% endif %}</span></span>
-    <span class="col" data-cond="{{ lot.condition }}">{% if lot.color_id %}<span class="sw" style="background:#{{ lot.color.rgb|default:'ccc' }}"></span>{{ lot.color.name }}{% else %}<span class="muted">–</span>{% endif %}</span>
-    <span class="cd"><span class="cond {{ lot.condition }}">{{ lot.condition }}</span></span>
-    <span class="locs">{% for c in lot.codes %}<span class="loc">{{ c }}</span>{% empty %}<span class="muted small">no location</span>{% endfor %}</span>
-    <span class="q num">{{ lot.qty|floatformat:"g" }}</span>
-    <span class="pr num">€{{ lot.price|floatformat:2 }}</span>
-    <span class="cost num muted">{% if lot.avg_cost is not None %}€{{ lot.avg_cost|floatformat:3 }}{% else %}–{% endif %}</span>
-    <span class="mg num {% if lot.markup is not None and lot.markup < 0 %}neg{% endif %}">{% if lot.markup is not None %}{{ lot.markup|floatformat:0 }}%{% else %}<span class="muted">–</span>{% endif %}</span>
-    <span class="go">›</span>
-  </a>
-  {% empty %}<p class="muted" style="padding:20px;text-align:center">No lots match.</p>{% endfor %}
+  <table class="lots">
+    <thead><tr>{% for c, h in head_cells %}<th class="{% if c.num %}num{% endif %}{% if h.on %} on{% endif %}" title="{{ c.help }}">{% if h %}<a href="{{ h.href }}">{% if c.num and h.arrow %}{{ h.arrow }} {% endif %}{{ c.label }}{% if not c.num and h.arrow %} {{ h.arrow }}{% endif %}</a>{% else %}{{ c.label }}{% endif %}{% if c.vat %}<span class="vat">{{ c.vat }}. VAT</span>{% endif %}</th>{% endfor %}<th class="go"></th></tr></thead>
+    <tbody>{% for lot in rows %}<tr class="{% if not lot.qty %}zero{% endif %}" data-href="{% url 'inventory:lot' lot.pk %}">{% for c in columns %}{% include "inventory/_cell.html" %}{% endfor %}<td class="go">›</td></tr>
+    {% empty %}<tr><td colspan="{{ columns|length|add:1 }}" class="muted" style="padding:20px;text-align:center">No lots match.</td></tr>{% endfor %}</tbody>
+  </table>
 </div>
 {% if page.paginator.num_pages > 1 %}<div class="pager">
   {% if page.has_previous %}<a class="btn" href="?{{ query }}{% if query %}&{% endif %}page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
@@ -159,6 +147,12 @@
   {% if page.has_next %}<a class="btn" href="?{{ query }}{% if query %}&{% endif %}page={{ page.next_page_number }}">Next ›</a>{% endif %}
 </div>{% endif %}
 <p class="muted small">Prices are incl. {% vat_rate %}% VAT (what the buyer pays), costs excl. VAT. "On cost" is the profit on the price excl. VAT, as a % of the FIFO cost of the pieces still in stock.</p>
+<dialog class="cols" id="cols"><form method="post" action="{% url 'inventory:columns' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+  <div class="bar"><h3>Customize the view</h3><button type="button" class="x" data-close aria-label="Close" style="font-size:22px;background:none;border:0;cursor:pointer">×</button></div>
+  <div class="in"><p>Tick the columns you want and drag them (or use ↑ ↓) to set their order. It's saved for you, on every device.</p>
+    <ul class="colpick" id="colpick">{% for c, on in chooser %}<li draggable="true" class="{% if not on %}off{% endif %}"><span class="h" title="Drag to move">⋮⋮</span><input type="checkbox" name="col" value="{{ c.key }}" {% if on %}checked{% endif %} aria-label="{{ c.label }}"><b>{{ c.label }}</b><span class="d">{{ c.help }}</span><span class="mv"><button type="button" data-up aria-label="Move {{ c.label }} up">↑</button><button type="button" data-down aria-label="Move {{ c.label }} down">↓</button></span></li>{% endfor %}</ul></div>
+  <div class="ft"><button class="btn" name="action" value="reset" formnovalidate>Back to the default</button><button class="btn primary" name="action" value="save">Save</button></div>
+</form></dialog>
 <dialog class="scan" id="scan">
   <div class="bar"><h3>Photo search</h3>
     <select id="scankind" aria-label="What is in the photo">{% for v, l in scan_kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
@@ -188,6 +182,34 @@
   }));
   document.addEventListener('click', e => { if (!e.target.closest('details.dd')) dds.forEach(d => d.open = false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') dds.forEach(d => d.open = false); });
+
+  // Rows open the lot; links inside a row keep working.
+  document.querySelectorAll('table.lots tbody tr[data-href]').forEach(tr => tr.addEventListener('click', e => {
+    if (e.target.closest('a')) return;
+    if (e.metaKey || e.ctrlKey) window.open(tr.dataset.href); else location.href = tr.dataset.href;
+  }));
+  // Customize the view: tick, drag or ↑ ↓; the form sends the ticked columns in their order.
+  const cols = document.getElementById('cols'), pick = document.getElementById('colpick');
+  document.getElementById('opencols').addEventListener('click', () => cols.showModal());
+  cols.querySelector('[data-close]').addEventListener('click', () => cols.close());
+  pick.addEventListener('change', e => { if (e.target.type === 'checkbox') e.target.closest('li').classList.toggle('off', !e.target.checked); });
+  pick.addEventListener('click', e => {
+    const li = e.target.closest('li'); if (!li) return;
+    if (e.target.closest('[data-up]') && li.previousElementSibling) li.parentNode.insertBefore(li, li.previousElementSibling);
+    if (e.target.closest('[data-down]') && li.nextElementSibling) li.parentNode.insertBefore(li.nextElementSibling, li);
+  });
+  let dragged = null;
+  pick.addEventListener('dragstart', e => { dragged = e.target.closest('li'); dragged.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; });
+  pick.addEventListener('dragend', () => { if (dragged) dragged.classList.remove('drag'); pick.querySelectorAll('.over').forEach(x => x.classList.remove('over')); dragged = null; });
+  pick.addEventListener('dragover', e => {
+    const li = e.target.closest('li'); if (!li || !dragged || li === dragged) return;
+    e.preventDefault(); pick.querySelectorAll('.over').forEach(x => x.classList.remove('over')); li.classList.add('over');
+  });
+  pick.addEventListener('drop', e => {
+    const li = e.target.closest('li'); if (!li || !dragged) return; e.preventDefault(); li.classList.remove('over');
+    const after = [...pick.children].indexOf(dragged) < [...pick.children].indexOf(li);
+    li.parentNode.insertBefore(dragged, after ? li.nextElementSibling : li);
+  });
 
   // Photo search (Brickognize).
   const dlg = document.getElementById('scan'), video = document.getElementById('video'), shot = document.getElementById('shot');
