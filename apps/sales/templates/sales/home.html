@@ -59,9 +59,8 @@
     <a class="card menu" href="{% url 'inventory:list' %}"><span class="ic">🧱</span><b>Inventory</b><small>Stock, lots, prices, locations and costs.</small></a>
     <a class="card menu" href="{% url 'inventory:add' %}"><span class="ic">➕</span><b>Add stock</b><small>Import a BrickStore file and put it in stock.</small></a>
     <a class="card menu" href="{% url 'inventory:purchases' %}"><span class="ic">🧾</span><b>Purchases</b><small>What you bought, from whom, and at what cost.</small></a>
-    <a class="card menu" href="{% url 'inventory:pricing' %}"><span class="ic">🏷️</span><b>Price formula</b><small>Smart prices from the market and your stock.</small></a>
     <a class="card menu" href="{% url 'sales:status' %}">{% if problems %}<span class="cnt">{{ problems|length }}</span>{% endif %}<span class="ic">🚦</span><b>Status</b><small>Marketplaces, syncs, checks and problems to tackle.</small></a>
-    <a class="card menu" href="{% url 'sales:settings' %}"><span class="ic">⚙️</span><b>Settings</b><small>Picker, marketplace pricing and your preferences.</small></a>
+    <a class="card menu" href="{% url 'sales:settings' %}"><span class="ic">⚙️</span><b>Settings</b><small>Your preferences, marketplace pricing and the price formula.</small></a>
     <a class="card menu" href="{% url 'admin:index' %}"><span class="ic">🛠️</span><b>Admin</b><small>Marketplaces, users and the raw data.</small></a>
     <div class="card menu soon"><span class="tag">Soon</span><span class="ic">🏪</span><b>Storefront</b><small>Your own shop, fed by BeSync.</small></div>
     <div class="card menu soon"><span class="tag">Soon</span><span class="ic">📈</span><b>Insight</b><small>Sales, margins and sell-through over time.</small></div>

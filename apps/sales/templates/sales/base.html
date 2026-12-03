@@ -114,7 +114,7 @@
       <a href="{% url 'home' %}" {% if request.resolver_match.url_name == "home" %}class="on"{% endif %}>Home</a>
       <a href="{% url 'sales:orders' %}" {% if request.resolver_match.app_name == "sales" and request.resolver_match.url_name != "picker" and request.resolver_match.url_name != "pick" and request.resolver_match.url_name != "audit" and request.resolver_match.url_name|slice:":6" != "status" %}class="on"{% endif %}>Orders</a>
       <a href="{% url 'sales:picker' %}" {% if request.resolver_match.url_name == "picker" or request.resolver_match.url_name == "pick" or request.resolver_match.url_name == "audit" %}class="on"{% endif %}>Picker</a>
-      <a href="{% url 'inventory:list' %}" {% if request.resolver_match.app_name == "inventory" %}class="on"{% endif %}>Inventory</a>
+      <a href="{% url 'inventory:list' %}" {% if request.resolver_match.app_name == "inventory" and request.resolver_match.url_name != "pricing" %}class="on"{% endif %}>Inventory</a>
       {% status_problems as nprob %}<a href="{% url 'sales:status' %}" {% if request.resolver_match.url_name|slice:":6" == "status" %}class="on"{% endif %}>Status{% if nprob %} <span class="count" title="Problems to tackle">{{ nprob }}</span>{% endif %}</a>
     </nav>
     <form class="gsearch" method="get" action="{% url 'inventory:list' %}" role="search">

@@ -14,6 +14,8 @@
   .two h2 { margin-top:0; }
 </style>{% endblock %}
 {% block content %}
+{% include "sales/_settings_tabs.html" with active="prefs" %}
+<section class="tab" id="tab-prefs">
 <h2 style="margin-top:0">Picker</h2>
 <form method="post" class="card">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
   <h2 style="margin-top:0">Show orders as</h2>
@@ -36,6 +38,8 @@
   <button class="btn primary">Save</button>
 </form>
 <p class="small muted">The settings above are yours only; each user sets their own.</p>
+</section>
+<section class="tab" id="tab-marketplace-pricing" hidden>
 
 <form method="post" class="card two" id="marketplace-pricing">{% csrf_token %}<input type="hidden" name="action" value="marketplace_pricing">
   <div><h2>Marketplace pricing</h2><p class="small muted">The price on each marketplace as a % of the lot price, like in Bricqer. 100% shows the lot price itself; 110% adds 10%, rounded to the cent.</p>
@@ -46,4 +50,22 @@
     {% empty %}<p class="muted">No marketplaces set up yet.</p>{% endfor %}
     {% if marketplaces %}<button class="btn primary" style="margin-top:10px">Save marketplace pricing</button>{% endif %}</div>
 </form>
+<p class="small muted">How BeSync sets the lot price itself: see the <a href="{% url 'inventory:pricing' %}">Price formula</a> tab.</p>
+</section>
+<script>
+  (function () {
+    const tabs = ["prefs", "marketplace-pricing"];
+    function show(name) {
+      if (!tabs.includes(name)) name = "prefs";
+      tabs.forEach(t => {
+        document.getElementById("tab-" + t).hidden = t !== name;
+        document.querySelector('.stabs [data-tab="' + t + '"]').classList.toggle("on", t === name);
+      });
+    }
+    document.querySelectorAll('.stabs a').forEach(a => { if (tabs.includes(a.dataset.tab)) a.addEventListener("click", e => {
+      e.preventDefault(); history.replaceState(null, "", "#" + a.dataset.tab); show(a.dataset.tab);
+    }); });
+    show(location.hash.slice(1));
+  })();
+</script>
 {% endblock %}
