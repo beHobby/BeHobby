@@ -34,6 +34,9 @@
   .health.up { background:#E3F4E9; color:#1E6B3D; } .health.up::before { background:var(--ok); box-shadow:0 0 0 3px rgba(46,156,90,.25); }
   .health.errors { background:var(--pale); color:#8A5A00; } .health.errors::before { background:var(--warn); }
   .health.down { background:#FDE7E4; color:var(--bad); } .health.down::before { background:var(--bad); }
+  .hrow { display:flex; flex-wrap:wrap; gap:6px; }
+  .site { margin-top:8px; } .bars { display:flex; gap:2px; height:16px; margin-bottom:3px; }
+  .bars i { flex:1; background:var(--ok); border-radius:2px; opacity:.85; } .bars i.x { background:var(--bad); opacity:1; }
   .mp dl { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:0; font-size:14px; }
   .mp dt { color:var(--muted); } .mp dd { margin:0; text-align:right; } .mp dd small { color:var(--muted); }
   .mp .sec { grid-column:1 / -1; font-family:var(--title); font-weight:700; font-size:13px; color:var(--ink); border-top:1.5px dashed var(--line); padding-top:8px; margin-top:4px; }
@@ -59,7 +62,10 @@
 <div class="mps">{% for s in channels %}
   <div class="card mp"><div class="top"><span class="mk {{ s.channel.kind|mk_class }}">{{ s.channel.kind|mk_label }}</span><b>{{ s.channel.name }}</b>
       <span class="mode {{ s.channel.mode }}" title="{% if s.channel.mode == 'shadow' %}BeSync watches and compares, but does not send changes yet{% endif %}">{{ s.channel.get_mode_display }}</span></div>
-    <span class="health {{ s.health }}">{{ s.health_label }}</span>
+    <div class="hrow"><span class="health {{ s.health }}" title="BeSync's connection to the {{ s.channel.name }} API">API: {{ s.health_label }}</span>
+      {% if s.site %}<span class="health {% if s.site.state == 'down' %}down{% elif s.site.state == 'slow' %}errors{% else %}up{% endif %}" title="{{ s.site.last.url }}">Website: {% if s.site.state == 'down' %}down{% elif s.site.state == 'slow' %}slow{% else %}up{% endif %}</span>{% endif %}</div>
+    {% if s.site %}<div class="site"><div class="bars" title="Last {{ s.site.bars|length }} checks, oldest left">{% for ok in s.site.bars %}<i class="{% if not ok %}x{% endif %}"></i>{% endfor %}</div>
+      <span class="small muted">{{ s.site.uptime|floatformat:"-1" }}% up in 24 h · {{ s.site.last.ms }} ms · {{ s.site.last.at|date:"H:i" }}</span></div>{% endif %}
     <dl style="margin-top:12px">
       <dt>Last contact that worked</dt><dd>{% if s.channel.last_ok_at %}{{ s.channel.last_ok_at|date:"d/m H:i" }} <small>({{ s.channel.last_ok_at|timesince }} ago)</small>{% else %}–{% endif %}</dd>
       <dt>API calls, last 24 h</dt><dd>{{ s.calls_24h|floatformat:"g" }}{% if s.budget %} / {{ s.budget|floatformat:"g" }}<div class="meter {% if s.budget_pct >= 100 %}full{% elif s.budget_pct >= 80 %}hi{% endif %}"><i style="width:{{ s.budget_pct }}%"></i></div>{% endif %}</dd>
@@ -76,9 +82,9 @@
       <dt>Lots</dt><dd>{{ s.check.matched|floatformat:"g" }} matched of {{ s.check.remote_lots|floatformat:"g" }} on {{ s.channel.name }}</dd>
       <dt>Units</dt><dd>{{ s.check.our_units_listed|floatformat:"g" }} BeSync · {{ s.check.remote_units|floatformat:"g" }} {{ s.channel.name }} {% if s.check.our_units_listed == s.check.remote_units %}<span class="ok">✓</span>{% else %}<span class="late">≠</span>{% endif %}</dd>
       <dt>Differences</dt><dd>{% for label, n in s.check_differences %}{{ n|floatformat:"g" }} {{ label }}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="ok">none ✓</span>{% endfor %}</dd>
-      <dt>Checked</dt><dd>{{ s.last_check.started_at|date:"d/m H:i" }} <small>· next {{ jobs.2.next|date:"d/m H:i" }}</small></dd>
+      <dt>Checked</dt><dd>{{ s.last_check.started_at|date:"d/m H:i" }} <small>· next {{ jobs.3.next|date:"d/m H:i" }}</small></dd>
       {% elif s.last_check.status == "failed" %}<dt>Last check</dt><dd><span class="bad">failed</span> {{ s.last_check.started_at|date:"d/m H:i" }}</dd>
-      {% else %}<dt>Last check</dt><dd>never <small>· next {{ jobs.2.next|date:"d/m H:i" }}</small></dd>{% endif %}
+      {% else %}<dt>Last check</dt><dd>never <small>· next {{ jobs.3.next|date:"d/m H:i" }}</small></dd>{% endif %}
     </dl>
     {% if s.channel.last_error %}<div class="err">Last error: {{ s.channel.last_error|truncatechars:240 }}</div>{% endif %}
   </div>

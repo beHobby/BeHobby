@@ -1,0 +1,9 @@
+[Unit]
+Description=BeHobby: marketplace website check every 5 minutes
+
+[Timer]
+OnCalendar=*:2/5
+Persistent=true
+
+[Install]
+WantedBy=timers.target
