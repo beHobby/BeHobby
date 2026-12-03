@@ -3,6 +3,11 @@
 {% block title %}Status{% endblock %}
 {% block header %}<h1>Status</h1><span class="muted small">Checked {{ now|date:"d/m H:i" }} · <a href="{% url 'sales:status' %}">↻ Check again</a></span>{% endblock %}
 {% block head %}<style>
+  .ttabs { display:flex; gap:4px; margin:4px 0 18px; padding:5px; background:#fff; border:2px solid var(--ink); border-radius:var(--brick-sm); overflow-x:auto; box-shadow:3px 3px 0 rgba(26,26,34,.12); }
+  .ttabs a { flex:1; text-align:center; padding:9px 14px; border-radius:8px; color:var(--ink); font-family:var(--title); font-weight:500; font-size:17px; white-space:nowrap; }
+  .ttabs a:hover { background:var(--pale); text-decoration:none; } .ttabs a.on { background:var(--yellow); font-weight:700; box-shadow:inset 0 0 0 2px var(--ink); }
+  .tn { font-size:12px; font-weight:700; border-radius:999px; padding:1px 8px; color:#fff; background:var(--muted); vertical-align:2px; }
+  .tn.bad { background:var(--bad); } .tn.warn { background:var(--warn); }
   .st-h { display:flex; align-items:baseline; gap:10px; margin:22px 0 10px; } .st-h h2 { margin:0; font-size:22px; }
   .st-h .n { font-family:var(--title); font-weight:700; background:var(--ink); color:#fff; border-radius:999px; padding:1px 10px; font-size:14px; }
   .allgood { display:flex; align-items:center; gap:12px; background:#E3F4E9; border-color:var(--ok); font-weight:700; }
@@ -45,23 +50,12 @@
 </style>{% endblock %}
 {% block content %}
 
-<div class="st-h"><h2>Problems to tackle</h2>{% if problems %}<span class="n">{{ problems|length }}</span>{% endif %}</div>
-{% for p in problems %}
-<div class="card prob {{ p.level }}"><span class="bar"></span>
-  <div class="body"><b>{{ p.title }}</b>{% if p.detail %}<p>{{ p.detail }}</p>{% endif %}
-    {% if p.links %}<div class="links">{% for label, url in p.links %}<a href="{{ url }}">{{ label }}</a>{% endfor %}{% if p.more %}<span class="muted">and {{ p.more }} more</span>{% endif %}</div>{% endif %}</div>
-  <div class="act"><details><summary>Ignore</summary>
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="ignore"><input type="hidden" name="key" value="{{ p.key }}">
-      <input type="hidden" name="level" value="{{ p.level }}"><input type="hidden" name="title" value="{{ p.title }}"><input type="hidden" name="detail" value="{{ p.detail }}">
-      <input name="note" placeholder="Why? (optional)" maxlength="300"><button class="btn">Ignore this alert</button>
-      <span class="small muted">It comes back if the problem changes.</span></form></details></div>
-</div>
-{% empty %}
-<div class="card allgood"><b>✓</b> Nothing to tackle: marketplaces, syncs and stock look fine.</div>
-{% endfor %}
-{% if ignored_now %}<p class="small muted">{{ ignored_now|length }} more alert{{ ignored_now|length|pluralize }} ignored: see <a href="#ignored">Ignored alerts</a>.</p>{% endif %}
-
-<div class="st-h"><h2>Marketplaces</h2></div>
+<nav class="ttabs" role="tablist">
+  <a href="#marketplaces" data-tab="marketplaces">Marketplaces{% if down %} <span class="tn bad">{{ down }}</span>{% endif %}</a>
+  <a href="#problems" data-tab="problems">Problems to tackle{% if problems %} <span class="tn {% if bad_problems %}bad{% else %}warn{% endif %}">{{ problems|length }}</span>{% endif %}</a>
+  <a href="#jobs" data-tab="jobs">Background jobs{% if late_jobs %} <span class="tn warn">{{ late_jobs }} late</span>{% endif %}</a>
+</nav>
+<section class="tab" id="tab-marketplaces">
 <div class="mps">{% for s in channels %}
   <div class="card mp"><div class="top"><span class="mk {{ s.channel.kind|mk_class }}">{{ s.channel.kind|mk_label }}</span><b>{{ s.channel.name }}</b>
       <span class="mode {{ s.channel.mode }}" title="{% if s.channel.mode == 'shadow' %}BeSync watches and compares, but does not send changes yet{% endif %}">{{ s.channel.get_mode_display }}</span></div>
@@ -90,16 +84,24 @@
   </div>
 {% empty %}<p class="muted">No marketplaces set up.</p>{% endfor %}</div>
 
-<div class="st-h"><h2>Background jobs</h2></div>
-<div class="card tablewrap"><table class="tl">
-  <tr><th>Job</th><th>Runs</th><th>Last run</th><th>Next run</th><th></th></tr>
-  {% for j in jobs %}<tr><td><b>{{ j.schedule.label }}</b></td><td>{{ j.every }}</td>
-    <td>{% if j.last %}{{ j.last|date:"d/m H:i" }} <span class="muted small">({{ j.last|timesince }} ago)</span>{% else %}never{% endif %}</td>
-    <td>{{ j.next|date:"d/m H:i" }} <span class="muted small">(in {{ j.next|timeuntil }})</span></td>
-    <td>{% if j.late %}<span class="late">late</span>{% else %}<span class="ok">✓ on time</span>{% endif %}</td></tr>{% endfor %}
-</table></div>
+</section>
+<section class="tab" id="tab-problems">
+{% for p in problems %}
+<div class="card prob {{ p.level }}"><span class="bar"></span>
+  <div class="body"><b>{{ p.title }}</b>{% if p.detail %}<p>{{ p.detail }}</p>{% endif %}
+    {% if p.links %}<div class="links">{% for label, url in p.links %}<a href="{{ url }}">{{ label }}</a>{% endfor %}{% if p.more %}<span class="muted">and {{ p.more }} more</span>{% endif %}</div>{% endif %}</div>
+  <div class="act"><details><summary>Ignore</summary>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="ignore"><input type="hidden" name="key" value="{{ p.key }}">
+      <input type="hidden" name="level" value="{{ p.level }}"><input type="hidden" name="title" value="{{ p.title }}"><input type="hidden" name="detail" value="{{ p.detail }}">
+      <input name="note" placeholder="Why? (optional)" maxlength="300"><button class="btn">Ignore this alert</button>
+      <span class="small muted">It comes back if the problem changes.</span></form></details></div>
+</div>
+{% empty %}
+<div class="card allgood"><b>✓</b> Nothing to tackle: marketplaces, syncs and stock look fine.</div>
+{% endfor %}
+{% if ignored_now %}<p class="small muted">{{ ignored_now|length }} more alert{{ ignored_now|length|pluralize }} ignored: see Ignored alerts below.</p>{% endif %}
 
-<div class="st-h" id="ignored"><h2>Ignored alerts</h2>{% if archive %}<span class="n">{{ archive|length }}</span>{% endif %}</div>
+<div class="st-h" id="ignored" style="margin-top:28px"><h2>Ignored alerts</h2>{% if archive %}<span class="n">{{ archive|length }}</span>{% endif %}</div>
 <div class="card tablewrap arch">{% if archive %}<table class="tl">
   <tr><th>Alert</th><th>Ignored</th><th>Why</th><th>Now</th></tr>
   {% for a in archive %}<tr><td><b>{{ a.title }}</b>{% if a.detail %}<div class="small muted">{{ a.detail|truncatechars:160 }}</div>{% endif %}</td>
@@ -108,4 +110,33 @@
     <td>{% if a.cleared_at %}<span class="small">{% if a.cleared_reason == "restored" %}Shown again{% else %}<span class="ok">Solved</span>{% endif %} {{ a.cleared_at|date:"d/m H:i" }}</span>
       {% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="restore"><input type="hidden" name="pk" value="{{ a.pk }}"><button class="btn">Show again</button></form>{% endif %}</td></tr>{% endfor %}
 </table>{% else %}<p class="muted small" style="margin:6px">No ignored alerts. Ignore one above and it is kept here.</p>{% endif %}</div>
+</section>
+<section class="tab" id="tab-jobs">
+<div class="card tablewrap"><table class="tl">
+  <tr><th>Job</th><th>Runs</th><th>Last run</th><th>Next run</th><th></th></tr>
+  {% for j in jobs %}<tr><td><b>{{ j.schedule.label }}</b></td><td>{{ j.every }}</td>
+    <td>{% if j.last %}{{ j.last|date:"d/m H:i" }} <span class="muted small">({{ j.last|timesince }} ago)</span>{% else %}never{% endif %}</td>
+    <td>{{ j.next|date:"d/m H:i" }} <span class="muted small">(in {{ j.next|timeuntil }})</span></td>
+    <td>{% if j.late %}<span class="late">late</span>{% else %}<span class="ok">✓ on time</span>{% endif %}</td></tr>{% endfor %}
+</table></div>
+
+</section>
+<script>
+  (function () {
+    const tabs = ["marketplaces", "problems", "jobs"];
+    function show(name) {
+      if (!tabs.includes(name)) name = "marketplaces";
+      tabs.forEach(t => {
+        document.getElementById("tab-" + t).hidden = t !== name;
+        document.querySelector('[data-tab="' + t + '"]').classList.toggle("on", t === name);
+      });
+    }
+    document.querySelectorAll(".ttabs a").forEach(a => a.addEventListener("click", e => {
+      e.preventDefault(); history.replaceState(null, "", "#" + a.dataset.tab); show(a.dataset.tab);
+    }));
+    const h = location.hash.slice(1);
+    show(h === "ignored" ? "problems" : h);
+    if (h === "ignored") document.getElementById("ignored").scrollIntoView();
+  })();
+</script>
 {% endblock %}
