@@ -49,7 +49,8 @@
   .smart { display:grid; grid-template-columns:200px 1fr; gap:16px 24px; align-items:center; padding:14px 16px; margin:4px 0 16px; background:var(--pale); border:2px solid var(--ink); border-radius:var(--brick-sm); }
   .smart .big { text-align:center; } .smart .big span { display:block; font-size:13px; color:var(--muted); }
   .smart .big b { display:block; font-family:var(--title); font-size:34px; line-height:1.1; }
-  .smart p { margin:0 0 6px; font-size:14px; } @media (max-width:600px) { .smart { grid-template-columns:1fr; } }
+  .smart p { margin:0 0 6px; font-size:14px; }
+  .smart .lockmsg { margin:8px 0 0; padding:8px 12px; background:#fff; border:2px solid var(--warn); border-radius:8px; } @media (max-width:600px) { .smart { grid-template-columns:1fr; } }
   .toggle { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border:2px solid #CFC9BA; border-radius:10px; background:#fff; font-size:14px; cursor:pointer; white-space:nowrap; }
   .toggle:has(input:checked) { background:var(--pale); border-color:var(--ink); color:var(--ink); }
   .card h3 { margin:0 0 12px; font-size:18px; display:flex; align-items:center; gap:8px; }
@@ -185,8 +186,9 @@
       <p>{{ smart.market_label }} average sold price <b>€{{ smart.base|floatformat:2 }}</b> × <b>{% if smart.percent >= 0 %}+{% endif %}{{ smart.percent|floatformat:0 }}%</b> for {{ smart.months|floatformat:0 }} months of stock on the market ({{ smart.guide.times_sold }} sales){% if smart.floor %}, raised to the <b>{{ smart.floor }}</b> floor{% endif %}.</p>
       <p class="small muted">Your price €{{ lot.price|floatformat:2 }}{% if smart.change_pct is not None %} · {% if smart.change_pct > 0 %}+{% endif %}{{ smart.change_pct|floatformat:0 }}% to the smart price{% endif %}.
         <button type="button" class="copy smartbtn2" data-smart="{{ smart.price|amount }}">Use as price</button></p>
+      {% if lot.price_locked %}<p class="lockmsg">🔒 <b>This price is locked.</b> The price formula never changes it, so the smart price is only shown for comparison. Untick "Lock price" in Stock &amp; price to let the formula set it.</p>{% endif %}
     {% else %}<p>No smart price: {{ smart.skipped|default:"no data" }}.{% if smart.skipped == "no price guide yet" %} It needs the {{ smart.market_label }} price guide: the nightly refresh fetches it, or set this page's market to {{ smart.market_label }} and click Refresh.{% endif %}</p>{% endif %}
-      <p class="small muted"><a href="{% url 'inventory:pricing' %}#formula">Price formula</a> settings decide this price.</p></div></div>
+      <p class="small muted"><a href="{% url 'inventory:pricing' %}#formula">Price formula</a> settings decide the smart price.</p></div></div>
   {% if market.has_data %}
   <div class="guide">
     <div><h4>Last 6 months sales</h4><dl>

@@ -511,7 +511,7 @@ def _smart_price(lot):
     from .models import PricingFormula
 
     formula = PricingFormula.current()
-    s = repricing.run(formula, lots=Lot.objects.filter(pk=lot.pk)).suggestions
+    s = repricing.run(formula, lots=Lot.objects.filter(pk=lot.pk), ignore_lock=True).suggestions
     if not s:
         return None
     s = s[0]
