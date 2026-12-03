@@ -186,8 +186,11 @@ def picker_settings(request):
 
     from apps.core.models import ShopProfile
 
+    from apps.inventory.models import InventorySettings
+
     prefs = picker.settings_for(request.user)
     shop = ShopProfile.current()
+    inv = InventorySettings.current()
     if request.method == "POST" and request.POST.get("action") == "shop":
         from django.core.exceptions import ValidationError
 
@@ -211,6 +214,17 @@ def picker_settings(request):
             shop.save()
             messages.success(request, "Shop saved.")
         return redirect(reverse("sales:settings") + "#shop")
+    if request.method == "POST" and request.POST.get("action") == "inventory":
+        p = request.POST
+        if p.get("location_strategy") in InventorySettings.LocationStrategy.values:
+            inv.location_strategy = p["location_strategy"]
+        if p.get("new_lot_price") in InventorySettings.NewLotPrice.values:
+            inv.new_lot_price = p["new_lot_price"]
+        for name in ("uppercase_locations", "suggest_old_location", "lock_price_with_comment", "new_lots_listed"):
+            setattr(inv, name, p.get(name) == "1")
+        inv.save()
+        messages.success(request, "Inventory settings saved.")
+        return redirect(reverse("sales:settings") + "#inventory")
     if request.method == "POST" and request.POST.get("action") == "marketplace_pricing":
         try:
             changed = channel_pricing.set_percentages(
@@ -236,7 +250,8 @@ def picker_settings(request):
         return redirect(request.POST.get("next") or "sales:orders")
     return render(request, "sales/settings.html", {
         "prefs": prefs, "Labels": PickerSettings.Labels, "Confirm": PickerSettings.Confirm,
-        "markets": MARKETS, "marketplaces": channel_pricing.percentages(), "shop": shop,
+        "markets": MARKETS, "marketplaces": channel_pricing.percentages(), "shop": shop, "inv": inv,
+        "location_strategies": InventorySettings.LocationStrategy.choices, "new_lot_prices": InventorySettings.NewLotPrice.choices,
         "next": request.GET.get("next", "")})
 
 

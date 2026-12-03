@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "Inventory settings",
+     "Settings › Inventory: one or several bins per lot, uppercase bins, the old bin for items that come back, "
+     "lock the price of lots with a comment, new lots on sale or in the stockroom, and new lots priced by the "
+     "price formula.", "sales:settings", ()),
     (date(2026, 12, 3), "Inventory backups and restore",
      "Inventory › Backups: save your whole inventory with a note (\"Before repricing\") and restore it later. "
      "Restore lets you pick what to put back (prices, lot details, locations, quantities) and shows every "

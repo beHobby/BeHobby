@@ -115,6 +115,10 @@ def update_lot(lot: Lot, *, price=None, user=None, **fields) -> list[str]:
     """Save edits from the lot page. A new price is kept in the price history. Returns what changed."""
     from .models import LotPriceHistory
 
+    from .rules import lock_for_comment
+
+    if "comments" in fields and not lot.comments.strip() and lock_for_comment(fields["comments"]):
+        fields["price_locked"] = True  # Settings › Inventory: a lot that gets a comment is locked
     changed = []
     if price is not None and price != lot.price:
         LotPriceHistory.objects.create(lot=lot, old_price=lot.price, new_price=price, source="manual")
@@ -132,8 +136,11 @@ def update_lot(lot: Lot, *, price=None, user=None, **fields) -> list[str]:
 @transaction.atomic
 def set_locations(lot: Lot, codes: list[str], *, user=None) -> bool:
     """Make these the lot's locations (first one primary). Each change is a 'move' in the ledger."""
+    from .models import InventorySettings
+
+    settings = InventorySettings.current()
     current = {ll.location.code: ll for ll in LotLocation.objects.filter(lot=lot).select_related("location")}
-    wanted = list(dict.fromkeys(c for c in codes if c))
+    wanted = list(dict.fromkeys(c for c in (settings.clean_code(x) for x in codes) if c))
     if list(current) == wanted and (not wanted or current[wanted[0]].is_primary):
         return False
     removed = [code for code in current if code not in wanted]

@@ -12,8 +12,15 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from apps.bricqer.importer import _split_locations
-from apps.inventory.models import Location, Lot, LotLocation, StockBatch, StockMovement
+from apps.inventory import rules, services
+from apps.inventory.models import (
+    InventorySettings,
+    Location,
+    Lot,
+    LotLocation,
+    StockBatch,
+    StockMovement,
+)
 
 from .allocation import allocate, reconcile
 from .models import Purchase, PurchaseLine
@@ -73,7 +80,8 @@ def post_purchase(purchase: Purchase, user=None) -> list[Lot]:
     now = timezone.now()
     reference = f"purchase:{purchase.number}"
     locations = {loc.code: loc for loc in Location.objects.all()}
-    touched = {}
+    touched, new_lots = {}, []
+    settings = InventorySettings.current()
     for line in lines:
         lot = _existing_lot(line)
         if lot is None:
@@ -82,14 +90,23 @@ def post_purchase(purchase: Purchase, user=None) -> list[Lot]:
             lot = Lot.objects.create(
                 item=line.item, color=line.color, condition=line.condition, completeness=line.completeness,
                 price=line.sell_price, comments=line.comments, managed_by=Lot.ManagedBy.OWN,
+                is_listed=settings.new_lots_listed, price_locked=rules.lock_for_comment(line.comments, settings),
             )
+            new_lots.append(lot)
         batch = StockBatch.objects.create(
             lot=lot, purchase_line=line, received_at=now, quantity_received=line.quantity,
             quantity_remaining=line.quantity, unit_cost=line.unit_cost,
         )
         first_location = None
-        for code in _split_locations(line.location_code):
-            location = locations.get(code) or Location.objects.create(code=code)
+        wanted = rules.codes(line.location_code, settings)
+        if not wanted and settings.suggest_old_location and not lot.locations.exists():
+            wanted = rules.old_bins(line.item_id, line.color_id, line.condition, line.completeness, lot)
+        if wanted and settings.location_strategy == InventorySettings.LocationStrategy.ONE:
+            wanted = wanted[:1]
+            if lot.locations.exclude(code=wanted[0]).exists():  # the lot moves to the new bin (logged as a move)
+                services.set_locations(lot, wanted, user=user)
+        for code in wanted:
+            location = locations.get(code) or Location.objects.get_or_create(code=code)[0]
             locations[code] = location
             first_location = first_location or location
             LotLocation.objects.get_or_create(lot=lot, location=location,
@@ -103,7 +120,18 @@ def post_purchase(purchase: Purchase, user=None) -> list[Lot]:
     purchase.status, purchase.posted_at = Purchase.Status.POSTED, now
     purchase.save(update_fields=["status", "posted_at", "updated_at"])
 
-    from apps.channels.outbox import queue_lot  # channels depend on purchasing, not the other way round
+    from apps.channels.outbox import (
+        queue_lot,  # channels depend on purchasing, not the other way round
+    )
+
+    if new_lots and settings.new_lot_price == InventorySettings.NewLotPrice.FORMULA:
+        from apps.inventory import repricing
+
+        result = repricing.run(lots=Lot.objects.filter(pk__in=[lot.pk for lot in new_lots]))
+        repricing.apply(result.changes)
+        repricing.store(result.suggestions)
+        for lot in new_lots:
+            lot.refresh_from_db()
 
     for lot in touched.values():
         queue_lot(lot)

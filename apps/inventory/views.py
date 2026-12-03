@@ -9,7 +9,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Count, Exists, F, OuterRef, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -26,8 +26,8 @@ from apps.purchasing.posting import PostingError, allocate_by_price, post_purcha
 from apps.sales.picker import settings_for
 from apps.sales.picking import image_url
 
-from . import backup, browse, brickognize, columns, export, phone, restore
-from .models import CostAdjustment, Lot, LotLocation, StockBatch, StockMovement
+from . import backup, browse, brickognize, columns, export, phone, restore, rules
+from .models import CostAdjustment, InventorySettings, Lot, LotLocation, StockBatch, StockMovement
 from .services import InsufficientStock, set_batch_quantity, set_locations, update_lot
 
 PER_PAGE = 50
@@ -336,10 +336,14 @@ def lot_detail(request, pk):
             elif action == "move":
                 old = list(LotLocation.objects.filter(lot=lot).order_by("-is_primary", "location__code")
                            .values_list("location__code", flat=True))
-                new = _split_locations(request.POST.get("new_location", ""))
+                inv = InventorySettings.current()
+                new = rules.codes(request.POST.get("new_location", ""), inv)
                 if not new:
                     raise ValueError("Enter the new location")
-                wanted = old + [c for c in new if c not in old] if request.POST.get("mode") == "add" else new
+                if inv.location_strategy == InventorySettings.LocationStrategy.ONE:
+                    wanted = new[:1]  # Settings › Inventory: one bin per lot
+                else:
+                    wanted = old + [c for c in new if c not in old] if request.POST.get("mode") == "add" else new
                 set_locations(lot, wanted, user=request.user)
                 messages.success(request, f"Location: {', '.join(old) or 'none'} → {', '.join(wanted)}.")
             elif action == "batches":
@@ -402,10 +406,11 @@ def lot_detail(request, pk):
                        .select_related("order__channel").order_by("order__ordered_at"))
     location_list = list(LotLocation.objects.filter(lot=lot).order_by("-is_primary", "location__code")
                          .values_list("location__code", flat=True))
+    inv = InventorySettings.current()
     return render(request, "inventory/lot.html", {
         "lot": lot, "image": image_url(lot.item, lot.color_id), "batches": batches, "quantity": quantity,
         "avg_cost": avg_cost, "cost_value": cost_value, "ordered": ordered, "reserved_by": reserved_by, "sell_value": quantity * lot.price,
-        "drafts": _drafts(),
+        "drafts": _drafts(), "one_bin": inv.location_strategy == "one", "upper_bins": inv.uppercase_locations,
         "net_price": excl_vat(lot.price), "vat_factor": vat.factor(),
         "markup": markup_on_cost(lot.price, avg_cost),
         "profit": excl_vat(lot.price) - avg_cost if avg_cost is not None else None,
@@ -560,7 +565,8 @@ def _line_rows(purchase):
     existing = {}
     if keys and purchase.status == Purchase.Status.DRAFT:
         candidates = (Lot.objects.filter(item_id__in={k[0] for k in keys}, status=Lot.Status.ACTIVE)
-                      .annotate(qty=Sum("batches__quantity_remaining")).order_by("id"))
+                      .annotate(qty=Sum("batches__quantity_remaining"),
+                                has_bins=Exists(LotLocation.objects.filter(lot=OuterRef("pk")))).order_by("id"))
         for lot in candidates:
             existing.setdefault((lot.item_id, lot.color_id, lot.condition, lot.completeness), lot)
     for line in lines:
@@ -568,6 +574,12 @@ def _line_rows(purchase):
         batch = getattr(line, "stock_batch", None)
         line.has_batch = batch is not None
         line.lot = batch.lot if batch else existing.get((line.item_id, line.color_id, line.condition, line.completeness))
+        line.suggest = []
+    if purchase.status == Purchase.Status.DRAFT and InventorySettings.current().suggest_old_location:
+        for line in lines:  # Settings › Inventory: stock coming back goes to its old bin
+            if not line.location_code and (line.lot is None or not getattr(line.lot, "has_bins", True)):
+                line.suggest = rules.old_bins(line.item_id, line.color_id, line.condition, line.completeness,
+                                              line.lot)
     return lines
 
 
@@ -655,7 +667,7 @@ def _save_draft(purchase: Purchase, data) -> None:
         new = {
             "unit_cost": _money(data.get(f"c{line.pk}")),
             "sell_price": _money(data.get(f"p{line.pk}")),
-            "location_code": data.get(f"l{line.pk}", "").strip()[:100],
+            "location_code": ", ".join(rules.codes(data.get(f"l{line.pk}", "")))[:100],
             "included": data.get(f"i{line.pk}") == "1",
         }
         if any(getattr(line, k) != v for k, v in new.items()):
