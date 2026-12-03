@@ -11,6 +11,7 @@ urlpatterns = [
     path("settings/", views.picker_settings, name="settings"),
     path("status/", views.status, name="status"),
     path("status/check/<int:pk>/", views.status_check, name="status_check"),
+    path("status/check/all.csv", views.status_check_all, name="status_check_all"),
     path("pick/<int:pk>/print/", views.pick_print, name="pick_print"),
     path("order/<int:pk>/", views.order, name="order"),
     path("order/<int:pk>/action/", views.order_action, name="order_action"),

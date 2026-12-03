@@ -510,7 +510,7 @@ def status_check(request, pk):
     if want:
         kinds = None if want == "all" else [want] if want in checkreport.KINDS else []
         name = f"besync-check-{channel}-{timezone.localtime(job.started_at):%Y%m%d}" + ("" if want == "all" else f"-{want}")
-        resp = HttpResponse(checkreport.as_csv(job, kinds), content_type="text/csv; charset=utf-8")
+        resp = HttpResponse(checkreport.as_csv(job, kinds, request.build_absolute_uri("/")[:-1]), content_type="text/csv; charset=utf-8")
         resp["Content-Disposition"] = f'attachment; filename="{name.replace(" ", "-").replace(".", "-")}.csv"'
         return resp
     summary = job.summary or {}
@@ -523,3 +523,16 @@ def status_check(request, pk):
         "job": job, "channel": channel, "s": summary, "sections": sections,
         "found": [x for x in sections if x["count"]], "clean": [x for x in sections if not x["count"]],
         "total": sum(x["count"] for x in sections)})
+
+
+@staff_member_required
+def status_check_all(request):
+    """The differences of every marketplace's last check in one CSV, a Marketplace column first."""
+    from django.http import HttpResponse
+
+    from apps.channels import checkreport
+
+    resp = HttpResponse(checkreport.as_csv_many(checkreport.latest_jobs(), None, request.build_absolute_uri("/")[:-1]),
+                        content_type="text/csv; charset=utf-8")
+    resp["Content-Disposition"] = f'attachment; filename="besync-check-all-marketplaces-{timezone.localdate():%Y%m%d}.csv"'
+    return resp

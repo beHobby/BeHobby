@@ -33,7 +33,8 @@
 </div>
 {% if total %}
 <div class="dl"><a class="btn" href="?download=all">⬇ Download all {{ total|floatformat:"g" }} differences (CSV, Excel)</a>
-  <span class="small muted">One line per lot, with a column saying what differs.</span></div>
+  <a class="btn" href="{% url 'sales:status_check_all' %}">⬇ All marketplaces (CSV)</a>
+  <span class="small muted">One line per lot, with columns for the marketplace and what differs.</span></div>
 {% endif %}
 
 {% for k in found %}
@@ -45,8 +46,8 @@
     {% for r in k.rows %}<tr>
       <td><b>{{ r.item }}</b>{% if r.name %}<br><small>{{ r.name|truncatechars:70 }}</small>{% endif %}</td>
       <td>{{ r.colour|default:"–" }}</td><td>{{ r.condition }}</td>
-      <td class="num">{% if r.remote_quantity is not None %}<span{% if k.key == "quantity_differences" %} class="diff"{% endif %}>{{ r.remote_quantity }}</span> × <span{% if k.key == "price_differences" %} class="diff"{% endif %}>€ {{ r.remote_price }}</span>{% if r.external_id %}<br><small>lot {{ r.external_id }}</small>{% endif %}{% else %}–{% endif %}</td>
-      <td class="num">{% if k.key == "quantity_differences" %}<span class="diff">{{ r.our_quantity }}</span>{% elif k.key == "price_differences" %}<span class="diff">€ {{ r.our_price }}</span>{% elif r.our_quantity is not None %}{{ r.our_quantity }} × € {{ r.our_price }}{% else %}–{% endif %}</td>
+      <td class="num">{% if r.remote_quantity is not None %}<span{% if k.key == "quantity_differences" %} class="diff"{% endif %}>{{ r.remote_quantity }}</span> × <span{% if k.key == "price_differences" %} class="diff"{% endif %}>€ {{ r.remote_price }}</span>{% if r.external_id %}<br><small>lot {{ r.external_id }}</small>{% endif %}{% else %}<small>not on {{ channel }}</small>{% endif %}</td>
+      <td class="num">{% if k.key == "only_on_platform" or k.key == "unmapped_items" %}<small>not in BeSync</small>{% elif k.key == "quantity_differences" %}<span class="diff">{{ r.our_quantity }}</span>{% elif k.key == "price_differences" %}<span class="diff">€ {{ r.our_price }}</span>{% elif r.our_quantity is not None %}{{ r.our_quantity }} × € {{ r.our_price }}{% else %}–{% endif %}</td>
       <td>{% if r.lot_url %}<a href="{{ r.lot_url }}">Lot →</a>{% endif %}</td></tr>{% endfor %}
   </table>{% if k.more %}<p class="small muted" style="margin:8px">And {{ k.more|floatformat:"g" }} more: download the CSV for all of them.</p>{% endif %}</div>{% endif %}
 </div>
