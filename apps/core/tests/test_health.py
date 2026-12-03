@@ -90,3 +90,43 @@ def test_besync_tab_incidents_and_home_banner(client, django_user_model, monkeyp
     client.force_login(staff)
     client.post(url, {"kind": "incident", "title": "nope"})
     assert Incident.objects.count() == 1  # only BeSync's own team posts notes
+
+
+def test_job_errors_in_plain_words():
+    from apps.core.joberrors import kind_of
+
+    cases = {"BrickLink: ReadTimeout(HTTPSConnectionPool(...): Read timed out.)": "timeout",
+             "BrickOwl: HTTP 503": "server_error", "BrickLink: HTTP 429": "rate_limited",
+             "BrickLink: daily call budget of 5000 reached": "budget", "KeyboardInterrupt": "stopped",
+             "BrickLink: HTTP 401: {\"meta\":{}}": "auth",
+             "BrickLink: ConnectionError(Max retries exceeded)": "connection",
+             "BrickOwl returned 100 orders, the maximum; older ones may be missing": "data",
+             "division by zero": "other"}
+    for error, kind in cases.items():
+        assert kind_of(error) == kind, error
+    assert kind_of("", "running") == "never_finished"
+
+
+@pytest.mark.django_db
+def test_job_detail_page(client, django_user_model, bl_channel):
+    from apps.channels.models import SiteCheck
+
+    ok = JobRun.objects.create(name=f"order_import:{bl_channel.name}", status="ok")
+    bad = JobRun.objects.create(name=f"order_import:{bl_channel.name}", status="failed",
+                                error=f"{bl_channel.name}: HTTP 503", finished_at=timezone.now())
+    stuck = JobRun.objects.create(name=f"order_import:{bl_channel.name}", status="running")
+    JobRun.objects.filter(pk=stuck.pk).update(started_at=timezone.now() - timedelta(hours=3))
+    SiteCheck.objects.create(channel=bl_channel, url="https://www.bricklink.com/", ok=False, error="HTTP 503")
+    [j] = health.jobs("month")
+    assert (j["runs"], j["failed"]) == (3, 2)
+    d = health.job_detail("order_import", "month")
+    assert d["failed_count"] == 2 and {k["key"] for k in d["kinds"]} == {"server_error", "never_finished"}
+    row = next(f for f in d["failed"] if f["job"].pk == bad.pk)
+    assert row["site"]["down"] == 1 and d["last_ok"].pk == ok.pk
+
+    client.force_login(django_user_model.objects.create_user("shop", password="x", is_staff=True))
+    url = reverse("sales:status_besync_job", args=["order_import"])
+    html = client.get(url, {"period": "quarter"}).content.decode()
+    assert "Error on the marketplace&#x27;s side" in html and "Never finished" in html and "down (1 of 1" in html
+    assert url in client.get(reverse("sales:status_besync")).content.decode()
+    assert client.get(reverse("sales:status_besync_job", args=["nope"])).status_code == 404

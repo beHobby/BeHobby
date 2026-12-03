@@ -65,9 +65,9 @@
   {% else %}<p class="ok" style="margin:4px 0">✓ No outages since {{ h.first|date:"j M Y" }}.</p>{% endif %}
 </div>
 <div class="card">
-  <div class="hd"><h2>Background jobs</h2><span class="info left" tabindex="0">i<span class="tip">Every run of BeSync's background work in this period: how many runs, how many failed, and the share that worked.</span></span></div>
+  <div class="hd"><h2>Background jobs</h2><span class="info left" tabindex="0">i<span class="tip">Every run of BeSync's background work in this period: how many runs, how many failed (also runs that never finished), and the share that worked. Click a job to see why runs failed and what to do.</span></span></div>
   {% if jobs %}<table class="ot"><tr><th>Job</th><th style="text-align:right">Runs</th><th style="text-align:right">Failed</th><th style="text-align:right">Worked</th></tr>
-    {% for j in jobs %}<tr><td>{{ j.label }}</td><td class="n">{{ j.runs|floatformat:"0g" }}</td><td class="n">{% if j.failed %}<b class="bad">{{ j.failed }}</b>{% else %}0{% endif %}</td><td class="n">{% if j.success is not None %}{{ j.success|floatformat:"-2" }}%{% else %}–{% endif %}</td></tr>{% endfor %}</table>
+    {% for j in jobs %}<tr><td><a href="{% url 'sales:status_besync_job' j.key %}?period={{ h.period }}">{{ j.label }} →</a></td><td class="n">{{ j.runs|floatformat:"0g" }}</td><td class="n">{% if j.failed %}<b class="bad">{{ j.failed }}</b>{% else %}0{% endif %}</td><td class="n">{% if j.success is not None %}{{ j.success|floatformat:"-2" }}%{% else %}–{% endif %}</td></tr>{% endfor %}</table>
   {% else %}<p class="muted small">No runs in this period.</p>{% endif %}
 </div>
 </div>

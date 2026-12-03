@@ -646,6 +646,23 @@ def status_besync(request):
 
 
 @staff_member_required
+def status_besync_job(request, key):
+    """One kind of background job, investigated: failures explained, per marketplace, each failed run."""
+    from django.http import Http404
+
+    from apps.core import health as hl
+
+    if key not in {r["key"] for r in hl.jobs("year")} and key not in hl.JOB_LABELS:
+        raise Http404
+    period = request.GET.get("period", "month")
+    ctx = _status_context()
+    return render(request, "sales/status_besync_job.html", {
+        "down": ctx["down"], "problems": ctx["problems"], "bad_problems": ctx["bad_problems"],
+        "late_jobs": ctx["late_jobs"], "d": hl.job_detail(key, period if period in ("month", "quarter", "year") else "month"),
+        "periods": [("month", "Month"), ("quarter", "Quarter"), ("year", "Year")]})
+
+
+@staff_member_required
 def home(request):
     """Start page: every menu, today's numbers, the marketplace status and what's new."""
     from django.db.models import DecimalField, ExpressionWrapper, F

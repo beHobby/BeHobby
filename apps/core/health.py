@@ -12,6 +12,7 @@ from functools import lru_cache
 
 import requests
 from django.conf import settings
+from django.db import models
 from django.db.models import Count, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
@@ -242,19 +243,35 @@ def history(period: str = "month") -> dict:
             "readings": total["n"], "last": last, "configured": configured()}
 
 
+STALE = timedelta(hours=2)  # a run still "running" after this never finished
+
+
+def _job_runs(key: str, period: str):
+    from apps.channels.sitecheck import PERIODS
+
+    since = timezone.now() - timedelta(days=PERIODS.get(period, 30))
+    return JobRun.objects.filter(Q(name=key) | Q(name__startswith=f"{key}:"), started_at__gte=since)
+
+
+def _is_failed_q():
+    return Q(status=JobRun.Status.FAILED) | Q(status=JobRun.Status.RUNNING, started_at__lt=timezone.now() - STALE)
+
+
 def jobs(period: str = "month") -> list[dict]:
-    """Per kind of background job over the period: runs, failed, success %."""
+    """Per kind of background job over the period: runs, failed (incl. runs that never finished), success %."""
     from apps.channels.sitecheck import PERIODS
 
     since = timezone.now() - timedelta(days=PERIODS.get(period, 30))
     rows = {}
-    for name, status, n in (JobRun.objects.filter(started_at__gte=since).values_list("name", "status")
-                            .annotate(n=Count("id"))):
+    qs = (JobRun.objects.filter(started_at__gte=since)
+          .annotate(bad=models.Case(models.When(_is_failed_q(), then=models.Value(1)), default=models.Value(0)))
+          .values_list("name", "status", "bad").annotate(n=Count("id")))
+    for name, status, bad, n in qs:
         fam = name.split(":", 1)[0]
         r = rows.setdefault(fam, {"key": fam, "label": JOB_LABELS.get(fam, fam.replace("_", " ").capitalize()),
                                   "runs": 0, "failed": 0, "running": 0})
         r["runs"] += n
-        if status == JobRun.Status.FAILED:
+        if bad:
             r["failed"] += n
         elif status == JobRun.Status.RUNNING:
             r["running"] += n
@@ -262,6 +279,56 @@ def jobs(period: str = "month") -> list[dict]:
         done = r["runs"] - r["running"]
         r["success"] = round(100 * (done - r["failed"]) / done, 2) if done else None
     return sorted(rows.values(), key=lambda r: r["label"])
+
+
+def job_detail(key: str, period: str = "month") -> dict:
+    """One kind of job over the period, for a shop to investigate: per marketplace, the kinds of failure with
+    what they mean and what to do, and each failed run with what the marketplace's website did at that time."""
+    from apps.channels.models import Channel, SiteCheck
+
+    from .joberrors import KINDS, explain
+
+    runs = _job_runs(key, period)
+    per_market = {}
+    for name, bad, n in (runs.annotate(bad=models.Case(models.When(_is_failed_q(), then=models.Value(1)),
+                                                        default=models.Value(0)))
+                         .values_list("name", "bad").annotate(n=Count("id"))):
+        market = name.split(":", 1)[1] if ":" in name else ""
+        m = per_market.setdefault(market, {"market": market, "runs": 0, "failed": 0})
+        m["runs"] += n
+        m["failed"] += n if bad else 0
+    for m in per_market.values():
+        m["success"] = round(100 * (m["runs"] - m["failed"]) / m["runs"], 2) if m["runs"] else None
+    channels = {c.name: c for c in Channel.objects.all()}
+    failed = []
+    kinds = {}
+    for job in runs.filter(_is_failed_q()).order_by("-started_at")[:200]:
+        market = job.name.split(":", 1)[1] if ":" in job.name else ""
+        e = explain(job.error, job.status)
+        k = kinds.setdefault(e["key"], {**e, "count": 0, "markets": set()})
+        k["count"] += 1
+        k["markets"].add(market)
+        site = None
+        ch = channels.get(market)
+        if ch:
+            around = SiteCheck.objects.filter(channel=ch, at__gte=job.started_at - timedelta(minutes=10),
+                                              at__lte=(job.finished_at or job.started_at) + timedelta(minutes=10))
+            n_checks = around.count()
+            down = around.filter(ok=False).count()
+            site = {"channel": ch, "checks": n_checks, "down": down}
+        failed.append({"job": job, "market": market, "explain": e, "site": site,
+                       "seconds": round((job.finished_at - job.started_at).total_seconds())
+                       if job.finished_at else None})
+    for k in kinds.values():
+        k["markets"] = sorted(k["markets"])
+    total = sum(m["runs"] for m in per_market.values())
+    bad = sum(m["failed"] for m in per_market.values())
+    return {"key": key, "label": JOB_LABELS.get(key, key.replace("_", " ").capitalize()), "period": period,
+            "markets": sorted(per_market.values(), key=lambda m: m["market"]), "runs": total, "failed_count": bad,
+            "success": round(100 * (total - bad) / total, 2) if total else None,
+            "kinds": sorted(kinds.values(), key=lambda k: -k["count"]), "failed": failed,
+            "last_ok": runs.filter(status=JobRun.Status.OK).order_by("-started_at").first(),
+            "kind_count": len(KINDS)}
 
 
 def banner():
