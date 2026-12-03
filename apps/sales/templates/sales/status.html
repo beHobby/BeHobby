@@ -137,7 +137,7 @@
         document.querySelector('[data-tab="' + t + '"]').classList.toggle("on", t === name);
       });
     }
-    document.querySelectorAll(".ttabs a").forEach(a => a.addEventListener("click", e => {
+    document.querySelectorAll(".ttabs a[data-tab]").forEach(a => a.addEventListener("click", e => {
       e.preventDefault(); history.replaceState(null, "", "#" + a.dataset.tab); show(a.dataset.tab);
     }));
     const h = location.hash.slice(1);

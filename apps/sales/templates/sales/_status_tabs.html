@@ -10,4 +10,5 @@
   <a href="{% url 'sales:status' %}#marketplaces" data-tab="marketplaces"{% if active == "marketplaces" %} class="on"{% endif %}>Marketplaces{% if down %} <span class="tn bad">{{ down }}</span>{% endif %}</a>
   <a href="{% url 'sales:status' %}#problems" data-tab="problems"{% if active == "problems" %} class="on"{% endif %}>Problems to tackle{% if problems %} <span class="tn {% if bad_problems %}bad{% else %}warn{% endif %}">{{ problems|length }}</span>{% endif %}</a>
   <a href="{% url 'sales:status' %}#jobs" data-tab="jobs"{% if active == "jobs" %} class="on"{% endif %}>Background jobs{% if late_jobs %} <span class="tn warn">{{ late_jobs }} late</span>{% endif %}</a>
+  <a href="{% url 'sales:status_trends' %}"{% if active == "trends" %} class="on"{% endif %}>Trends</a>
 </nav>

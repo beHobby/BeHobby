@@ -1,0 +1,78 @@
+{% extends "sales/base.html" %}
+{% load sales_tags %}
+{% block title %}Trends{% endblock %}
+{% block header %}<h1>Status</h1>{% endblock %}
+{% block head %}<style>
+  .tbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 14px; }
+  .tbar p { margin:0; flex:1; min-width:240px; font-size:14px; color:var(--muted); }
+  .periods { display:inline-flex; border:2px solid var(--ink); border-radius:999px; overflow:hidden; background:#fff; }
+  .periods a { padding:4px 14px; font-weight:700; font-size:14px; color:var(--ink); }
+  .periods a.on { background:var(--ink); color:#fff; } .periods a:hover { text-decoration:none; background:var(--pale); } .periods a.on:hover { background:var(--ink); }
+  .tm { margin:0 0 16px; } .tm .top { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  .tm .top b { font-family:var(--title); font-size:19px; }
+  .mk { width:32px; height:32px; border-radius:var(--brick-sm); display:inline-flex; align-items:center; justify-content:center; font-family:var(--title); font-weight:700; font-size:12px; color:#fff; flex:none; }
+  .mk.bricklink { background:#f2b705; color:var(--ink); } .mk.brickowl { background:#2f6fd1; } .mk.woocommerce { background:#7f54b3; } .mk.other { background:#6b7280; }
+  .charts { display:grid; grid-template-columns:repeat(3, 1fr); gap:22px; }
+  .ch h3 { margin:0; font-size:15px; display:flex; align-items:center; gap:6px; }
+  .ch .big { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; margin:4px 0 8px; }
+  .ch .big b { font-family:var(--title); font-size:26px; } .ch .big span { font-size:13px; color:var(--muted); }
+  .tr { font-size:12.5px; font-weight:700; border-radius:999px; padding:1px 8px; }
+  .tr.good { background:#E3F4E9; color:#1E6B3D; } .tr.bad { background:#FDE7E4; color:var(--bad); } .tr.flat { background:#EEE; color:#555; }
+  .plot { position:relative; height:110px; margin-top:22px; display:flex; align-items:flex-end; gap:2px; border-bottom:1.5px solid var(--ink); }
+  .plot.dense { gap:1px; }
+  .plot a, .plot span.b { flex:1; position:relative; height:100%; display:flex; align-items:flex-end; }
+  .plot i { display:block; width:100%; background:#3F5B8C; border-radius:3px 3px 0 0; min-height:2px; }
+  .plot .none i { background:transparent; min-height:0; }
+  .plot .b:hover i { background:var(--ink); }
+  .plot .b .tip { display:none; position:absolute; bottom:calc(100% + 6px); left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; font-size:12px; line-height:1.35; padding:6px 9px; border-radius:8px; white-space:nowrap; z-index:5; pointer-events:none; }
+  .plot .b:hover .tip { display:block; }
+  .plot .b:first-child .tip, .plot .b:nth-child(2) .tip, .plot .b:nth-child(3) .tip { left:0; transform:none; }
+  .plot .b:last-child .tip, .plot .b:nth-last-child(2) .tip, .plot .b:nth-last-child(3) .tip { left:auto; right:0; transform:none; }
+  .plot .budget { position:absolute; left:0; right:0; border-top:2px dashed var(--bad); pointer-events:none; }
+  .plot .budget em { position:absolute; right:0; top:-17px; font-size:11px; font-style:normal; color:var(--bad); font-weight:700; background:#fff; padding:0 3px; }
+  .plot .topv { position:absolute; left:0; top:-16px; font-size:11px; color:var(--muted); }
+  .axis { display:flex; justify-content:space-between; font-size:11.5px; color:var(--muted); margin-top:3px; }
+  .empty { font-size:13px; color:var(--muted); height:110px; display:flex; align-items:center; justify-content:center; border:1.5px dashed var(--line); border-radius:8px; }
+  @media (max-width:950px) { .charts { grid-template-columns:1fr; } }
+</style>{% endblock %}
+{% block content %}
+{% include "sales/_status_tabs.html" with active="trends" %}
+<div class="tbar">
+  <p>How each marketplace evolves: how fast its home page answers, how many API calls BeSync makes, and how many differences the nightly check finds. Each number compares with the {{ period }} before.{% if period == "year" %} A year is shown week by week.{% endif %}</p>
+  <nav class="periods" aria-label="Period">{% for key, label in periods %}<a href="?period={{ key }}"{% if period == key %} class="on"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+</div>
+
+{% for t in rows %}
+<div class="card tm">
+  <div class="top"><span class="mk {{ t.channel.kind|mk_class }}">{{ t.channel.kind|mk_label }}</span><b>{{ t.channel.name }}</b></div>
+  <div class="charts">
+
+    <div class="ch">
+      <h3>Home page answer time <span class="info" tabindex="0">i<span class="tip">The average time {{ t.channel.name }}'s home page took to answer BeSync's check every 5 minutes, per {% if t.weekly %}week{% else %}day{% endif %}. Lower is better. Failed checks are left out (they are in the website history).</span></span></h3>
+      <div class="big">{% if t.site_ms is not None %}<b>{{ t.site_ms|floatformat:"0g" }} ms</b><span>average</span>{% include "sales/_trend.html" with tr=t.site_trend %}{% else %}<span>No checks yet.</span>{% endif %}</div>
+      {% if t.site_ms is not None %}<div class="plot{% if t.site_bars|length > 40 %} dense{% endif %}"><span class="topv">{{ t.site_top|floatformat:"0g" }} ms</span>
+        {% for p in t.site_bars %}<a class="b{% if p.pct is None %} none{% endif %}" href="{% url 'sales:status_site' t.channel.pk %}?period={{ t.period }}&amp;day={{ p.day|date:'Y-m-d' }}"><i style="height:{{ p.pct|default:0|stringformat:'s' }}%"></i><span class="tip">{% if t.weekly %}Week of {{ p.day|date:"d/m" }}{% else %}{{ p.day|date:"D d/m" }}{% endif %}<br>{% if p.value is not None %}<b>{{ p.value|floatformat:"0g" }} ms</b> average · {{ p.site_checks }} checks{% else %}no checks{% endif %}</span></a>{% endfor %}</div>
+      <div class="axis"><span>{{ t.first|date:"d/m" }}</span><span>today</span></div>{% else %}<div class="empty">Starts with the first website check.</div>{% endif %}
+    </div>
+
+    <div class="ch">
+      <h3>API calls per day <span class="info" tabindex="0">i<span class="tip">How many times BeSync called the {{ t.channel.name }} API per day{% if t.weekly %} (the week's daily average){% endif %}: orders, stock and price changes, price guide, the nightly check.{% if t.budget %} The dashed red line is the daily budget of {{ t.budget|floatformat:"0g" }} calls set for this marketplace.{% endif %} The trend compares the average of days with calls.</span></span></h3>
+      <div class="big">{% if t.calls is not None %}<b>{{ t.calls|floatformat:"0g" }}</b><span>a day{% if t.call_errors %} · {{ t.call_errors|floatformat:"0g" }} failed{% endif %}</span>{% include "sales/_trend.html" with tr=t.calls_trend %}{% else %}<span>No API calls in this period.</span>{% endif %}</div>
+      {% if t.calls is not None %}<div class="plot{% if t.calls_bars|length > 40 %} dense{% endif %}">{% if t.budget_pct %}<span class="budget" style="bottom:{{ t.budget_pct|stringformat:'s' }}%"><em>budget {{ t.budget|floatformat:"0g" }}</em></span>{% else %}<span class="topv">{{ t.calls_top|floatformat:"0g" }}</span>{% endif %}
+        {% for p in t.calls_bars %}<span class="b{% if not p.value %} none{% endif %}"><i style="height:{{ p.pct|default:0|stringformat:'s' }}%"></i><span class="tip">{% if t.weekly %}Week of {{ p.day|date:"d/m" }}<br><b>{{ p.value|default:0|floatformat:"0g" }}</b> calls a day{% else %}{{ p.day|date:"D d/m" }}<br><b>{{ p.value|floatformat:"0g" }}</b> calls{% endif %}{% if p.call_errors %} · {{ p.call_errors }} failed{% endif %}{% if p.call_ms %}<br>{{ p.call_ms|floatformat:"0g" }} ms per call{% endif %}</span></span>{% endfor %}</div>
+      <div class="axis"><span>{{ t.first|date:"d/m" }}</span><span>today</span></div>{% else %}<div class="empty">No calls yet.</div>{% endif %}
+    </div>
+
+    <div class="ch">
+      <h3>Differences found by the nightly check <span class="info left" tabindex="0">i<span class="tip">The lots that differ between BeSync and {{ t.channel.name }} in the check at 04:30: quantity, price, open orders, lots on one side only. Fewer is better. Point at a bar for the split. A day without a bar had no check.</span></span></h3>
+      <div class="big">{% if t.checks %}<b>{{ t.diffs_last|floatformat:"0g" }}</b><span>last night · {{ t.diffs|floatformat:"0g" }} on average</span>{% include "sales/_trend.html" with tr=t.diffs_trend %}{% else %}<span>No checks in this period.</span>{% endif %}</div>
+      {% if t.checks %}<div class="plot{% if t.diffs_bars|length > 40 %} dense{% endif %}"><span class="topv">{{ t.diffs_top|floatformat:"0g" }}</span>
+        {% for p in t.diffs_bars %}<a class="b{% if p.pct is None %} none{% endif %}"{% if p.job %} href="{% url 'sales:status_check' p.job %}?from=marketplaces"{% endif %}><i style="height:{{ p.pct|default:0|stringformat:'s' }}%"></i><span class="tip">{% if t.weekly %}Week of {{ p.day|date:"d/m" }}{% else %}{{ p.day|date:"D d/m" }}{% endif %}<br>{% if p.value is not None %}<b>{{ p.value|floatformat:"0g" }}</b> difference{{ p.value|pluralize }}{% if t.weekly %} a night{% endif %}{% for k, n in p.kinds.items %}{% if n %}<br>{{ n|floatformat:"0g" }} {{ t.kind_labels|get_item:k }}{% endif %}{% endfor %}{% else %}no check{% endif %}</span></a>{% endfor %}</div>
+      <div class="axis"><span>{{ t.first|date:"d/m" }}</span><span>today</span></div>{% else %}<div class="empty">Starts with the first nightly check.</div>{% endif %}
+    </div>
+
+  </div>
+</div>
+{% empty %}<div class="card"><p class="muted">No marketplaces yet.</p></div>
+{% endfor %}
+{% endblock %}

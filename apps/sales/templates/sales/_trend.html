@@ -1,0 +1,1 @@
+{% if tr %}<span class="tr {% if tr.flat %}flat{% elif tr.good %}good{% else %}bad{% endif %}" title="Compared with the period before">{% if tr.flat %}≈ same as before{% elif tr.pct > 0 %}▲ {{ tr.pct }}% vs before{% else %}▼ {{ tr.pct|stringformat:"d"|slice:"1:" }}% vs before{% endif %}</span>{% endif %}

@@ -627,6 +627,25 @@ def shop_logo(request):
 
 
 @staff_member_required
+def status_trends(request):
+    """Per marketplace over a month, quarter or year: home page answer time, API calls per day and the
+    differences found by the nightly check, each against the period before."""
+    from apps.channels import trends
+    from apps.channels.models import Channel
+    from apps.channels.status import HIDDEN_KINDS
+
+    period = request.GET.get("period", "month")
+    ctx = _status_context()
+    return render(request, "sales/status_trends.html", {
+        "down": ctx["down"], "problems": ctx["problems"], "bad_problems": ctx["bad_problems"],
+        "late_jobs": ctx["late_jobs"],
+        "rows": [trends.trends(ch, period) for ch in
+                 Channel.objects.exclude(kind__in=HIDDEN_KINDS).exclude(mode=Channel.Mode.PAUSED).order_by("name")],
+        "period": period if period in ("month", "quarter", "year") else "month",
+        "periods": [("month", "Month"), ("quarter", "Quarter"), ("year", "Year")]})
+
+
+@staff_member_required
 def status_site(request, pk):
     """A year of website checks of one marketplace, shown per month, quarter or year: bars per day or a month
     grid, the outages, and one day check by check."""
