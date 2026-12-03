@@ -73,4 +73,5 @@ def qr_svg(url: str) -> str:
         import segno
     except ImportError:
         return ""
-    return segno.make(url, error="m").svg_inline(scale=5, dark="#1A1A22", light="#ffffff", border=2)
+    # omitsize: a viewBox instead of a fixed width/height, so the page can scale the code without cropping it.
+    return segno.make(url, error="m").svg_inline(omitsize=True, dark="#1A1A22", light="#ffffff", border=4)
