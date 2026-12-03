@@ -1,6 +1,6 @@
 {% extends "sales/base.html" %}
 {% block title %}Check {{ channel }}{% endblock %}
-{% block header %}<h1>BeSync vs {{ channel }}</h1><span class="muted small"><a href="{% url 'sales:status' %}#problems">← Status</a></span>{% endblock %}
+{% block header %}<h1>BeSync vs {{ channel }}</h1><span class="muted small"><a href="{% url 'sales:status' %}#{{ back }}">← Back to {% if back == "marketplaces" %}Marketplaces{% else %}Problems to tackle{% endif %}</a></span>{% endblock %}
 {% block head %}<style>
   .intro { font-size:15px; } .intro p { margin:0 0 6px; }
   .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin:14px 0 6px; }
@@ -21,6 +21,7 @@
   @media (max-width:700px) { .kind .why { grid-template-columns:1fr; } }
 </style>{% endblock %}
 {% block content %}
+{% include "sales/_status_tabs.html" with active=back %}
 <div class="card intro">
   <p>Every night at 04:30 BeSync reads all your lots on {{ channel }} and compares them, one by one, with the stock in BeSync. Nothing is changed on {{ channel }}: this is only a check.</p>
   <p class="muted small">Check of {{ job.started_at|date:"l d/m/Y H:i" }}{% if job.status == "failed" %} · <span class="bad">failed: {{ job.error|truncatechars:200 }}</span>{% endif %}</p>
