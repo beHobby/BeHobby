@@ -51,4 +51,4 @@ class Command(BaseCommand):
         report = compare_inventory(ch, adapter)
         for line in report.as_lines():
             self.stdout.write(line)
-        self.stdout.write("Details are stored in the job run (admin > Job runs).")
+        self.stdout.write("Details: Status page > Marketplaces > See the differences.")

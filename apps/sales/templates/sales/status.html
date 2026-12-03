@@ -1,7 +1,7 @@
 {% extends "sales/base.html" %}
 {% load sales_tags %}
 {% block title %}Status{% endblock %}
-{% block header %}<h1>Status</h1><span class="muted small">Checked {{ now|date:"d/m H:i" }} · <a href="{% url 'sales:status' %}">↻ Check again</a></span>{% endblock %}
+{% block header %}<h1>Status</h1><span class="muted small">Checked {{ now|date:"d/m H:i" }} · <a href="{% url 'sales:status' %}">↻ Check again</a> · refreshes every minute</span>{% endblock %}
 {% block head %}<style>
   .ttabs { display:flex; gap:4px; margin:4px 0 18px; padding:5px; background:#fff; border:2px solid var(--ink); border-radius:var(--brick-sm); overflow-x:auto; box-shadow:3px 3px 0 rgba(26,26,34,.12); }
   .ttabs a { flex:1; text-align:center; padding:9px 14px; border-radius:8px; color:var(--ink); font-family:var(--title); font-weight:500; font-size:17px; white-space:nowrap; }
@@ -50,6 +50,7 @@
   .tl td { padding:9px 10px; border-bottom:1px solid var(--line); } .tl td b { font-family:var(--title); }
   .tablewrap { overflow-x:auto; padding:6px 8px; }
   .arch .btn { min-height:32px; padding:3px 12px; font-size:13px; }
+  .chg { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:99px; background:#FFF1CC; color:#8A5A00; font-size:12px; font-weight:800; }
 </style>{% endblock %}
 {% block content %}
 
@@ -81,7 +82,7 @@
       {% if s.check %}
       <dt>Lots</dt><dd>{{ s.check.matched|floatformat:"g" }} matched of {{ s.check.remote_lots|floatformat:"g" }} on {{ s.channel.name }}</dd>
       <dt>Units</dt><dd>{{ s.check.our_units_listed|floatformat:"g" }} BeSync · {{ s.check.remote_units|floatformat:"g" }} {{ s.channel.name }} {% if s.check.our_units_listed == s.check.remote_units %}<span class="ok">✓</span>{% else %}<span class="late">≠</span>{% endif %}</dd>
-      <dt>Differences</dt><dd>{% for label, n in s.check_differences %}{{ n|floatformat:"g" }} {{ label }}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="ok">none ✓</span>{% endfor %}</dd>
+      <dt>Differences</dt><dd>{% for label, n in s.check_differences %}{{ n|floatformat:"g" }} {{ label }}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="ok">none ✓</span>{% endfor %}{% if s.check_differences %}<br><a href="{% url 'sales:status_check' s.last_check.pk %}">See the differences →</a>{% endif %}</dd>
       <dt>Checked</dt><dd>{{ s.last_check.started_at|date:"d/m H:i" }} <small>· next {{ jobs.3.next|date:"d/m H:i" }}</small></dd>
       {% elif s.last_check.status == "failed" %}<dt>Last check</dt><dd><span class="bad">failed</span> {{ s.last_check.started_at|date:"d/m H:i" }}</dd>
       {% else %}<dt>Last check</dt><dd>never <small>· next {{ jobs.3.next|date:"d/m H:i" }}</small></dd>{% endif %}
@@ -94,7 +95,7 @@
 <section class="tab" id="tab-problems">
 {% for p in problems %}
 <div class="card prob {{ p.level }}"><span class="bar"></span>
-  <div class="body"><b>{{ p.title }}</b>{% if p.detail %}<p>{{ p.detail }}</p>{% endif %}
+  <div class="body"><b>{{ p.title }}</b>{% if p.changed_since %} <span class="chg">Changed since ignored</span><div class="small muted">Ignored {{ p.changed_since.ignored_at|date:"d/m H:i" }} by {{ p.changed_since.ignored_by.get_username|default:"–" }}, then: {{ p.changed_since.detail|default:p.changed_since.title|truncatechars:160 }}</div>{% endif %}{% if p.detail %}<p>{{ p.detail }}</p>{% endif %}
     {% if p.links %}<div class="links">{% for label, url in p.links %}<a href="{{ url }}">{{ label }}</a>{% endfor %}{% if p.more %}<span class="muted">and {{ p.more }} more</span>{% endif %}</div>{% endif %}</div>
   <div class="act"><details><summary>Ignore</summary>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="ignore"><input type="hidden" name="key" value="{{ p.key }}">
@@ -113,7 +114,7 @@
   {% for a in archive %}<tr><td><b>{{ a.title }}</b>{% if a.detail %}<div class="small muted">{{ a.detail|truncatechars:160 }}</div>{% endif %}</td>
     <td>{{ a.ignored_at|date:"d/m/Y H:i" }}<div class="small muted">{{ a.ignored_by.get_username|default:"–" }}</div></td>
     <td>{{ a.note|default:"–" }}</td>
-    <td>{% if a.cleared_at %}<span class="small">{% if a.cleared_reason == "restored" %}Shown again{% else %}<span class="ok">Solved</span>{% endif %} {{ a.cleared_at|date:"d/m H:i" }}</span>
+    <td>{% if a.cleared_at %}<span class="small">{% if a.cleared_reason == "restored" %}Shown again{% elif a.cleared_reason == "changed" %}<span class="late">Changed, shown again</span>{% else %}<span class="ok">Solved</span>{% endif %} {{ a.cleared_at|date:"d/m H:i" }}</span>
       {% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="restore"><input type="hidden" name="pk" value="{{ a.pk }}"><button class="btn">Show again</button></form>{% endif %}</td></tr>{% endfor %}
 </table>{% else %}<p class="muted small" style="margin:6px">No ignored alerts. Ignore one above and it is kept here.</p>{% endif %}</div>
 </section>
@@ -143,6 +144,13 @@
     const h = location.hash.slice(1);
     show(h === "ignored" ? "problems" : h);
     if (h === "ignored") document.getElementById("ignored").scrollIntoView();
+    // Refresh every minute (only reads BeSync's own database, no marketplace calls), but not while the
+    // tab is in the background or someone is typing a reason to ignore an alert.
+    const loaded = Date.now();
+    function busy() { return document.querySelector(".prob details[open]") || document.activeElement.matches("input, textarea"); }
+    function refresh() { if (!document.hidden && !busy() && Date.now() - loaded >= 60000) location.reload(); }
+    setInterval(refresh, 10000);
+    document.addEventListener("visibilitychange", refresh);
   })();
 </script>
 {% endblock %}
