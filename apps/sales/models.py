@@ -10,6 +10,7 @@ from django.db import models
 from apps.channels.models import Channel
 from apps.core.models import TimeStamped, money_field
 from apps.inventory.models import Lot, StockBatch
+from django.utils.translation import gettext_lazy
 
 
 class Customer(TimeStamped):
@@ -246,14 +247,14 @@ class PickerSettings(models.Model):
     """How one user likes the picker: order labels and how a row is confirmed."""
 
     class Labels(models.TextChoices):
-        LETTERS = "letters", "Letters (A, B, C…)"
-        NUMBERS = "numbers", "Numbers (1, 2, 3…)"
+        LETTERS = "letters", gettext_lazy("Letters (A, B, C…)")
+        NUMBERS = "numbers", gettext_lazy("Numbers (1, 2, 3…)")
 
     class Confirm(models.TextChoices):
-        ENTER = "enter", "Enter"
-        TAB = "tab", "Tab"
-        SPACE = "space", "Space"
-        QUANTITY = "quantity", "Typing the quantity"
+        ENTER = "enter", gettext_lazy("Enter")
+        TAB = "tab", gettext_lazy("Tab")
+        SPACE = "space", gettext_lazy("Space")
+        QUANTITY = "quantity", gettext_lazy("Typing the quantity")
 
     user = models.OneToOneField("auth.User", on_delete=models.CASCADE, related_name="picker_settings")
     labels = models.CharField(max_length=10, choices=Labels.choices, default=Labels.LETTERS)
@@ -267,6 +268,8 @@ class PickerSettings(models.Model):
                                           help_text="BrickLink price guide market: empty = worldwide, a region or a country")
     inventory_columns = models.JSONField(default=list, blank=True,
                                          help_text="Inventory list columns to show, in order; empty = the default set")
+    language = models.CharField(max_length=10, blank=True, default="",
+                                help_text="Screen language (a code from settings.LANGUAGES); empty = the browser's")
 
     def bin_prefixes(self) -> list[str]:
         return [p.strip().upper() for p in self.bins.split(",") if p.strip()]
@@ -322,10 +325,10 @@ class OrderMessage(models.Model):
     """A message about an order: from the platform (buyer or us), or an internal note (shown while picking)."""
 
     class Kind(models.TextChoices):
-        BUYER = "buyer", "From the buyer"
-        SELLER = "seller", "From us"
-        INTERNAL = "internal", "Internal note"
-        FEEDBACK = "feedback", "Feedback"
+        BUYER = "buyer", gettext_lazy("From the buyer")
+        SELLER = "seller", gettext_lazy("From us")
+        INTERNAL = "internal", gettext_lazy("Internal note")
+        FEEDBACK = "feedback", gettext_lazy("Feedback")
 
     order = models.ForeignKey(SalesOrder, on_delete=models.CASCADE, related_name="messages")
     kind = models.CharField(max_length=10, choices=Kind.choices)

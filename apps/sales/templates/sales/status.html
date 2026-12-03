@@ -1,7 +1,7 @@
-{% extends "sales/base.html" %}
+{% extends "sales/base.html" %}{% load i18n %}
 {% load sales_tags %}
-{% block title %}Status{% endblock %}
-{% block header %}<h1>Status</h1><span class="muted small">Checked {{ now|date:"d/m H:i" }} · <a href="{% url 'sales:status' %}">↻ Check again</a> · refreshes every minute</span>{% endblock %}
+{% block title %}{% translate "Status" %}{% endblock %}
+{% block header %}<h1>{% translate "Status" %}</h1><span class="muted small">{% blocktranslate with now=now|date:"d/m H:i" %}Checked {{ now }}{% endblocktranslate %} · <a href="{% url 'sales:status' %}">↻ {% translate "Check again" %}</a> · {% translate "refreshes every minute" %}</span>{% endblock %}
 {% block head %}<style>
   .st-h { display:flex; align-items:baseline; gap:10px; margin:22px 0 10px; } .st-h h2 { margin:0; font-size:22px; }
   .st-h .n { font-family:var(--title); font-weight:700; background:var(--ink); color:#fff; border-radius:999px; padding:1px 10px; font-size:14px; }
@@ -55,75 +55,75 @@
 
 {% include "sales/_status_tabs.html" with active="" %}
 <section class="tab" id="tab-marketplaces">
-<p class="small" style="margin:0 0 10px;text-align:right"><a href="{% url 'sales:status_check_all' %}">⬇ Differences of all marketplaces (CSV)</a></p>
+<p class="small" style="margin:0 0 10px;text-align:right"><a href="{% url 'sales:status_check_all' %}">⬇ {% translate "Differences of all marketplaces (CSV)" %}</a></p>
 <div class="mps">{% for s in channels %}
   <div class="card mp"><div class="top"><span class="mk {{ s.channel.kind|mk_class }}">{{ s.channel.kind|mk_label }}</span><b>{{ s.channel.name }}</b>
       <span class="mode {{ s.channel.mode }}" title="{% if s.channel.mode == 'shadow' %}BeSync watches and compares, but does not send changes yet{% endif %}">{{ s.channel.get_mode_display }}</span></div>
-    <div class="hrow"><span class="health {{ s.health }}">API: {{ s.health_label }}</span><span class="info" tabindex="0">i<span class="tip"><b>API</b>: the connection BeSync works with to read orders and send stock and prices to {{ s.channel.name }}. <b>Up and running</b>: the last calls worked. <b>Errors</b>: some calls failed. <b>Offline</b>: {{ s.channel.name }} does not answer BeSync.</span></span>
-      {% if s.site %}<span class="health {% if s.site.state == 'down' %}down{% elif s.site.state == 'slow' %}errors{% else %}up{% endif %}">Website: {% if s.site.state == 'down' %}down{% elif s.site.state == 'slow' %}slow{% else %}up{% endif %}</span><span class="info left" tabindex="0">i<span class="tip"><b>Website</b>: is the public home page ({{ s.site.last.url }}) answering, the way a buyer sees it? BeSync checks it every 5 minutes. <b>Slow</b>: it took more than 5 seconds.</span></span>{% endif %}</div>
+    <div class="hrow"><span class="health {{ s.health }}">API: {{ s.health_label }}</span><span class="info" tabindex="0">i<span class="tip"><b>API</b>: {% blocktranslate with name=s.channel.name %}the connection BeSync works with to read orders and send stock and prices to {{ name }}.{% endblocktranslate %} <b>{% translate "Up and running" %}</b>: {% translate "the last calls worked." %} <b>{% translate "Errors" %}</b>: {% translate "some calls failed." %} <b>{% translate "Offline" %}</b>: {% blocktranslate with name=s.channel.name %}{{ name }} does not answer BeSync.{% endblocktranslate %}</span></span>
+      {% if s.site %}<span class="health {% if s.site.state == 'down' %}down{% elif s.site.state == 'slow' %}errors{% else %}up{% endif %}">{% translate "Website:" %} {% if s.site.state == 'down' %}{% translate "down" %}{% elif s.site.state == 'slow' %}{% translate "slow" %}{% else %}{% translate "up" %}{% endif %}</span><span class="info left" tabindex="0">i<span class="tip"><b>{% translate "Website" %}</b>: {% blocktranslate with url=s.site.last.url %}is the public home page ({{ url }}) answering, the way a buyer sees it? BeSync checks it every 5 minutes.{% endblocktranslate %} <b>{% translate "Slow" %}</b>: {% translate "it took more than 5 seconds." %}</span></span>{% endif %}</div>
     {% if s.site %}<div class="site"><div class="barrow"><a class="bars" href="{% url 'sales:status_site' s.channel.pk %}" title="Open the history">{% for b in s.site.bars %}<i class="{% if not b.ok %}x{% elif b.slow %}s{% endif %}" title="{{ b.at|date:'H:i' }} · {% if b.ok %}{% if b.slow %}slow, {% else %}up, {% endif %}{{ b.ms }} ms{% else %}down{% if b.error %}: {{ b.error|truncatechars:80 }}{% endif %}{% endif %}"></i>{% endfor %}</a>
-        <span class="info left" tabindex="0">i<span class="tip"><b>History of the website check</b>, one stripe per check. BeSync checks every 5 minutes, so {{ s.site.bars|length }} stripes cover the last {% widthratio s.site.bars|length 12 1 %} hours, oldest on the left, newest on the right.<br><span style="color:var(--ok)">■</span> the site answered · <span style="color:var(--warn)">■</span> slow (over 5 s) · <span style="color:var(--bad)">■</span> down at that check.<br>Point at a stripe for its time and result; click the bar for a year of history, by month, quarter or year.</span></span></div>
-      <div class="sline"><span class="small muted">{{ s.site.uptime|floatformat:"-1" }}% up in 24 h · {{ s.site.last.ms }} ms · {{ s.site.last.at|date:"H:i" }}</span>
-        <span class="info left" tabindex="0">i<span class="tip"><b>{{ s.site.uptime|floatformat:"-1" }}% up in 24 h</b>: share of the website checks of the last 24 hours that worked ({{ s.site.checks }} checks).<br><b>{{ s.site.last.ms }} ms</b>: how long the home page took to answer at the last check. Under 5 seconds (5,000 ms) counts as fine.<br><b>{{ s.site.last.at|date:"H:i" }}</b>: the time of that last check.</span></span>
-        <a class="small" style="margin-left:auto" href="{% url 'sales:status_site' s.channel.pk %}">History →</a></div></div>{% endif %}
+        <span class="info left" tabindex="0">i<span class="tip"><b>{% translate "History of the website check" %}</b>, {% blocktranslate with bars=s.site.bars|length %}one stripe per check. BeSync checks every 5 minutes, so {{ bars }} stripes cover the last{% endblocktranslate %} {% widthratio s.site.bars|length 12 1 %} {% translate "hours, oldest on the left, newest on the right." %}<br><span style="color:var(--ok)">■</span> {% translate "the site answered" %} · <span style="color:var(--warn)">■</span> {% translate "slow (over 5 s)" %} · <span style="color:var(--bad)">■</span> {% translate "down at that check." %}<br>{% translate "Point at a stripe for its time and result; click the bar for a year of history, by month, quarter or year." %}</span></span></div>
+      <div class="sline"><span class="small muted">{% blocktranslate with uptime=s.site.uptime|floatformat:"-1" ms=s.site.last.ms at=s.site.last.at|date:"H:i" %}{{ uptime }}% up in 24 h · {{ ms }} ms · {{ at }}{% endblocktranslate %}</span>
+        <span class="info left" tabindex="0">i<span class="tip"><b>{% blocktranslate with uptime=s.site.uptime|floatformat:"-1" %}{{ uptime }}% up in 24 h{% endblocktranslate %}</b>: {% blocktranslate with checks=s.site.checks %}share of the website checks of the last 24 hours that worked ({{ checks }} checks).{% endblocktranslate %}<br><b>{% blocktranslate with ms=s.site.last.ms %}{{ ms }} ms{% endblocktranslate %}</b>: {% translate "how long the home page took to answer at the last check. Under 5 seconds (5,000 ms) counts as fine." %}<br><b>{{ s.site.last.at|date:"H:i" }}</b>: {% translate "the time of that last check." %}</span></span>
+        <a class="small" style="margin-left:auto" href="{% url 'sales:status_site' s.channel.pk %}">{% translate "History" %} →</a></div></div>{% endif %}
     <dl style="margin-top:12px">
-      <dt>Last contact that worked</dt><dd>{% if s.channel.last_ok_at %}{{ s.channel.last_ok_at|date:"d/m H:i" }} <small>({{ s.channel.last_ok_at|timesince }} ago)</small>{% else %}–{% endif %}</dd>
-      <dt>API calls, last 24 h</dt><dd>{{ s.calls_24h|floatformat:"g" }}{% if s.budget %} / {{ s.budget|floatformat:"g" }}<div class="meter {% if s.budget_pct >= 100 %}full{% elif s.budget_pct >= 80 %}hi{% endif %}"><i style="width:{{ s.budget_pct }}%"></i></div>{% endif %}</dd>
-      <span class="sec">Orders</span>
-      <dt>Last check</dt><dd>{% if s.last_orders %}{{ s.last_orders.started_at|date:"H:i" }} <small>{{ s.last_orders.started_at|date:"d/m" }}</small> {% if s.last_orders.status == "failed" %}<span class="bad">failed</span>{% elif s.last_orders.status == "ok" %}<span class="ok">✓</span>{% if s.last_orders.summary.fetched %} <small>{{ s.last_orders.summary.fetched }} read</small>{% endif %}{% else %}<small>running</small>{% endif %}{% else %}never{% endif %}</dd>
-      <dt>Next check</dt><dd>{{ jobs.0.next|date:"H:i" }} <small>(in {{ jobs.0.next|timeuntil }})</small></dd>
-      <span class="sec">Stock &amp; price sync</span>
-      <dt>Last sync</dt><dd>{% if s.last_sync %}{{ s.last_sync.started_at|date:"H:i" }} <small>{{ s.last_sync.started_at|date:"d/m" }}</small> {% if s.last_sync.status == "failed" %}<span class="bad">failed</span>{% elif s.last_sync.status == "ok" %}<span class="ok">✓</span>{% endif %}{% else %}never{% endif %}</dd>
-      <dt>Next sync</dt><dd>{{ jobs.1.next|date:"H:i" }} <small>(in {{ jobs.1.next|timeuntil }})</small></dd>
-      <dt>Waiting to send</dt><dd>{% if s.channel.mode == "shadow" %}<small>shadow mode: nothing is sent</small>{% else %}{{ s.pending|floatformat:"g" }}{% if s.oldest_pending %} <small>oldest {{ s.oldest_pending|timesince }}</small>{% endif %}{% endif %}</dd>
-      <dt>Could not be sent</dt><dd>{% if s.failed %}<span class="bad">{{ s.failed|floatformat:"g" }}</span>{% else %}0{% endif %}</dd>
-      <span class="sec">Check: BeSync vs {{ s.channel.name }}</span>
+      <dt>{% translate "Last contact that worked" %}</dt><dd>{% if s.channel.last_ok_at %}{{ s.channel.last_ok_at|date:"d/m H:i" }} <small>{% blocktranslate with last_ok_at=s.channel.last_ok_at|timesince %}({{ last_ok_at }} ago){% endblocktranslate %}</small>{% else %}–{% endif %}</dd>
+      <dt>{% translate "API calls, last 24 h" %}</dt><dd>{{ s.calls_24h|floatformat:"g" }}{% if s.budget %} / {{ s.budget|floatformat:"g" }}<div class="meter {% if s.budget_pct >= 100 %}full{% elif s.budget_pct >= 80 %}hi{% endif %}"><i style="width:{{ s.budget_pct }}%"></i></div>{% endif %}</dd>
+      <span class="sec">{% translate "Orders" %}</span>
+      <dt>{% translate "Last check" %}</dt><dd>{% if s.last_orders %}{{ s.last_orders.started_at|date:"H:i" }} <small>{{ s.last_orders.started_at|date:"d/m" }}</small> {% if s.last_orders.status == "failed" %}<span class="bad">{% translate "failed" %}</span>{% elif s.last_orders.status == "ok" %}<span class="ok">✓</span>{% if s.last_orders.summary.fetched %} <small>{% blocktranslate with fetched=s.last_orders.summary.fetched %}{{ fetched }} read{% endblocktranslate %}</small>{% endif %}{% else %}<small>{% translate "running" %}</small>{% endif %}{% else %}{% translate "never" %}{% endif %}</dd>
+      <dt>{% translate "Next check" %}</dt><dd>{{ jobs.0.next|date:"H:i" }} <small>{% blocktranslate with next=jobs.0.next|timeuntil %}(in {{ next }}){% endblocktranslate %}</small></dd>
+      <span class="sec">{% translate "Stock &amp; price sync" %}</span>
+      <dt>{% translate "Last sync" %}</dt><dd>{% if s.last_sync %}{{ s.last_sync.started_at|date:"H:i" }} <small>{{ s.last_sync.started_at|date:"d/m" }}</small> {% if s.last_sync.status == "failed" %}<span class="bad">{% translate "failed" %}</span>{% elif s.last_sync.status == "ok" %}<span class="ok">✓</span>{% endif %}{% else %}{% translate "never" %}{% endif %}</dd>
+      <dt>{% translate "Next sync" %}</dt><dd>{{ jobs.1.next|date:"H:i" }} <small>{% blocktranslate with next=jobs.1.next|timeuntil %}(in {{ next }}){% endblocktranslate %}</small></dd>
+      <dt>{% translate "Waiting to send" %}</dt><dd>{% if s.channel.mode == "shadow" %}<small>{% translate "shadow mode: nothing is sent" %}</small>{% else %}{{ s.pending|floatformat:"g" }}{% if s.oldest_pending %} <small>{% blocktranslate with oldest_pending=s.oldest_pending|timesince %}oldest {{ oldest_pending }}{% endblocktranslate %}</small>{% endif %}{% endif %}</dd>
+      <dt>{% translate "Could not be sent" %}</dt><dd>{% if s.failed %}<span class="bad">{{ s.failed|floatformat:"g" }}</span>{% else %}0{% endif %}</dd>
+      <span class="sec">{% blocktranslate with name=s.channel.name %}Check: BeSync vs {{ name }}{% endblocktranslate %}</span>
       {% if s.check %}
-      <dt>Lots</dt><dd>{{ s.check.matched|floatformat:"g" }} matched of {{ s.check.remote_lots|floatformat:"g" }} on {{ s.channel.name }}</dd>
-      <dt>Units</dt><dd>{{ s.check.our_units_listed|floatformat:"g" }} BeSync · {{ s.check.remote_units|floatformat:"g" }} {{ s.channel.name }} {% if s.check.our_units_listed == s.check.remote_units %}<span class="ok">✓</span>{% else %}<span class="late">≠</span>{% endif %}</dd>
-      <dt>Differences</dt><dd>{% for label, n in s.check_differences %}{{ n|floatformat:"g" }} {{ label }}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="ok">none ✓</span>{% endfor %}{% if s.check_differences %}<br><a href="{% url 'sales:status_check' s.last_check.pk %}?from=marketplaces">See the differences →</a>{% endif %}</dd>
-      <dt>Checked</dt><dd>{{ s.last_check.started_at|date:"d/m H:i" }} <small>· next {{ jobs.3.next|date:"d/m H:i" }}</small></dd>
-      {% elif s.last_check.status == "failed" %}<dt>Last check</dt><dd><span class="bad">failed</span> {{ s.last_check.started_at|date:"d/m H:i" }}</dd>
-      {% else %}<dt>Last check</dt><dd>never <small>· next {{ jobs.3.next|date:"d/m H:i" }}</small></dd>{% endif %}
+      <dt>{% translate "Lots" %}</dt><dd>{% blocktranslate with matched=s.check.matched|floatformat:"g" remote_lots=s.check.remote_lots|floatformat:"g" name=s.channel.name %}{{ matched }} matched of {{ remote_lots }} on {{ name }}{% endblocktranslate %}</dd>
+      <dt>{% translate "Units" %}</dt><dd>{{ s.check.our_units_listed|floatformat:"g" }} BeSync · {{ s.check.remote_units|floatformat:"g" }} {{ s.channel.name }} {% if s.check.our_units_listed == s.check.remote_units %}<span class="ok">✓</span>{% else %}<span class="late">≠</span>{% endif %}</dd>
+      <dt>{% translate "Differences" %}</dt><dd>{% for label, n in s.check_differences %}{{ n|floatformat:"g" }} {{ label }}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="ok">{% translate "none" %} ✓</span>{% endfor %}{% if s.check_differences %}<br><a href="{% url 'sales:status_check' s.last_check.pk %}?from=marketplaces">{% translate "See the differences" %} →</a>{% endif %}</dd>
+      <dt>{% translate "Checked" %}</dt><dd>{{ s.last_check.started_at|date:"d/m H:i" }} <small>· {% blocktranslate with next=jobs.3.next|date:"d/m H:i" %}next {{ next }}{% endblocktranslate %}</small></dd>
+      {% elif s.last_check.status == "failed" %}<dt>{% translate "Last check" %}</dt><dd><span class="bad">{% translate "failed" %}</span> {{ s.last_check.started_at|date:"d/m H:i" }}</dd>
+      {% else %}<dt>{% translate "Last check" %}</dt><dd>{% translate "never" %} <small>· {% blocktranslate with next=jobs.3.next|date:"d/m H:i" %}next {{ next }}{% endblocktranslate %}</small></dd>{% endif %}
     </dl>
-    {% if s.channel.last_error %}<div class="err">Last error: {{ s.channel.last_error|truncatechars:240 }}</div>{% endif %}
+    {% if s.channel.last_error %}<div class="err">{% blocktranslate with last_error=s.channel.last_error|truncatechars:240 %}Last error: {{ last_error }}{% endblocktranslate %}</div>{% endif %}
   </div>
-{% empty %}<p class="muted">No marketplaces set up.</p>{% endfor %}</div>
+{% empty %}<p class="muted">{% translate "No marketplaces set up." %}</p>{% endfor %}</div>
 
 </section>
 <section class="tab" id="tab-problems">
 {% for p in problems %}
 <div class="card prob {{ p.level }}"><span class="bar"></span>
-  <div class="body"><b>{{ p.title }}</b>{% if p.changed_since %} <span class="chg">Changed since ignored</span><div class="small muted">Ignored {{ p.changed_since.ignored_at|date:"d/m H:i" }} by {{ p.changed_since.ignored_by.get_username|default:"–" }}, then: {{ p.changed_since.detail|default:p.changed_since.title|truncatechars:160 }}</div>{% endif %}{% if p.detail %}<p>{{ p.detail }}</p>{% endif %}
-    {% if p.links %}<div class="links">{% for label, url in p.links %}<a href="{{ url }}">{{ label }}</a>{% endfor %}{% if p.more %}<span class="muted">and {{ p.more }} more</span>{% endif %}</div>{% endif %}</div>
-  <div class="act"><details><summary>Ignore</summary>
+  <div class="body"><b>{{ p.title }}</b>{% if p.changed_since %} <span class="chg">{% translate "Changed since ignored" %}</span><div class="small muted">{% blocktranslate with ignored_at=p.changed_since.ignored_at|date:"d/m H:i" get_username=p.changed_since.ignored_by.get_username|default:"–" detail=p.changed_since.detail|default:p.changed_since.title|truncatechars:160 %}Ignored {{ ignored_at }} by {{ get_username }}, then: {{ detail }}{% endblocktranslate %}</div>{% endif %}{% if p.detail %}<p>{{ p.detail }}</p>{% endif %}
+    {% if p.links %}<div class="links">{% for label, url in p.links %}<a href="{{ url }}">{{ label }}</a>{% endfor %}{% if p.more %}<span class="muted">{% blocktranslate with more=p.more %}and {{ more }} more{% endblocktranslate %}</span>{% endif %}</div>{% endif %}</div>
+  <div class="act"><details><summary>{% translate "Ignore" %}</summary>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="ignore"><input type="hidden" name="key" value="{{ p.key }}">
       <input type="hidden" name="level" value="{{ p.level }}"><input type="hidden" name="title" value="{{ p.title }}"><input type="hidden" name="detail" value="{{ p.detail }}">
-      <input name="note" placeholder="Why? (optional)" maxlength="300"><button class="btn">Ignore this alert</button>
-      <span class="small muted">It comes back if the problem changes.</span></form></details></div>
+      <input name="note" placeholder="{% translate "Why? (optional)" %}" maxlength="300"><button class="btn">{% translate "Ignore this alert" %}</button>
+      <span class="small muted">{% translate "It comes back if the problem changes." %}</span></form></details></div>
 </div>
 {% empty %}
-<div class="card allgood"><b>✓</b> Nothing to tackle: marketplaces, syncs and stock look fine.</div>
+<div class="card allgood"><b>✓</b> {% translate "Nothing to tackle: marketplaces, syncs and stock look fine." %}</div>
 {% endfor %}
-{% if ignored_now %}<p class="small muted">{{ ignored_now|length }} more alert{{ ignored_now|length|pluralize }} ignored: see Ignored alerts below.</p>{% endif %}
+{% if ignored_now %}<p class="small muted">{% blocktranslate count counter=ignored_now|length|count_of %}{{ counter }} more alert ignored: see Ignored alerts below.{% plural %}{{ counter }} more alerts ignored: see Ignored alerts below.{% endblocktranslate %}</p>{% endif %}
 
-<div class="st-h" id="ignored" style="margin-top:28px"><h2>Ignored alerts</h2>{% if archive %}<span class="n">{{ archive|length }}</span>{% endif %}</div>
+<div class="st-h" id="ignored" style="margin-top:28px"><h2>{% translate "Ignored alerts" %}</h2>{% if archive %}<span class="n">{{ archive|length }}</span>{% endif %}</div>
 <div class="card tablewrap arch">{% if archive %}<table class="tl">
-  <tr><th>Alert</th><th>Ignored</th><th>Why</th><th>Now</th></tr>
+  <tr><th>{% translate "Alert" %}</th><th>{% translate "Ignored" %}</th><th>{% translate "Why" %}</th><th>{% translate "Now" %}</th></tr>
   {% for a in archive %}<tr><td><b>{{ a.title }}</b>{% if a.detail %}<div class="small muted">{{ a.detail|truncatechars:160 }}</div>{% endif %}</td>
     <td>{{ a.ignored_at|date:"d/m/Y H:i" }}<div class="small muted">{{ a.ignored_by.get_username|default:"–" }}</div></td>
     <td>{{ a.note|default:"–" }}</td>
-    <td>{% if a.cleared_at %}<span class="small">{% if a.cleared_reason == "restored" %}Shown again{% elif a.cleared_reason == "changed" %}<span class="late">Changed, shown again</span>{% else %}<span class="ok">Solved</span>{% endif %} {{ a.cleared_at|date:"d/m H:i" }}</span>
-      {% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="restore"><input type="hidden" name="pk" value="{{ a.pk }}"><button class="btn">Show again</button></form>{% endif %}</td></tr>{% endfor %}
-</table>{% else %}<p class="muted small" style="margin:6px">No ignored alerts. Ignore one above and it is kept here.</p>{% endif %}</div>
+    <td>{% if a.cleared_at %}<span class="small">{% if a.cleared_reason == "restored" %}{% translate "Shown again" %}{% elif a.cleared_reason == "changed" %}<span class="late">{% translate "Changed, shown again" %}</span>{% else %}<span class="ok">{% translate "Solved" %}</span>{% endif %} {{ a.cleared_at|date:"d/m H:i" }}</span>
+      {% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="restore"><input type="hidden" name="pk" value="{{ a.pk }}"><button class="btn">{% translate "Show again" %}</button></form>{% endif %}</td></tr>{% endfor %}
+</table>{% else %}<p class="muted small" style="margin:6px">{% translate "No ignored alerts. Ignore one above and it is kept here." %}</p>{% endif %}</div>
 </section>
 <section class="tab" id="tab-jobs">
 <div class="card tablewrap"><table class="tl">
-  <tr><th>Job</th><th>Runs</th><th>Last run</th><th>Next run</th><th></th></tr>
+  <tr><th>{% translate "Job" %}</th><th>{% translate "Runs" %}</th><th>{% translate "Last run" %}</th><th>{% translate "Next run" %}</th><th></th></tr>
   {% for j in jobs %}<tr><td><b>{{ j.schedule.label }}</b></td><td>{{ j.every }}</td>
-    <td>{% if j.last %}{{ j.last|date:"d/m H:i" }} <span class="muted small">({{ j.last|timesince }} ago)</span>{% else %}never{% endif %}</td>
-    <td>{{ j.next|date:"d/m H:i" }} <span class="muted small">(in {{ j.next|timeuntil }})</span></td>
-    <td>{% if j.late %}<span class="late">late</span>{% else %}<span class="ok">✓ on time</span>{% endif %}</td></tr>{% endfor %}
+    <td>{% if j.last %}{{ j.last|date:"d/m H:i" }} <span class="muted small">{% blocktranslate with last=j.last|timesince %}({{ last }} ago){% endblocktranslate %}</span>{% else %}{% translate "never" %}{% endif %}</td>
+    <td>{{ j.next|date:"d/m H:i" }} <span class="muted small">{% blocktranslate with next=j.next|timeuntil %}(in {{ next }}){% endblocktranslate %}</span></td>
+    <td>{% if j.late %}<span class="late">{% translate "late" %}</span>{% else %}<span class="ok">✓ {% translate "on time" %}</span>{% endif %}</td></tr>{% endfor %}
 </table></div>
 
 </section>

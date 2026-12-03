@@ -1,5 +1,5 @@
-{% extends "sales/base.html" %}
-{% block title %}Pick{% endblock %}
+{% extends "sales/base.html" %}{% load i18n %}
+{% block title %}{% translate "Pick" %}{% endblock %}
 {% block head %}<style>
   .legend { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
   .legend .o { display:flex; align-items:center; gap:8px; background:var(--card); border:2px solid var(--ink); border-radius:var(--brick-sm); padding:6px 10px 6px 6px; }
@@ -44,58 +44,58 @@
   .hdrbtn.stop { color:var(--bad); font-size:14px; font-weight:600; }
   .stock3 { display:flex; gap:16px; } .stock3 div span { display:block; font-weight:700; font-size:18px; }
 </style>{% endblock %}
-{% block header %}<form method="post" class="hdrform">{% csrf_token %}<button class="hdrbtn" name="action" value="leave" title="Leave the session for now: the pick clock stops until you resume it">‹ Leave</button></form>
-  <h1>Pick {{ position }} / {{ steps|length }}</h1>
-  <a class="small" href="{% url 'sales:pick_print' session.pk %}" target="_blank">Print</a>
-  <form method="post" class="hdrform">{% csrf_token %}<button class="hdrbtn stop" name="action" value="stop" title="End this session. What was picked stays picked."
-    onclick="return confirm('Stop this pick session? What was picked stays picked; the rest can be picked again later.')">■ Stop session</button></form>{% endblock %}
+{% block header %}<form method="post" class="hdrform">{% csrf_token %}<button class="hdrbtn" name="action" value="leave" title="{% translate "Leave the session for now: the pick clock stops until you resume it" %}">‹ {% translate "Leave" %}</button></form>
+  <h1>{% blocktranslate with position=position steps=steps|length %}Pick {{ position }} / {{ steps }}{% endblocktranslate %}</h1>
+  <a class="small" href="{% url 'sales:pick_print' session.pk %}" target="_blank">{% translate "Print" %}</a>
+  <form method="post" class="hdrform">{% csrf_token %}<button class="hdrbtn stop" name="action" value="stop" title="{% translate "End this session. What was picked stays picked." %}"
+    onclick="return confirm('Stop this pick session? What was picked stays picked; the rest can be picked again later.')">■ {% translate "Stop session" %}</button></form>{% endblock %}
 {% block content %}
-{% if hidden %}<p class="card small">Your filter{% if prefs.condition %} ({% if prefs.condition == "N" %}new only{% else %}used only{% endif %}){% endif %}{% if prefs.bins %} (locations {{ prefs.bins }}){% endif %} leaves {{ hidden }} lot{{ hidden|pluralize }} for a later pick. <a href="{% url 'sales:settings' %}?next={{ request.path|urlencode }}">Change</a></p>{% endif %}
+{% if hidden %}<p class="card small">{% translate "Your filter" %}{% if prefs.condition %} ({% if prefs.condition == "N" %}{% translate "new only" %}{% else %}{% translate "used only" %}{% endif %}){% endif %}{% if prefs.bins %} {% blocktranslate with bins=prefs.bins %}(locations {{ bins }}){% endblocktranslate %}{% endif %} {% blocktranslate count counter=hidden|count_of %}leaves {{ counter }} lot for a later pick.{% plural %}leaves {{ counter }} lots for a later pick.{% endblocktranslate %} <a href="{% url 'sales:settings' %}?next={{ request.path|urlencode }}">{% translate "Change" %}</a></p>{% endif %}
 <div class="legend">{% for o, letter, colour, card in cards %}
   <a class="o" href="{% url 'sales:order' o.pk %}"><span class="letter" style="background:{{ colour }}">{{ letter }}</span>
     <span><b>{{ o.buyer_name }}</b><br><span class="small muted">{{ o.channel }} {{ o.channel_order_ref }} · {{ card.picked }}/{{ card.units }}</span>
     {% for n in o.notes_for_picking %}<span class="pnote">📝 {{ n }}</span>{% endfor %}</span></a>
 {% endfor %}</div>
 
-{% if not step %}<div class="card"><h2 style="margin-top:0">Pick round done</h2>
+{% if not step %}<div class="card"><h2 style="margin-top:0">{% translate "Pick round done" %}</h2>
   {% for o, letter, colour, card in cards %}
   <p class="done-row"><span class="letter" style="background:{{ colour }}">{{ letter }}</span>
     <span style="flex:1"><b>#{{ o.number }}</b> {{ o.buyer_name }}</span>
-    {% if card.to_pick %}<span class="badge warn">{{ card.to_pick }} still to pick</span>{% else %}<span class="badge ok">Complete</span>{% endif %}</p>
+    {% if card.to_pick %}<span class="badge warn">{% blocktranslate with to_pick=card.to_pick %}{{ to_pick }} still to pick{% endblocktranslate %}</span>{% else %}<span class="badge ok">{% translate "Complete" %}</span>{% endif %}</p>
   {% endfor %}
-  <form method="post">{% csrf_token %}<button class="btn primary wide" name="action" value="finish">Finish</button></form>
+  <form method="post">{% csrf_token %}<button class="btn primary wide" name="action" value="finish">{% translate "Finish" %}</button></form>
 </div>{% endif %}
 <div class="route">{% for s in steps %}{% if s is step %}
-<div class="cur-step" id="current"><div class="rhead"><span class="loc">{{ s.bins|default:"—" }}</span> <span class="small muted">Item {{ position }} of {{ steps|length }}</span></div>
+<div class="cur-step" id="current"><div class="rhead"><span class="loc">{{ s.bins|default:"—" }}</span> <span class="small muted">{% blocktranslate with position=position steps=steps|length %}Item {{ position }} of {{ steps }}{% endblocktranslate %}</span></div>
 <div class="step">
   <div class="card">
-    <div class="muted small">Location</div>
+    <div class="muted small">{% translate "Location" %}</div>
     <div class="bin">{{ step.bins|default:"no location" }}</div>
     <div class="part">{% if step.image %}<img src="{{ step.image }}" alt="">{% endif %}
       <div><div class="nm">{{ step.name }}</div>
         <div>{% if step.color %}<span class="badge">{{ step.color }}</span>{% endif %} <span class="badge">{{ step.condition }}</span></div>
-        <div class="muted">{{ step.item }} · {{ step.needed }} needed · {{ step.picked }} picked</div></div></div>
+        <div class="muted">{% blocktranslate with item=step.item needed=step.needed picked=step.picked %}{{ item }} · {{ needed }} needed · {{ picked }} picked{% endblocktranslate %}</div></div></div>
 
-    <details class="opt"><summary>Options: stock, audit, log, links</summary><div class="opts">
-      <div class="box"><h3>Stock</h3><div class="stock3">
-        <div><span>{{ stock }}</span>total</div><div><span>{{ in_trays }}</span>picked, not shipped</div>
-        <div><span>{{ on_shelf }}</span>should be in the location</div></div></div>
-      <form class="box" method="post">{% csrf_token %}<h3>Change quantity</h3>
+    <details class="opt"><summary>{% translate "Options: stock, audit, log, links" %}</summary><div class="opts">
+      <div class="box"><h3>{% translate "Stock" %}</h3><div class="stock3">
+        <div><span>{{ stock }}</span>{% translate "total" %}</div><div><span>{{ in_trays }}</span>{% translate "picked, not shipped" %}</div>
+        <div><span>{{ on_shelf }}</span>{% translate "should be in the location" %}</div></div></div>
+      <form class="box" method="post">{% csrf_token %}<h3>{% translate "Change quantity" %}</h3>
         <input type="hidden" name="lot" value="{{ step.lot.pk }}">
         <div class="inline">
-          <label><input type="radio" name="mode" value="left" checked> Left in the location after picking</label>
-          <label><input type="radio" name="mode" value="total"> Total</label></div>
+          <label><input type="radio" name="mode" value="left" checked> {% translate "Left in the location after picking" %}</label>
+          <label><input type="radio" name="mode" value="total"> {% translate "Total" %}</label></div>
         <div class="inline" style="margin-top:8px"><input type="number" name="value" min="0" inputmode="numeric" required style="width:110px">
-          <button class="btn" name="action" value="set_qty">Save quantity</button></div></form>
-      <div class="box"><h3>Audit a location</h3><div class="inline">
-        {% for loc in bin_locations %}<a class="btn soft" href="{% url 'sales:audit' session.pk loc.pk %}">Count location {{ loc.code }}</a>
-        {% empty %}<span class="muted small">This lot has no location.</span>{% endfor %}</div></div>
-      <div class="box"><h3>Look up</h3><div class="inline">{% for label, url in links %}<a class="btn soft" href="{{ url }}" target="_blank" rel="noopener">{{ label }}</a>{% endfor %}</div></div>
-      <div class="box"><h3>Log</h3>
-        {% if holding %}<div class="small"><b>Open orders:</b> {% for l in holding %}#{{ l.order.number }} ({{ l.order.channel }}) {{ l.picked_quantity }}/{{ l.quantity }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+          <button class="btn" name="action" value="set_qty">{% translate "Save quantity" %}</button></div></form>
+      <div class="box"><h3>{% translate "Audit a location" %}</h3><div class="inline">
+        {% for loc in bin_locations %}<a class="btn soft" href="{% url 'sales:audit' session.pk loc.pk %}">{% blocktranslate with code=loc.code %}Count location {{ code }}{% endblocktranslate %}</a>
+        {% empty %}<span class="muted small">{% translate "This lot has no location." %}</span>{% endfor %}</div></div>
+      <div class="box"><h3>{% translate "Look up" %}</h3><div class="inline">{% for label, url in links %}<a class="btn soft" href="{{ url }}" target="_blank" rel="noopener">{{ label }}</a>{% endfor %}</div></div>
+      <div class="box"><h3>{% translate "Log" %}</h3>
+        {% if holding %}<div class="small"><b>{% translate "Open orders:" %}</b> {% for l in holding %}#{{ l.order.number }} ({{ l.order.channel }}) {{ l.picked_quantity }}/{{ l.quantity }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
         <table class="log">{% for m in moves %}<tr><td>{{ m.at|date:"d/m/y H:i" }}</td><td>{{ m.get_kind_display }}</td><td>{{ m.quantity|stringformat:"+d" }}</td>
           <td>{{ m.reason|default:m.reference }}</td><td class="muted">{{ m.user|default:"" }}</td></tr>
-        {% empty %}<tr><td class="muted">No stock movements yet.</td></tr>{% endfor %}</table></div>
+        {% empty %}<tr><td class="muted">{% translate "No stock movements yet." %}</td></tr>{% endfor %}</table></div>
     </div></details>
   </div>
 
@@ -105,20 +105,20 @@
     <div class="row" style="border-left-color:{{ r.color }}" data-need="{{ r.line.to_pick }}">
       <span class="letter big" style="background:{{ r.color }}">{{ r.letter }}</span>
       <div class="who"><b>{{ r.order.buyer_name }}</b>
-        <span class="small muted">{{ r.order.channel }} {{ r.order.channel_order_ref }}</span>{% if r.order.has_batches %} <span class="batchtag">Batch {{ r.line.batch }}</span>{% endif %}
+        <span class="small muted">{{ r.order.channel }} {{ r.order.channel_order_ref }}</span>{% if r.order.has_batches %} <span class="batchtag">{% blocktranslate with batch=r.line.batch %}Batch {{ batch }}{% endblocktranslate %}</span>{% endif %}
         {% for n in r.order.notes_for_picking %}<span class="pnote">📝 {{ n }}</span>{% endfor %}
         <span class="state"></span></div>
       <input type="number" inputmode="numeric" min="0" max="{{ r.line.to_pick }}" name="q{{ r.line.pk }}"
              {% if prefs.confirm_with == "quantity" %}value="" placeholder="{{ r.line.to_pick }}"{% else %}value="{{ r.line.to_pick }}"{% endif %}>
-      <span class="of">of {{ r.line.to_pick }}</span>
-      <button type="button" class="tick" title="Confirm this row">✓</button>
+      <span class="of">{% blocktranslate with to_pick=r.line.to_pick %}of {{ to_pick }}{% endblocktranslate %}</span>
+      <button type="button" class="tick" title="{% translate "Confirm this row" %}">✓</button>
     </div>{% endif %}{% endfor %}
     <div class="actions">
-      <button class="btn primary" name="action" value="confirm" id="confirm">Confirm and go to next item</button>
-      <button class="btn" name="action" value="skip">Skip</button>
+      <button class="btn primary" name="action" value="confirm" id="confirm">{% translate "Confirm and go to next item" %}</button>
+      <button class="btn" name="action" value="skip">{% translate "Skip" %}</button>
     </div>
-    <p class="small muted">{% if prefs.confirm_with == "quantity" %}Type the quantity you picked: the full quantity confirms the row by itself. For fewer, press Enter.{% else %}Press {{ prefs.get_confirm_with_display }} to confirm a row.{% endif %}
-      A row with fewer than ordered turns orange and the order stays incomplete. When all rows are confirmed you go to the next item.</p>
+    <p class="small muted">{% if prefs.confirm_with == "quantity" %}{% translate "Type the quantity you picked: the full quantity confirms the row by itself. For fewer, press Enter." %}{% else %}{% blocktranslate with get_confirm_with_display=prefs.get_confirm_with_display %}Press {{ get_confirm_with_display }} to confirm a row.{% endblocktranslate %}{% endif %}
+      {% translate "A row with fewer than ordered turns orange and the order stays incomplete. When all rows are confirmed you go to the next item." %}</p>
   </form>
 </div>
 </div>
@@ -127,7 +127,7 @@
   <span class="loc">{{ s.bins|default:"—" }}</span>
   {% if s.image %}<img src="{{ s.image }}" alt="" loading="lazy">{% else %}<span class="noimg"></span>{% endif %}
   <span class="it"><b>{{ s.item }}</b>{% if s.color %} · {{ s.color }}{% endif %} <span class="small muted">{{ s.name|truncatechars:60 }}</span></span>
-  <span class="st">{{ s.picked }} of {{ s.needed }}{% if s.done %} ✓{% elif s.hidden %} · filtered out{% elif s.short or s.lot.pk in session.skipped_lots %} · incomplete{% endif %}</span>
+  <span class="st">{% blocktranslate with picked=s.picked needed=s.needed %}{{ picked }} of {{ needed }}{% endblocktranslate %}{% if s.done %} ✓{% elif s.hidden %} · {% translate "filtered out" %}{% elif s.short or s.lot.pk in session.skipped_lots %} · {% translate "incomplete" %}{% endif %}</span>
 </div>{% endif %}{% endfor %}</div>
 {% if step %}<script>
 (() => {

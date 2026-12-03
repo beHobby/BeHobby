@@ -14,6 +14,7 @@ from apps.bricqer.importer import ImportFormatError, import_export
 from apps.channels.models import Channel
 
 from .models import Location, Lot, StockBatch, StockMovement
+from django.utils.translation import gettext
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +54,7 @@ class LotAdmin(admin.ModelAdmin):
                     logger.exception("Bricqer import failed")
                     form.add_error("file", f"Import stopped, nothing was changed: {type(exc).__name__}: {exc}")
             if report is not None:
-                messages.success(request, "Bricqer export imported")
+                messages.success(request, gettext("Bricqer export imported"))
                 if form.cleaned_data["compare"]:
                     compares = start_shadow_compares()
         context = {**self.admin_site.each_context(request), "form": form, "report": report, "compares": compares,

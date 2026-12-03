@@ -17,6 +17,7 @@ from django.db.models import Q, Sum
 from apps.catalog.models import CatalogItem, Color
 from apps.core.models import TimeStamped, money_field
 from apps.purchasing.models import Completeness, Condition, PurchaseLine
+from django.utils.translation import gettext_lazy
 
 
 class Location(models.Model):
@@ -273,12 +274,12 @@ class InventorySettings(TimeStamped):
     """Shop-wide inventory settings (Settings › Inventory, one row): how bins work and what new lots get."""
 
     class LocationStrategy(models.TextChoices):
-        SEVERAL = "several", "Several bins per lot (unconsolidated)"
-        ONE = "one", "One bin per lot (consolidated)"
+        SEVERAL = "several", gettext_lazy("Several bins per lot (unconsolidated)")
+        ONE = "one", gettext_lazy("One bin per lot (consolidated)")
 
     class NewLotPrice(models.TextChoices):
-        FILE = "file", "The price in the file or purchase"
-        FORMULA = "formula", "The price formula's price, when it has one"
+        FILE = "file", gettext_lazy("The price in the file or purchase")
+        FORMULA = "formula", gettext_lazy("The price formula's price, when it has one")
 
     location_strategy = models.CharField(max_length=10, choices=LocationStrategy.choices,
                                          default=LocationStrategy.SEVERAL)
@@ -291,9 +292,9 @@ class InventorySettings(TimeStamped):
     new_lot_price = models.CharField(max_length=10, choices=NewLotPrice.choices, default=NewLotPrice.FILE)
 
     class CostSpread(models.TextChoices):
-        PRICE = "price", "by selling price"
-        GUIDE = "guide", "by market value"
-        EQUAL = "equal", "equally per piece"
+        PRICE = "price", gettext_lazy("by selling price")
+        GUIDE = "guide", gettext_lazy("by market value")
+        EQUAL = "equal", gettext_lazy("equally per piece")
 
     cost_spread = models.CharField(max_length=10, choices=CostSpread.choices, default=CostSpread.PRICE,
                                    help_text="How a purchase total is spread over lines without a cost")

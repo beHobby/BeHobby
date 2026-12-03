@@ -1,17 +1,17 @@
-{% load sales_tags %}{% with k=c.key %}{% if k == "picture" %}<td class="img">{% if lot.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ lot.image }}" alt="" loading="lazy">{% endif %}</td>
-{% elif k == "item" %}<td class="it"><a class="nm" href="{% url 'inventory:lot' lot.pk %}">{{ lot.item.name|default:"–" }}</a><span class="chips"><span class="chip">{{ lot.item.item_type }} {{ lot.item.number }}</span>{% if lot.completeness %}<span class="tag">{{ lot.get_completeness_display }}</span>{% endif %}{% if not lot.is_listed %}<span class="tag warn">Stockroom</span>{% endif %}</span></td>
+{% load i18n %}{% load sales_tags %}{% with k=c.key %}{% if k == "picture" %}<td class="img">{% if lot.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ lot.image }}" alt="" loading="lazy">{% endif %}</td>
+{% elif k == "item" %}<td class="it"><a class="nm" href="{% url 'inventory:lot' lot.pk %}">{{ lot.item.name|default:"–" }}</a><span class="chips"><span class="chip">{{ lot.item.item_type }} {{ lot.item.number }}</span>{% if lot.completeness %}<span class="tag">{{ lot.get_completeness_display }}</span>{% endif %}{% if not lot.is_listed %}<span class="tag warn">{% translate "Stockroom" %}</span>{% endif %}</span></td>
 {% elif k == "number" %}<td class="nw"><a href="{% url 'inventory:lot' lot.pk %}"><span class="chip">{{ lot.item.item_type }} {{ lot.item.number }}</span></a></td>
-{% elif k == "name" %}<td class="it"><a class="nm" href="{% url 'inventory:lot' lot.pk %}">{{ lot.item.name|default:"–" }}</a>{% if not lot.is_listed %} <span class="tag warn">Stockroom</span>{% endif %}</td>
+{% elif k == "name" %}<td class="it"><a class="nm" href="{% url 'inventory:lot' lot.pk %}">{{ lot.item.name|default:"–" }}</a>{% if not lot.is_listed %} <span class="tag warn">{% translate "Stockroom" %}</span>{% endif %}</td>
 {% elif k == "color" %}<td class="nw">{% if lot.color_id %}<span class="sw" style="background:#{{ lot.color.rgb|default:'ccc' }}"></span>{{ lot.color.name }}{% else %}<span class="muted">–</span>{% endif %}</td>
 {% elif k == "cond" %}<td><span class="cond {{ lot.condition }}">{{ lot.condition }}</span></td>
-{% elif k == "location" %}<td class="nw">{% for code in lot.codes %}<span class="loc">{{ code }}</span>{% empty %}<span class="muted small">no location</span>{% endfor %}</td>
+{% elif k == "location" %}<td class="nw">{% for code in lot.codes %}<span class="loc">{{ code }}</span>{% empty %}<span class="muted small">{% translate "no location" %}</span>{% endfor %}</td>
 {% elif k == "comment" %}<td class="txt">{{ lot.comments|default:"" }}</td>
 {% elif k == "remarks" %}<td class="txt">{{ lot.remarks|default:"" }}</td>
 {% elif k == "bulk" %}<td class="num">{% if lot.bulk > 1 %}{{ lot.bulk }}{% else %}<span class="muted">–</span>{% endif %}</td>
 {% elif k == "sale" %}<td class="num">{% if lot.sale_percent %}{{ lot.sale_percent|floatformat:"-2" }}%{% else %}<span class="muted">–</span>{% endif %}</td>
 {% elif k == "qty" %}<td class="num q">{{ lot.qty|floatformat:"g" }}</td>
-{% elif k == "price" %}<td class="num">€{{ lot.price|floatformat:2 }}{% if lot.price_locked %} <span title="Price locked: repricing skips it">🔒</span>{% endif %}</td>
-{% elif k == "smart" %}<td class="num">{% with s=lot.smart %}{% if s and s.price is not None %}<span title="{% if s.months is not None %}{{ s.months|floatformat:1 }} months of stock on the market → {{ s.percent|floatformat:0 }}% vs the 6-month average{% endif %}{% if s.floor %} · raised to the {{ s.floor }} floor{% endif %}">€{{ s.price|floatformat:2 }}</span>{% if s.changes %}<br><small class="{% if s.change_pct > 0 %}pos{% else %}neg{% endif %}">{% if s.change_pct > 0 %}▲ +{% else %}▼ {% endif %}{{ s.change_pct|floatformat:0 }}%</small>{% else %}<br><small class="muted">= your price</small>{% endif %}{% elif s %}<small class="muted">{{ s.skipped }}</small>{% else %}<span class="muted">–</span>{% endif %}{% endwith %}</td>
+{% elif k == "price" %}<td class="num">€{{ lot.price|floatformat:2 }}{% if lot.price_locked %} <span title="{% translate "Price locked: repricing skips it" %}">🔒</span>{% endif %}</td>
+{% elif k == "smart" %}<td class="num">{% with s=lot.smart %}{% if s and s.price is not None %}<span title="{% if s.months is not None %}{{ s.months|floatformat:1 }} months of stock on the market → {{ s.percent|floatformat:0 }}% vs the 6-month average{% endif %}{% if s.floor %} · raised to the {{ s.floor }} floor{% endif %}">€{{ s.price|floatformat:2 }}</span>{% if s.changes %}<br><small class="{% if s.change_pct > 0 %}pos{% else %}neg{% endif %}">{% if s.change_pct > 0 %}▲ +{% else %}▼ {% endif %}{{ s.change_pct|floatformat:0 }}%</small>{% else %}<br><small class="muted">= {% translate "your price" %}</small>{% endif %}{% elif s %}<small class="muted">{{ s.skipped }}</small>{% else %}<span class="muted">–</span>{% endif %}{% endwith %}</td>
 {% elif k == "avg6m" %}<td class="num">{% if lot.avg6m is not None %}€{{ lot.avg6m|floatformat:3 }}{% else %}<span class="muted">–</span>{% endif %}</td>
 {% elif k == "str" %}<td class="num">{% if lot.str is not None %}{{ lot.str }}%{% else %}<span class="muted">–</span>{% endif %}</td>
 {% elif k == "cost" %}<td class="num muted">{% if lot.avg_cost is not None %}€{{ lot.avg_cost|floatformat:3 }}{% else %}–{% endif %}</td>
@@ -19,8 +19,8 @@
 {% elif k == "profit" %}<td class="num {% if lot.profit is not None and lot.profit < 0 %}neg{% endif %}">{% if lot.profit is not None %}€{{ lot.profit|floatformat:3 }}{% else %}<span class="muted">–</span>{% endif %}</td>
 {% elif k == "value" %}<td class="num">€{{ lot.stock_value|floatformat:"2g" }}</td>
 {% elif k == "price_updated" %}<td class="nw">{% if lot.price_updated %}{{ lot.price_updated|date:"d/m/Y" }}{% else %}<span class="muted">–</span>{% endif %}</td>
-{% elif k == "last_sold" %}<td class="nw">{% if lot.last_sold %}{{ lot.last_sold|date:"d/m/Y" }}{% else %}<span class="muted">never</span>{% endif %}</td>
-{% elif k == "sold_days" %}<td class="num">{% if lot.sold_days is not None %}{{ lot.sold_days }}{% else %}<span class="muted">never</span>{% endif %}</td>
+{% elif k == "last_sold" %}<td class="nw">{% if lot.last_sold %}{{ lot.last_sold|date:"d/m/Y" }}{% else %}<span class="muted">{% translate "never" %}</span>{% endif %}</td>
+{% elif k == "sold_days" %}<td class="num">{% if lot.sold_days is not None %}{{ lot.sold_days }}{% else %}<span class="muted">{% translate "never" %}</span>{% endif %}</td>
 {% elif k == "sold_qty" %}<td class="num">{{ lot.sold_qty|default:0|floatformat:"g" }}</td>
 {% elif k == "added" %}<td class="nw">{{ lot.created_at|date:"d/m/Y" }}</td>
 {% endif %}{% endwith %}

@@ -1,8 +1,8 @@
-<!doctype html><html lang="en"><head>{% include "inventory/_phone_head.html" %}<title>Phone camera · BeSync</title>
+{% load i18n %}<!doctype html><html lang="{{ request.LANGUAGE_CODE|default:'en' }}"><head>{% include "inventory/_phone_head.html" %}<title>{% translate "Phone camera · BeSync" %}</title>
 <style> .code { text-transform:uppercase; letter-spacing:6px; font-size:28px !important; text-align:center; font-family:Fredoka, sans-serif; } form { display:grid; gap:12px; } </style></head>
-<body><header><b><span>Be</span>Sync</b> Phone camera</header>
-<main><h1>Connect to your computer</h1>
-  <p class="muted">On the computer: Inventory › Photo search › Camera › “Phone camera”. Type the code it shows.</p>
+<body><header><b><span>{% translate "Be" %}</span>{% translate "Sync" %}</b> {% translate "Phone camera" %}</header>
+<main><h1>{% translate "Connect to your computer" %}</h1>
+  <p class="muted">{% translate "On the computer: Inventory › Photo search › Camera › “Phone camera”. Type the code it shows." %}</p>
   {% if error %}<p class="err">{{ error }}</p>{% endif %}
-  <form method="post">{% csrf_token %}<input class="code" type="text" name="code" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="ABC234" autofocus required>
-    <button class="btn" type="submit">Connect</button></form></main></body></html>
+  <form method="post">{% csrf_token %}<input class="code" type="text" name="code" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="{% translate "ABC234" %}" autofocus required>
+    <button class="btn" type="submit">{% translate "Connect" %}</button></form></main></body></html>

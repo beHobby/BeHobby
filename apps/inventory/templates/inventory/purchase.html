@@ -1,6 +1,6 @@
-{% extends "sales/base.html" %}
+{% extends "sales/base.html" %}{% load i18n %}
 {% load sales_tags %}
-{% block title %}Purchase #{{ purchase.number }} · Inventory{% endblock %}
+{% block title %}{% blocktranslate with number=purchase.number %}Purchase #{{ number }} · Inventory{% endblocktranslate %}{% endblock %}
 {% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
   .row4 { display:grid; grid-template-columns:2fr 1fr 2fr 1fr; gap:10px; } @media (max-width:820px) { .row4 { grid-template-columns:1fr 1fr; } }
@@ -15,32 +15,32 @@
   .ok { color:var(--ok); } .warnc { color:var(--warn); }
 </style>{% endblock %}
 {% block content %}
-<div class="phead"><div class="t"><h2>Purchase #{{ purchase.number }}</h2>
-  <p class="muted">{% if is_draft %}<span class="tag warn">Draft</span> nothing is in stock yet{% elif purchase.status == "posted" %}<span class="tag new">In stock</span> since {{ purchase.posted_at|date:"d/m/Y H:i" }}{% elif purchase.status == "imported" %}<span class="tag">From Bricqer{% if purchase.bricqer_purchase_no %} #{{ purchase.bricqer_purchase_no }}{% endif %}</span> costs as Bricqer had them{% else %}{{ purchase.get_status_display }}{% endif %}</p></div></div>
+<div class="phead"><div class="t"><h2>{% blocktranslate with number=purchase.number %}Purchase #{{ number }}{% endblocktranslate %}</h2>
+  <p class="muted">{% if is_draft %}<span class="tag warn">{% translate "Draft" %}</span> {% translate "nothing is in stock yet" %}{% elif purchase.status == "posted" %}<span class="tag new">{% translate "In stock" %}</span> {% blocktranslate with posted_at=purchase.posted_at|date:"d/m/Y H:i" %}since {{ posted_at }}{% endblocktranslate %}{% elif purchase.status == "imported" %}<span class="tag">{% translate "From Bricqer" %}{% if purchase.bricqer_purchase_no %} #{{ purchase.bricqer_purchase_no }}{% endif %}</span> {% translate "costs as Bricqer had them" %}{% else %}{{ purchase.get_status_display }}{% endif %}</p></div></div>
 {% include "inventory/_subnav.html" %}
 
 <form method="post">{% csrf_token %}
 {% if is_draft %}<div class="card"><div class="row4">
-  <div><label class="f" for="description">Description</label><input class="field" id="description" name="description" value="{{ purchase.description }}"></div>
-  <div><label class="f" for="purchase_date">Date</label><input class="field" type="date" id="purchase_date" name="purchase_date" value="{{ purchase.purchase_date|date:'Y-m-d' }}"></div>
-  <div><label class="f" for="supplier">Supplier</label><input class="field" id="supplier" name="supplier" list="suppliers" value="{{ purchase.supplier.name|default:'' }}"><datalist id="suppliers">{% for s in suppliers %}<option value="{{ s }}">{% endfor %}</datalist></div>
-  <div><label class="f" for="invoice_total">Invoice excl. VAT</label><input class="field" id="invoice_total" name="invoice_total" inputmode="decimal" value="{{ purchase.invoice_total|amount }}"></div>
+  <div><label class="f" for="description">{% translate "Description" %}</label><input class="field" id="description" name="description" value="{{ purchase.description }}"></div>
+  <div><label class="f" for="purchase_date">{% translate "Date" %}</label><input class="field" type="date" id="purchase_date" name="purchase_date" value="{{ purchase.purchase_date|date:'Y-m-d' }}"></div>
+  <div><label class="f" for="supplier">{% translate "Supplier" %}</label><input class="field" id="supplier" name="supplier" list="suppliers" value="{{ purchase.supplier.name|default:'' }}"><datalist id="suppliers">{% for s in suppliers %}<option value="{{ s }}">{% endfor %}</datalist></div>
+  <div><label class="f" for="invoice_total">{% translate "Invoice excl. VAT" %}</label><input class="field" id="invoice_total" name="invoice_total" inputmode="decimal" value="{{ purchase.invoice_total|amount }}"></div>
 </div></div>
-{% else %}<div class="card small">{{ purchase.description|default:"No description" }} · {{ purchase.supplier|default:"no supplier" }}{% if purchase.purchase_date %} · {{ purchase.purchase_date|date:"d/m/Y" }}{% endif %}{% if purchase.invoice_total is not None %} · invoice €{{ purchase.invoice_total|floatformat:2 }}{% endif %}</div>{% endif %}
+{% else %}<div class="card small">{{ purchase.description|default:"No description" }} · {{ purchase.supplier|default:"no supplier" }}{% if purchase.purchase_date %} · {{ purchase.purchase_date|date:"d/m/Y" }}{% endif %}{% if purchase.invoice_total is not None %} · {% blocktranslate with invoice_total=purchase.invoice_total|floatformat:2 %}invoice €{{ invoice_total }}{% endblocktranslate %}{% endif %}</div>{% endif %}
 
 <div class="stats">
-  <div class="card"><span class="muted small">Lines / pieces</span><b>{{ lines|length }} / {{ units }}</b></div>
-  <div class="card"><span class="muted small">Cost of the lines <span class="vat">excl. VAT</span></span><b>€{{ total_cost|floatformat:2 }}</b>
-    {% if difference is not None %}{% if difference > 0.01 or difference < -0.01 %}<span class="small warnc">€{{ difference|floatformat:2 }} {% if difference > 0 %}still to spread{% else %}over the invoice{% endif %}</span>{% else %}<span class="small ok">✓ matches the invoice</span>{% endif %}{% endif %}</div>
-  <div class="card"><span class="muted small">Selling value <span class="vat">incl. VAT</span></span><b>€{{ sell_value|floatformat:2 }}</b></div>
-  {% if is_draft %}<div class="card"><span class="muted small">New lots</span><b>{{ new_lots }}</b><span class="small muted">the rest adds to lots you have</span></div>{% endif %}
+  <div class="card"><span class="muted small">{% translate "Lines / pieces" %}</span><b>{{ lines|length }} / {{ units }}</b></div>
+  <div class="card"><span class="muted small">{% translate "Cost of the lines" %} <span class="vat">{% translate "excl. VAT" %}</span></span><b>€{{ total_cost|floatformat:2 }}</b>
+    {% if difference is not None %}{% if difference > 0.01 or difference < -0.01 %}<span class="small warnc">€{{ difference|floatformat:2 }} {% if difference > 0 %}{% translate "still to spread" %}{% else %}{% translate "over the invoice" %}{% endif %}</span>{% else %}<span class="small ok">✓ {% translate "matches the invoice" %}</span>{% endif %}{% endif %}</div>
+  <div class="card"><span class="muted small">{% translate "Selling value" %} <span class="vat">{% translate "incl. VAT" %}</span></span><b>€{{ sell_value|floatformat:2 }}</b></div>
+  {% if is_draft %}<div class="card"><span class="muted small">{% translate "New lots" %}</span><b>{{ new_lots }}</b><span class="small muted">{% translate "the rest adds to lots you have" %}</span></div>{% endif %}
 </div>
 {% if is_draft and no_cost or is_draft and no_price %}<div class="card small" style="border-color:var(--warn)">
-  {% if no_cost %}⚠ {{ no_cost }} line{{ no_cost|pluralize }} without a cost{% if purchase.invoice_total is not None %}: putting in stock spreads the invoice over them {{ spread_label }}{% else %}: enter the costs or the invoice total{% endif %}.<br>{% endif %}
-  {% if no_price %}⚠ {{ no_price }} new lot{{ no_price|pluralize }} without a selling price: fill it in before putting in stock.{% endif %}</div>{% endif %}
+  {% if no_cost %}⚠ {% blocktranslate count counter=no_cost|count_of %}{{ counter }} line without a cost{% plural %}{{ counter }} lines without a cost{% endblocktranslate %}{% if purchase.invoice_total is not None %}: {% blocktranslate with spread_label=spread_label %}putting in stock spreads the invoice over them {{ spread_label }}{% endblocktranslate %}{% else %}: {% translate "enter the costs or the invoice total" %}{% endif %}.<br>{% endif %}
+  {% if no_price %}⚠ {% blocktranslate count counter=no_price|count_of %}{{ counter }} new lot without a selling price: fill it in before putting in stock.{% plural %}{{ counter }} new lots without a selling price: fill it in before putting in stock.{% endblocktranslate %}{% endif %}</div>{% endif %}
 
 <div class="tablecard"><table class="grid">
-  <tr>{% if is_draft %}<th title="Include">✓</th>{% endif %}<th></th><th>Item</th><th>Colour</th><th>Cond.</th><th class="num">Qty</th><th class="num">Unit cost <span class="vat">excl. VAT</span></th><th class="num">Price <span class="vat">incl. VAT</span></th><th>Location</th><th>Goes into</th></tr>
+  <tr>{% if is_draft %}<th title="{% translate "Include" %}">✓</th>{% endif %}<th></th><th>{% translate "Item" %}</th><th>{% translate "Colour" %}</th><th>{% translate "Cond." %}</th><th class="num">{% translate "Qty" %}</th><th class="num">{% translate "Unit cost" %} <span class="vat">{% translate "excl. VAT" %}</span></th><th class="num">{% translate "Price" %} <span class="vat">{% translate "incl. VAT" %}</span></th><th>{% translate "Location" %}</th><th>{% translate "Goes into" %}</th></tr>
   {% for l in lines %}<tr {% if not l.included %}class="off"{% endif %}>
     {% if is_draft %}<td><input type="hidden" name="line" value="{{ l.pk }}"><input type="checkbox" name="i{{ l.pk }}" value="1" {% if l.included %}checked{% endif %} aria-label="Include"></td>{% endif %}
     <td>{% if l.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ l.image }}" alt="" loading="lazy">{% endif %}</td>
@@ -56,25 +56,25 @@
     <td class="num">{% if l.has_batch %}<input class="cell" form="costs" name="c{{ l.pk }}" inputmode="decimal" value="{{ l.unit_cost|amount }}" placeholder="–" aria-label="Unit cost">{% elif l.unit_cost is not None %}€{{ l.unit_cost|floatformat:4 }}{% else %}–{% endif %}</td>
     <td class="num">{% if l.sell_price is not None %}€{{ l.sell_price|floatformat:2 }}{% else %}–{% endif %}</td>
     <td>{% if l.location_code %}<span class="loc">{{ l.location_code }}</span>{% endif %}</td>{% endif %}
-    <td class="small">{% if l.lot %}<a href="{% url 'inventory:lot' l.lot.pk %}">lot {{ l.lot.pk }}</a>{% if is_draft %} <span class="muted">has {{ l.lot.qty|default:0 }} at €{{ l.lot.price|floatformat:2 }}</span>{% endif %}{% elif is_draft %}<span class="tag new">New lot</span>{% else %}–{% endif %}</td>
+    <td class="small">{% if l.lot %}<a href="{% url 'inventory:lot' l.lot.pk %}">{% blocktranslate with pk=l.lot.pk %}lot {{ pk }}{% endblocktranslate %}</a>{% if is_draft %} <span class="muted">{% blocktranslate with qty=l.lot.qty|default:0 price=l.lot.price|floatformat:2 %}has {{ qty }} at €{{ price }}{% endblocktranslate %}</span>{% endif %}{% elif is_draft %}<span class="tag new">{% translate "New lot" %}</span>{% else %}–{% endif %}</td>
   </tr>{% endfor %}
 </table></div>
 
 {% if can_correct %}</form>
-<div class="card" style="margin-top:12px"><h3 style="margin:0 0 6px;font-size:17px;font-weight:600">Correct costs</h3>
-  <p class="small muted" style="margin-top:0">Bricqer gives every piece of a part-out the same cost. Spread the purchase total again by selling price, or type the right cost per line above. Each change is logged with your reason, and pieces already sold from these batches get the corrected cost too. Quantities don't change.</p>
+<div class="card" style="margin-top:12px"><h3 style="margin:0 0 6px;font-size:17px;font-weight:600">{% translate "Correct costs" %}</h3>
+  <p class="small muted" style="margin-top:0">{% translate "Bricqer gives every piece of a part-out the same cost. Spread the purchase total again by selling price, or type the right cost per line above. Each change is logged with your reason, and pieces already sold from these batches get the corrected cost too. Quantities don't change." %}</p>
   <form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">{% csrf_token %}
     <div class="pre" style="display:flex"><span style="display:flex;align-items:center;padding:0 10px;background:var(--line);border-radius:8px 0 0 8px">€</span><input class="field" name="total" inputmode="decimal" value="{{ batch_total|amount }}" style="width:130px;border-radius:0 8px 8px 0" aria-label="Purchase total excl. VAT"></div>
-    <input class="field" name="reason" placeholder="Reason (required)" style="flex:1;min-width:180px" required>
-    <button class="btn soft" name="action" value="respread">Spread total by selling price</button></form>
+    <input class="field" name="reason" placeholder="{% translate "Reason (required)" %}" style="flex:1;min-width:180px" required>
+    <button class="btn soft" name="action" value="respread">{% translate "Spread total by selling price" %}</button></form>
   <form method="post" id="costs" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">{% csrf_token %}<input type="hidden" name="action" value="costs">
-    <input class="field" name="reason" placeholder="Reason for the line costs you changed above (required)" style="flex:1;min-width:180px" required>
-    <button class="btn primary">Save line costs</button></form></div>
+    <input class="field" name="reason" placeholder="{% translate "Reason for the line costs you changed above (required)" %}" style="flex:1;min-width:180px" required>
+    <button class="btn primary">{% translate "Save line costs" %}</button></form></div>
 <form>{% endif %}
-{% if is_draft %}<div class="bar"><div class="sum"><b>{{ units }} pieces, €{{ total_cost|floatformat:2 }}</b><span class="small muted">Save keeps your changes; nothing goes in stock until you press the green button.</span></div>
-  <button class="del" name="action" value="delete" formnovalidate onclick="return confirm('Delete this draft purchase?')">Delete draft</button>
-  <button class="btn" name="action" value="save">Save</button>
-  {% if purchase.invoice_total is not None %}<button class="btn soft" name="action" value="spread" title="Overwrites the unit costs">Spread invoice {{ spread_label }}</button>{% endif %}
-  <button class="btn primary" style="background:var(--ok);border-color:var(--ok)" name="action" value="post">Put in stock</button></div>{% endif %}
+{% if is_draft %}<div class="bar"><div class="sum"><b>{% blocktranslate with units=units total_cost=total_cost|floatformat:2 %}{{ units }} pieces, €{{ total_cost }}{% endblocktranslate %}</b><span class="small muted">{% translate "Save keeps your changes; nothing goes in stock until you press the green button." %}</span></div>
+  <button class="del" name="action" value="delete" formnovalidate onclick="return confirm('Delete this draft purchase?')">{% translate "Delete draft" %}</button>
+  <button class="btn" name="action" value="save">{% translate "Save" %}</button>
+  {% if purchase.invoice_total is not None %}<button class="btn soft" name="action" value="spread" title="{% translate "Overwrites the unit costs" %}">{% blocktranslate with spread_label=spread_label %}Spread invoice {{ spread_label }}{% endblocktranslate %}</button>{% endif %}
+  <button class="btn primary" style="background:var(--ok);border-color:var(--ok)" name="action" value="post">{% translate "Put in stock" %}</button></div>{% endif %}
 </form>
 {% endblock %}

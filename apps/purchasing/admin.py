@@ -7,6 +7,7 @@ from django.urls import path, reverse
 from .brickstore import BrickStoreError, draft_purchase_from_bsx, parse_bsx
 from .models import Purchase, PurchaseLine, Supplier, SupplierAlias
 from .posting import PostingError, allocate_by_price, post_purchase
+from django.utils.translation import gettext
 
 
 class BrickStoreUploadForm(forms.Form):
@@ -63,8 +64,7 @@ class PurchaseAdmin(admin.ModelAdmin):
                 form.add_error("file", str(exc))
             else:
                 units = sum(r.quantity for r in rows)
-                messages.success(request, f"Draft purchase #{purchase.number}: {len(rows)} lines, {units:,} pieces. "
-                                          "Check it, then use 'Post' to put it in stock.")
+                messages.success(request, gettext("Draft purchase #{number}: {len} lines, {units:,} pieces. Check it, then use 'Post' to put it in stock.").format(number=purchase.number, len=len(rows), units=units))
                 return redirect(reverse("admin:purchasing_purchase_change", args=[purchase.pk]))
         context = {**self.admin_site.each_context(request), "form": form, "title": "Add stock from BrickStore",
                    "opts": self.model._meta}

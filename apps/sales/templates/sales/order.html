@@ -1,6 +1,6 @@
-{% extends "sales/base.html" %}
+{% extends "sales/base.html" %}{% load i18n %}
 {% load sales_tags %}
-{% block title %}Order #{{ order.number }}{% endblock %}
+{% block title %}{% blocktranslate with number=order.number %}Order #{{ number }}{% endblocktranslate %}{% endblock %}
 {% block head %}<style>
   .ohead { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin-bottom:16px; }
   .ohead .mk { width:40px; height:40px; border-radius:10px; font-size:14px; }
@@ -83,7 +83,7 @@
   .stabs input:checked + label { background:var(--accent-soft); font-weight:600; }
   .stabs:has(input[id$="b"]:checked) .stat.tb, .stabs:has(input[id$="o"]:checked) .stat.to { display:table; }
 </style>{% endblock %}
-{% block header %}<a href="{% url 'sales:orders' %}">‹ Orders</a><h1></h1>{% endblock %}
+{% block header %}<a href="{% url 'sales:orders' %}">‹ {% translate "Orders" %}</a><h1></h1>{% endblock %}
 {% block content %}
 <div class="layout"><aside class="side">
   {% for key, label in stages %}{% with cards=groups|get_item:key %}{% if cards %}
@@ -96,149 +96,149 @@
   <span class="mk {{ order.channel.kind|mk_class }}">{{ order.channel.kind|mk_label }}</span>
   <div class="grow"><h1>{{ order.channel }} #{{ order.channel_order_ref|default:order.number }}</h1>
     <div class="sub">
-      {% if order.payment_state == "partial" %}<span class="pill warn">Partially paid</span>{% endif %}
-      {% if order.hold_reason %}<span class="pill warn">On hold</span>
-      {% elif order.status == S.AWAITING_PAYMENT %}<span class="pill {{ order.unpaid_tone }}" title="Unpaid for {{ order.unpaid_days }} day{{ order.unpaid_days|pluralize }}">Unpaid</span>
-      {% elif order.status == S.TO_PICK %}{% if card.to_pick == 0 %}<span class="pill ok">Picked</span>{% elif card.incomplete %}<span class="pill warn">Incomplete</span>{% else %}<span class="pill">Ready</span>{% endif %}
-      {% elif order.status == S.PACKED %}<span class="pill ok">Packed</span>
+      {% if order.payment_state == "partial" %}<span class="pill warn">{% translate "Partially paid" %}</span>{% endif %}
+      {% if order.hold_reason %}<span class="pill warn">{% translate "On hold" %}</span>
+      {% elif order.status == S.AWAITING_PAYMENT %}<span class="pill {{ order.unpaid_tone }}" title="Unpaid for {{ order.unpaid_days }} day{{ order.unpaid_days|pluralize }}">{% translate "Unpaid" %}</span>
+      {% elif order.status == S.TO_PICK %}{% if card.to_pick == 0 %}<span class="pill ok">{% translate "Picked" %}</span>{% elif card.incomplete %}<span class="pill warn">{% translate "Incomplete" %}</span>{% else %}<span class="pill">{% translate "Ready" %}</span>{% endif %}
+      {% elif order.status == S.PACKED %}<span class="pill ok">{% translate "Packed" %}</span>
       {% else %}<span class="pill muted">{{ order.get_status_display }}</span>{% endif %}
-      <span title="{{ order.ordered_at|date:'d/m/Y H:i' }}">🕓 Created {{ order.ordered_at|ago }}{% if "today" not in order.ordered_at|ago %} {{ order.ordered_at|date:"H:i" }}{% endif %}</span>
-      <span>Our no. #{{ order.number }}</span>
-      {% if picked_by %}<span><span class="letter sm">{{ picked_by.username|first|upper }}</span> Picked by {{ picked_by.username }}</span>{% endif %}
+      <span title="{{ order.ordered_at|date:'d/m/Y H:i' }}">🕓 {% blocktranslate with ordered_at=order.ordered_at|ago %}Created {{ ordered_at }}{% endblocktranslate %}{% if "today" not in order.ordered_at|ago %} {{ order.ordered_at|date:"H:i" }}{% endif %}</span>
+      <span>{% blocktranslate with number=order.number %}Our no. #{{ number }}{% endblocktranslate %}</span>
+      {% if picked_by %}<span><span class="letter sm">{{ picked_by.username|first|upper }}</span> {% blocktranslate with username=picked_by.username %}Picked by {{ username }}{% endblocktranslate %}</span>{% endif %}
     </div></div>
   <div class="acts">
-    <details class="menu"><summary class="btn">🖨 Printing ▾</summary><div class="pop">
-      <a href="{% url 'sales:packing_list' order.pk %}" target="_blank">Print packing slip</a>
-      <a href="{% url 'sales:address_label' order.pk %}" target="_blank">Print address label</a>
-      <a href="javascript:window.print()">Print order details</a></div></details>
+    <details class="menu"><summary class="btn">🖨 {% translate "Printing ▾" %}</summary><div class="pop">
+      <a href="{% url 'sales:packing_list' order.pk %}" target="_blank">{% translate "Print packing slip" %}</a>
+      <a href="{% url 'sales:address_label' order.pk %}" target="_blank">{% translate "Print address label" %}</a>
+      <a href="javascript:window.print()">{% translate "Print order details" %}</a></div></details>
     <form method="post" action="{% url 'sales:order_action' order.pk %}" style="display:flex">{% csrf_token %}
-      {% if order.hold_reason %}<button class="btn primary" name="action" value="release">Release: ready to pick</button>
-      {% elif order.status == S.AWAITING_PAYMENT %}<button type="button" class="btn primary" onclick="openPay()">Mark as paid</button>
-      {% elif order.status == S.TO_PICK and card.to_pick %}<button class="btn primary" name="action" value="pick">Open order in picker</button>
-      {% elif order.status == S.TO_PICK %}<button class="btn primary" name="action" value="pack" >Mark as packed</button>
+      {% if order.hold_reason %}<button class="btn primary" name="action" value="release">{% translate "Release: ready to pick" %}</button>
+      {% elif order.status == S.AWAITING_PAYMENT %}<button type="button" class="btn primary" onclick="openPay()">{% translate "Mark as paid" %}</button>
+      {% elif order.status == S.TO_PICK and card.to_pick %}<button class="btn primary" name="action" value="pick">{% translate "Open order in picker" %}</button>
+      {% elif order.status == S.TO_PICK %}<button class="btn primary" name="action" value="pack" >{% translate "Mark as packed" %}</button>
       {% endif %}</form>
-    <details class="menu"><summary class="btn">More ▾</summary><div class="pop">
+    <details class="menu"><summary class="btn">{% translate "More ▾" %}</summary><div class="pop">
       <form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}
-        <div class="small muted" style="padding:6px 12px">WORKFLOW</div>
-        {% if order.payment_state != "paid" %}<button type="button" onclick="this.closest('details').open=false;openPay()">Mark as paid</button>{% endif %}
-        {% if order.status == S.TO_PICK and not order.hold_reason and card.to_pick %}<button name="action" value="pick">Open order in picker</button>{% endif %}
-        {% if order.status == S.TO_PICK %}<button name="action" value="pack" {% if card.to_pick %}onclick="return confirm('Not everything is picked. Pack anyway?')"{% endif %}>Pack</button>{% endif %}
-        {% if order.status == S.PACKED %}<button type="button" onclick="document.getElementById('shipform').scrollIntoView();document.querySelector('#shipform input').focus();this.closest('details').open=false">Mark as shipped</button>{% endif %}
-        {% if order.status == S.TO_PICK and card.picked %}<button name="action" value="unpick" onclick="return confirm('Set this order back to nothing picked?')">Reset picking</button>{% endif %}
-        {% if order.hold_reason %}<button name="action" value="release">Release from hold</button>{% endif %}
-        <div class="small muted" style="padding:6px 12px">DETAILS</div>
-        {% if unlinked %}<button name="action" value="relink">Link items to stock again ({{ unlinked }})</button>{% endif %}
-        <button name="action" value="pull">Pull changes from {{ order.channel }}</button>
-        <div class="small muted" style="padding:6px 12px">OTHER</div>
-        <button name="action" value="archive" onclick="return confirm('Archive this order? It leaves the order lists.')">Move to archive</button>
+        <div class="small muted" style="padding:6px 12px">{% translate "WORKFLOW" %}</div>
+        {% if order.payment_state != "paid" %}<button type="button" onclick="this.closest('details').open=false;openPay()">{% translate "Mark as paid" %}</button>{% endif %}
+        {% if order.status == S.TO_PICK and not order.hold_reason and card.to_pick %}<button name="action" value="pick">{% translate "Open order in picker" %}</button>{% endif %}
+        {% if order.status == S.TO_PICK %}<button name="action" value="pack" {% if card.to_pick %}onclick="return confirm('Not everything is picked. Pack anyway?')"{% endif %}>{% translate "Pack" %}</button>{% endif %}
+        {% if order.status == S.PACKED %}<button type="button" onclick="document.getElementById('shipform').scrollIntoView();document.querySelector('#shipform input').focus();this.closest('details').open=false">{% translate "Mark as shipped" %}</button>{% endif %}
+        {% if order.status == S.TO_PICK and card.picked %}<button name="action" value="unpick" onclick="return confirm('Set this order back to nothing picked?')">{% translate "Reset picking" %}</button>{% endif %}
+        {% if order.hold_reason %}<button name="action" value="release">{% translate "Release from hold" %}</button>{% endif %}
+        <div class="small muted" style="padding:6px 12px">{% translate "DETAILS" %}</div>
+        {% if unlinked %}<button name="action" value="relink">{% blocktranslate with unlinked=unlinked %}Link items to stock again ({{ unlinked }}){% endblocktranslate %}</button>{% endif %}
+        <button name="action" value="pull">{% blocktranslate with channel=order.channel %}Pull changes from {{ channel }}{% endblocktranslate %}</button>
+        <div class="small muted" style="padding:6px 12px">{% translate "OTHER" %}</div>
+        <button name="action" value="archive" onclick="return confirm('Archive this order? It leaves the order lists.')">{% translate "Move to archive" %}</button>
         {% if order.status != S.CANCELLED and order.status != S.SHIPPED and order.status != S.COMPLETED %}
-        <button name="action" value="cancel" style="color:var(--bad)" onclick="return confirm('Cancel this order here and put any stock taken for it back? This does not cancel it on {{ order.channel }}.')">Cancel order and restore stock</button>{% endif %}
+        <button name="action" value="cancel" style="color:var(--bad)" onclick="return confirm('Cancel this order here and put any stock taken for it back? This does not cancel it on {{ order.channel }}.')">{% translate "Cancel order and restore stock" %}</button>{% endif %}
       </form>
       {% if not order.hold_reason and order.status == S.AWAITING_PAYMENT or not order.hold_reason and order.status == S.TO_PICK %}
       <form method="post" action="{% url 'sales:order_action' order.pk %}" style="padding:6px 12px;border-top:1px solid var(--line)">{% csrf_token %}
-        <div class="small muted">Put on hold (pre-order, waiting for stock)</div>
+        <div class="small muted">{% translate "Put on hold (pre-order, waiting for stock)" %}</div>
         <input type="text" name="reason" value="Pre-order" maxlength="200" style="width:100%;margin:6px 0">
         <input type="date" name="until" style="width:100%;margin-bottom:6px">
-        <button class="btn" name="action" value="hold" style="width:100%">Put on hold</button></form>{% endif %}
+        <button class="btn" name="action" value="hold" style="width:100%">{% translate "Put on hold" %}</button></form>{% endif %}
     </div></details>
   </div>
 </div>
 
-{% if order.hold_reason %}<div class="card warnbox"><b>On hold: {{ order.hold_reason }}</b>{% if order.hold_until %}, expected {{ order.hold_until|date:"d/m/Y" }}{% endif %}. This order can't be picked until it is released.</div>{% endif %}
-{% if unlinked %}<div class="card warnbox">{{ unlinked }} line{{ unlinked|pluralize }} {% if unlinked == 1 %}isn't{% else %}aren't{% endif %} linked to a lot in our stock, so {% if unlinked == 1 %}it has{% else %}they have{% endif %} no location and can't be picked.
-  <form method="post" action="{% url 'sales:order_action' order.pk %}" style="display:inline">{% csrf_token %}<button class="btn soft" name="action" value="relink">Link to stock again</button></form></div>{% endif %}
+{% if order.hold_reason %}<div class="card warnbox"><b>{% blocktranslate with hold_reason=order.hold_reason %}On hold: {{ hold_reason }}{% endblocktranslate %}</b>{% if order.hold_until %}, {% blocktranslate with hold_until=order.hold_until|date:"d/m/Y" %}expected {{ hold_until }}{% endblocktranslate %}{% endif %}. {% translate "This order can't be picked until it is released." %}</div>{% endif %}
+{% if unlinked %}<div class="card warnbox">{% blocktranslate count counter=unlinked|count_of %}{{ counter }} line{% plural %}{{ counter }} lines{% endblocktranslate %} {% if unlinked == 1 %}{% translate "isn't" %}{% else %}{% translate "aren't" %}{% endif %} {% translate "linked to a lot in our stock, so" %} {% if unlinked == 1 %}{% translate "it has" %}{% else %}{% translate "they have" %}{% endif %} {% translate "no location and can't be picked." %}
+  <form method="post" action="{% url 'sales:order_action' order.pk %}" style="display:inline">{% csrf_token %}<button class="btn soft" name="action" value="relink">{% translate "Link to stock again" %}</button></form></div>{% endif %}
 
 <div class="grid3">
-  <div class="card"><h3>Customer details</h3>
-    <div class="small muted">Billing address</div>
+  <div class="card"><h3>{% translate "Customer details" %}</h3>
+    <div class="small muted">{% translate "Billing address" %}</div>
     {% with a=order.billing_address %}
     <div class="addr">{% if a %}<b>{{ a.name|default:order.buyer_name }}</b>{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}{% if a.region %}, {{ a.region }}{% endif %}<br>{{ a.country.name|default:a.country_id }}
-      {% else %}<b>{{ order.buyer_name }}</b><br><span class="muted small">{% if order.channel.kind == "woocommerce" %}Same as shipping{% else %}{{ order.channel }} doesn't give a separate billing address{% endif %}</span>{% endif %}</div>{% endwith %}
+      {% else %}<b>{{ order.buyer_name }}</b><br><span class="muted small">{% if order.channel.kind == "woocommerce" %}{% translate "Same as shipping" %}{% else %}{% blocktranslate with channel=order.channel %}{{ channel }} doesn't give a separate billing address{% endblocktranslate %}{% endif %}</span>{% endif %}</div>{% endwith %}
     <div class="contact">
       {% if username %}<span><span class="mk {{ order.channel.kind|mk_class }}" style="width:20px;height:20px;font-size:9px">{{ order.channel.kind|mk_label }}</span> {{ username }}</span>{% endif %}
       {% if order.customer.email %}<a href="mailto:{{ order.customer.email }}">✉ {{ order.customer.email }}</a>{% endif %}
       {% if phone %}<a href="tel:{{ phone }}">☎ {{ phone }}</a>{% endif %}
-      {% if order.customer_id %}<span class="muted">↺ {% if earlier_orders %}{{ earlier_orders }} previous order{{ earlier_orders|pluralize }}{% else %}First order{% endif %}</span>{% endif %}
+      {% if order.customer_id %}<span class="muted">↺ {% if earlier_orders %}{% blocktranslate count counter=earlier_orders|count_of %}{{ counter }} previous order{% plural %}{{ counter }} previous orders{% endblocktranslate %}{% else %}{% translate "First order" %}{% endif %}</span>{% endif %}
     </div></div>
 
-  <div class="card"><h3>Shipping</h3>
+  <div class="card"><h3>{% translate "Shipping" %}</h3>
     <div class="kv">
-      <span class="k">Method:</span><span>{% if order.shipping_method %}{% carrier_badge order %}<br><span class="small muted">{{ order.shipping_method }}</span>{% else %}–{% endif %}</span>
-      <span class="k">Ship to:</span><span>{% with a=order.shipping_address %}{% if a %}{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}<br>{{ a.country.name|default:a.country_id }}{% if order.is_pickup and order.pickup_point_id %}<br><span class="small muted">Point {{ order.pickup_point_id }}</span>{% endif %}{% elif order.needs_pickup_point %}<span style="color:var(--warn)"><b>Pick-up point not known yet.</b> Ask the buyer which one, then fill it in below.</span>{% else %}–{% endif %}{% endwith %}
-        {% if order.pickup_point_address %}<br><span class="small muted">Pickup point {{ order.pickup_point_id }}: {{ order.pickup_point_address }}</span>{% endif %}</span>
-      <span class="k">Insured:</span><span>{% if order.insurance %}✓ €{{ order.insurance|floatformat:2 }} <span class="tag">Customer requested</span>{% else %}–{% endif %}</span>
-      <span class="k">Weight:</span><span>{% if weight %}{{ weight|floatformat:2 }} g{% else %}–{% endif %}</span>
-      <span class="k">Track & trace:</span><span>{% for s in shipments %}{{ s.carrier }} {{ s.tracking_number|default:"–" }}{% if s.weight_g %} · {{ s.weight_g }} g{% endif %}{% if s.shipped_at %} · {{ s.shipped_at|date:"d/m" }}{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</span>
+      <span class="k">{% translate "Method:" %}</span><span>{% if order.shipping_method %}{% carrier_badge order %}<br><span class="small muted">{{ order.shipping_method }}</span>{% else %}–{% endif %}</span>
+      <span class="k">{% translate "Ship to:" %}</span><span>{% with a=order.shipping_address %}{% if a %}{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}<br>{{ a.country.name|default:a.country_id }}{% if order.is_pickup and order.pickup_point_id %}<br><span class="small muted">{% blocktranslate with pickup_point_id=order.pickup_point_id %}Point {{ pickup_point_id }}{% endblocktranslate %}</span>{% endif %}{% elif order.needs_pickup_point %}<span style="color:var(--warn)"><b>{% translate "Pick-up point not known yet." %}</b> {% translate "Ask the buyer which one, then fill it in below." %}</span>{% else %}–{% endif %}{% endwith %}
+        {% if order.pickup_point_address %}<br><span class="small muted">{% blocktranslate with pickup_point_id=order.pickup_point_id pickup_point_address=order.pickup_point_address %}Pickup point {{ pickup_point_id }}: {{ pickup_point_address }}{% endblocktranslate %}</span>{% endif %}</span>
+      <span class="k">{% translate "Insured:" %}</span><span>{% if order.insurance %}✓ €{{ order.insurance|floatformat:2 }} <span class="tag">{% translate "Customer requested" %}</span>{% else %}–{% endif %}</span>
+      <span class="k">{% translate "Weight:" %}</span><span>{% if weight %}{{ weight|floatformat:2 }} g{% else %}–{% endif %}</span>
+      <span class="k">{% translate "Track & trace:" %}</span><span>{% for s in shipments %}{{ s.carrier }} {{ s.tracking_number|default:"–" }}{% if s.weight_g %} · {{ s.weight_g }} g{% endif %}{% if s.shipped_at %} · {{ s.shipped_at|date:"d/m" }}{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</span>
     </div>
     {% if order.is_pickup %}
-    <details style="margin-top:12px" {% if order.needs_pickup_point %}open{% endif %}><summary class="small" style="cursor:pointer">{% if order.needs_pickup_point %}Fill in the pick-up point{% else %}Change the pick-up point{% endif %}</summary>
+    <details style="margin-top:12px" {% if order.needs_pickup_point %}open{% endif %}><summary class="small" style="cursor:pointer">{% if order.needs_pickup_point %}{% translate "Fill in the pick-up point" %}{% else %}{% translate "Change the pick-up point" %}{% endif %}</summary>
     <form method="post" action="{% url 'sales:order_action' order.pk %}" class="pickupf">{% csrf_token %}
-      <input type="text" name="point_id" placeholder="Point number" value="{{ order.pickup_point_id }}" maxlength="60" aria-label="Point number">
-      <input type="text" name="point_name" placeholder="Point name" value="{{ order.shipping_address.company }}" maxlength="200" required aria-label="Point name">
-      <input type="text" name="line1" placeholder="Street and number" value="{{ order.shipping_address.line1 }}" maxlength="200" required class="wide" aria-label="Street">
-      <input type="text" name="postal_code" placeholder="Postcode" value="{{ order.shipping_address.postal_code }}" maxlength="20" required aria-label="Postcode">
-      <input type="text" name="city" placeholder="City" value="{{ order.shipping_address.city }}" maxlength="100" required aria-label="City">
-      <input type="text" name="country" placeholder="Country (BE)" value="{{ order.country_code }}" maxlength="2" required aria-label="Country code">
-      <button class="btn primary" name="action" value="set_pickup">Save pick-up point</button>
+      <input type="text" name="point_id" placeholder="{% translate "Point number" %}" value="{{ order.pickup_point_id }}" maxlength="60" aria-label="Point number">
+      <input type="text" name="point_name" placeholder="{% translate "Point name" %}" value="{{ order.shipping_address.company }}" maxlength="200" required aria-label="Point name">
+      <input type="text" name="line1" placeholder="{% translate "Street and number" %}" value="{{ order.shipping_address.line1 }}" maxlength="200" required class="wide" aria-label="Street">
+      <input type="text" name="postal_code" placeholder="{% translate "Postcode" %}" value="{{ order.shipping_address.postal_code }}" maxlength="20" required aria-label="Postcode">
+      <input type="text" name="city" placeholder="{% translate "City" %}" value="{{ order.shipping_address.city }}" maxlength="100" required aria-label="City">
+      <input type="text" name="country" placeholder="{% translate "Country (BE)" %}" value="{{ order.country_code }}" maxlength="2" required aria-label="Country code">
+      <button class="btn primary" name="action" value="set_pickup">{% translate "Save pick-up point" %}</button>
     </form></details>{% endif %}
     {% if order.status == S.PACKED %}
     <form id="shipform" method="post" action="{% url 'sales:order_action' order.pk %}" style="display:grid;gap:8px;margin-top:14px">{% csrf_token %}
-      <input type="text" name="carrier" placeholder="Carrier (bpost, PostNL, Mondial Relay…)">
-      <input type="text" name="tracking" placeholder="Track & trace">
-      <input type="number" name="weight_g" placeholder="Weight (g)" inputmode="numeric" min="0" value="{{ weight|floatformat:0 }}">
-      <button class="btn primary" name="action" value="ship">Mark as shipped</button></form>{% endif %}
+      <input type="text" name="carrier" placeholder="{% translate "Carrier (bpost, PostNL, Mondial Relay…)" %}">
+      <input type="text" name="tracking" placeholder="{% translate "Track & trace" %}">
+      <input type="number" name="weight_g" placeholder="{% translate "Weight (g)" %}" inputmode="numeric" min="0" value="{{ weight|floatformat:0 }}">
+      <button class="btn primary" name="action" value="ship">{% translate "Mark as shipped" %}</button></form>{% endif %}
   </div>
 
-  <div class="card"><h3>Order summary</h3>
+  <div class="card"><h3>{% translate "Order summary" %}</h3>
     <div class="kv">
-      <span class="k">Method:</span><span>{{ order.payment_method|default:"–" }} {% if order.payment_state == "paid" %}<span class="tag">Paid</span>{% elif order.payment_state == "partial" %}<span class="tag" style="background:var(--warn)">Partially paid</span>{% else %}<span class="tag" style="background:var(--line);color:var(--text)">Unpaid</span>{% endif %}</span>
-      <span class="k">Subtotal:</span><span>{{ order.subtotal|floatformat:2 }}</span>
-      {% if order.shipping %}<span class="k">Shipping:</span><span>{{ order.shipping|floatformat:2 }}</span>{% endif %}
-      {% if order.insurance %}<span class="k">Insurance:</span><span>{{ order.insurance|floatformat:2 }}</span>{% endif %}
-      {% if order.surcharge %}<span class="k">Extra:</span><span>{{ order.surcharge|floatformat:2 }}</span>{% endif %}
-      {% if order.discount %}<span class="k">Discount:</span><span>−{{ order.discount|floatformat:2 }}</span>{% endif %}
+      <span class="k">{% translate "Method:" %}</span><span>{{ order.payment_method|default:"–" }} {% if order.payment_state == "paid" %}<span class="tag">{% translate "Paid" %}</span>{% elif order.payment_state == "partial" %}<span class="tag" style="background:var(--warn)">{% translate "Partially paid" %}</span>{% else %}<span class="tag" style="background:var(--line);color:var(--text)">{% translate "Unpaid" %}</span>{% endif %}</span>
+      <span class="k">{% translate "Subtotal:" %}</span><span>{{ order.subtotal|floatformat:2 }}</span>
+      {% if order.shipping %}<span class="k">{% translate "Shipping:" %}</span><span>{{ order.shipping|floatformat:2 }}</span>{% endif %}
+      {% if order.insurance %}<span class="k">{% translate "Insurance:" %}</span><span>{{ order.insurance|floatformat:2 }}</span>{% endif %}
+      {% if order.surcharge %}<span class="k">{% translate "Extra:" %}</span><span>{{ order.surcharge|floatformat:2 }}</span>{% endif %}
+      {% if order.discount %}<span class="k">{% translate "Discount:" %}</span><span>−{{ order.discount|floatformat:2 }}</span>{% endif %}
       {% if order.vat_amount %}<span class="k">VAT:</span><span>{{ order.vat_amount|floatformat:2 }}</span>{% endif %}
-      <span class="k"><b>Total:</b>{% if order.vat_treatment == "standard" %} <span class="vat">incl. VAT</span>{% endif %}</span><span><b>{% if order.currency == "EUR" %}€{% endif %}{{ order.grand_total|floatformat:2 }}{% if order.currency != "EUR" %} {{ order.currency }}{% endif %}</b></span>
-      {% for p in order.payments.all %}<span class="k">{% if forloop.first %}Payments:{% endif %}</span><span>{{ p.amount|floatformat:2 }} · {{ p.method|default:p.provider }} · {{ p.paid_at|date:"d/m/Y" }}{% if p.batch and batches|length > 1 %} · batch {{ p.batch }}{% endif %}</span>{% endfor %}
-      {% if order.payment_state == "partial" %}<span class="k" style="color:var(--warn)"><b>Outstanding:</b></span><span style="color:var(--warn)"><b>{{ order.outstanding|floatformat:2 }}</b></span>{% endif %}
+      <span class="k"><b>{% translate "Total:" %}</b>{% if order.vat_treatment == "standard" %} <span class="vat">{% translate "incl. VAT" %}</span>{% endif %}</span><span><b>{% if order.currency == "EUR" %}€{% endif %}{{ order.grand_total|floatformat:2 }}{% if order.currency != "EUR" %} {{ order.currency }}{% endif %}</b></span>
+      {% for p in order.payments.all %}<span class="k">{% if forloop.first %}{% translate "Payments:" %}{% endif %}</span><span>{{ p.amount|floatformat:2 }} · {{ p.method|default:p.provider }} · {{ p.paid_at|date:"d/m/Y" }}{% if p.batch and batches|length > 1 %} · {% blocktranslate with batch=p.batch %}batch {{ batch }}{% endblocktranslate %}{% endif %}</span>{% endfor %}
+      {% if order.payment_state == "partial" %}<span class="k" style="color:var(--warn)"><b>{% translate "Outstanding:" %}</b></span><span style="color:var(--warn)"><b>{{ order.outstanding|floatformat:2 }}</b></span>{% endif %}
     </div>
     {% include "sales/_stats.html" with s=summary uid="ord" order_s=None %}
-    {% if order.payment_state != "paid" %}<button type="button" class="btn" style="margin-top:12px" onclick="openPay()">Mark as paid…</button>{% endif %}
+    {% if order.payment_state != "paid" %}<button type="button" class="btn" style="margin-top:12px" onclick="openPay()">{% translate "Mark as paid…" %}</button>{% endif %}
   </div>
 </div>
 
-<div class="card msgs" id="notes"><div class="mhead"><h3>Messages &amp; notes</h3>
-  <button type="button" class="plus" title="Add an internal note" onclick="document.getElementById('addnote').toggleAttribute('hidden');document.querySelector('#addnote textarea').focus()">+</button></div>
+<div class="card msgs" id="notes"><div class="mhead"><h3>{% translate "Messages &amp; notes" %}</h3>
+  <button type="button" class="plus" title="{% translate "Add an internal note" %}" onclick="document.getElementById('addnote').toggleAttribute('hidden');document.querySelector('#addnote textarea').focus()">+</button></div>
   <form method="post" action="{% url 'sales:order_action' order.pk %}" id="addnote" {% if notes or order.buyer_note %}hidden{% endif %}>{% csrf_token %}
-    <textarea name="note" rows="3" placeholder="Internal note, e.g. pack each batch in a separate bag. Only you see it, also while picking." required></textarea>
-    <button class="btn primary" name="action" value="add_note">Add note</button></form>
-  {% if order.buyer_note %}<details class="msg buyer" open><summary><span class="ic">✉</span><b>{{ order.buyer_name|default:"Buyer" }}</b> <span class="tag2">Note with the order</span>
+    <textarea name="note" rows="3" placeholder="{% translate "Internal note, e.g. pack each batch in a separate bag. Only you see it, also while picking." %}" required></textarea>
+    <button class="btn primary" name="action" value="add_note">{% translate "Add note" %}</button></form>
+  {% if order.buyer_note %}<details class="msg buyer" open><summary><span class="ic">✉</span><b>{{ order.buyer_name|default:"Buyer" }}</b> <span class="tag2">{% translate "Note with the order" %}</span>
     <span class="pv">— {{ order.buyer_note|truncatechars:120 }}</span><span class="dt">{{ order.ordered_at|date:"d M Y" }}</span></summary><div class="body">{{ order.buyer_note|linebreaksbr }}</div></details>{% endif %}
   {% for m in notes %}<details class="msg {{ m.kind }}" {% if m.kind == "internal" %}open{% endif %}><summary>
     <span class="ic">{% if m.kind == "internal" %}📝{% elif m.kind == "feedback" %}★{% else %}💬{% endif %}</span>
-    <b>{% if m.kind == "feedback" %}Feedback{% else %}{{ m.author|default:m.get_kind_display }}{% endif %}</b>{% if m.kind == "internal" %} <span class="tag2">Internal</span>{% endif %}
+    <b>{% if m.kind == "feedback" %}{% translate "Feedback" %}{% else %}{{ m.author|default:m.get_kind_display }}{% endif %}</b>{% if m.kind == "internal" %} <span class="tag2">{% translate "Internal" %}</span>{% endif %}
     <span class="pv">— {% if m.subject and m.kind != "feedback" %}{{ m.subject }}: {% endif %}{{ m.body|striptags|truncatechars:120 }}</span><span class="dt">{{ m.at|date:"d M Y" }}</span></summary>
-    <div class="body">{% if m.kind == "feedback" %}<b>{{ m.subject }}</b> from {{ m.author }}<br>{% elif m.subject %}<b>{{ m.subject }}</b><br>{% endif %}{{ m.body|linebreaksbr }}
+    <div class="body">{% if m.kind == "feedback" %}<b>{{ m.subject }}</b> {% blocktranslate with author=m.author %}from {{ author }}{% endblocktranslate %}<br>{% elif m.subject %}<b>{{ m.subject }}</b><br>{% endif %}{{ m.body|linebreaksbr }}
       {% if m.kind == "internal" %}<form method="post" action="{% url 'sales:order_action' order.pk %}" class="del">{% csrf_token %}<input type="hidden" name="note_id" value="{{ m.pk }}">
-        <button class="linkbtn" name="action" value="delete_note" onclick="return confirm('Remove this note?')">Remove note</button></form>{% endif %}</div></details>
+        <button class="linkbtn" name="action" value="delete_note" onclick="return confirm('Remove this note?')">{% translate "Remove note" %}</button></form>{% endif %}</div></details>
   {% endfor %}
-  {% if order.seller_remarks %}<p class="small muted" style="margin:10px 0 0">Remarks on {{ order.channel }}: {{ order.seller_remarks }}</p>{% endif %}
-  {% if not notes and not order.buyer_note and not order.seller_remarks %}<p class="small muted">No messages yet. Messages from {{ order.channel }} appear here after the next import or "Pull changes".</p>{% endif %}
+  {% if order.seller_remarks %}<p class="small muted" style="margin:10px 0 0">{% blocktranslate with channel=order.channel seller_remarks=order.seller_remarks %}Remarks on {{ channel }}: {{ seller_remarks }}{% endblocktranslate %}</p>{% endif %}
+  {% if not notes and not order.buyer_note and not order.seller_remarks %}<p class="small muted">{% blocktranslate with channel=order.channel %}No messages yet. Messages from {{ channel }} appear here after the next import or "Pull changes".{% endblocktranslate %}</p>{% endif %}
 </div>
 
 {% for bt in batches %}
-<details class="card batch" open><summary><h3 style="display:inline">Batch {{ bt.n }}</h3> <span class="count">{{ bt.rows|length }}</span>
-  <span class="small muted">{{ bt.summary.items.2 }} item{{ bt.summary.items.2|pluralize }} · new {{ bt.summary.items.0 }} · used {{ bt.summary.items.1 }}</span>
-  {% if batches|length > 1 and bt.part %}{% if bt.part.outstanding > 0 %}<span class="tag" style="background:{% if bt.part.paid > 0 %}var(--warn){% else %}var(--line);color:var(--text){% endif %}">{% if bt.part.paid > 0 %}{{ bt.part.outstanding|floatformat:2 }} outstanding{% else %}Unpaid {{ bt.part.due|floatformat:2 }}{% endif %}</span>
-    <button type="button" class="btn soft" style="padding:2px 10px" onclick="event.preventDefault();openPay({{ bt.n }})">Mark as paid</button>{% else %}<span class="tag">Paid</span>{% endif %}{% endif %}</summary>
+<details class="card batch" open><summary><h3 style="display:inline">{% blocktranslate with n=bt.n %}Batch {{ n }}{% endblocktranslate %}</h3> <span class="count">{{ bt.rows|length }}</span>
+  <span class="small muted">{% blocktranslate count counter=bt.summary.items.2|count_of with value=bt.summary.items.0 value2=bt.summary.items.1 %}{{ counter }} item · new {{ value }} · used {{ value2 }}{% plural %}{{ counter }} items · new {{ value }} · used {{ value2 }}{% endblocktranslate %}</span>
+  {% if batches|length > 1 and bt.part %}{% if bt.part.outstanding > 0 %}<span class="tag" style="background:{% if bt.part.paid > 0 %}var(--warn){% else %}var(--line);color:var(--text){% endif %}">{% if bt.part.paid > 0 %}{% blocktranslate with outstanding=bt.part.outstanding|floatformat:2 %}{{ outstanding }} outstanding{% endblocktranslate %}{% else %}{% blocktranslate with due=bt.part.due|floatformat:2 %}Unpaid {{ due }}{% endblocktranslate %}{% endif %}</span>
+    <button type="button" class="btn soft" style="padding:2px 10px" onclick="event.preventDefault();openPay({{ bt.n }})">{% translate "Mark as paid" %}</button>{% else %}<span class="tag">{% translate "Paid" %}</span>{% endif %}{% endif %}</summary>
 <div style="overflow-x:auto"><table class="items">
-  <tr><th></th><th>Item</th><th class="hide-sm">Colour</th><th>Condition</th><th class="num">P / Q</th><th class="num hide-sm">Qty left</th><th class="hide-sm">Location</th><th class="num">Price</th></tr>
+  <tr><th></th><th>{% translate "Item" %}</th><th class="hide-sm">{% translate "Colour" %}</th><th>{% translate "Condition" %}</th><th class="num">{% translate "P / Q" %}</th><th class="num hide-sm">{% translate "Qty left" %}</th><th class="hide-sm">{% translate "Location" %}</th><th class="num">{% translate "Price" %}</th></tr>
   {% for l, d, left in bt.rows %}<tr>
     <td>{% if d.image %}<img src="{{ d.image }}" alt="" loading="lazy">{% endif %}</td>
-    <td>{% if l.lot_id %}{{ l.lot.item.get_item_type_display }} {{ d.item }}<div class="nm">{{ d.name }}{% if l.remote.added_by %} · <span style="color:var(--accent)">added by {{ l.remote.added_by }}</span>{% endif %}</div>
-        {% else %}<b>{{ l.description }}</b><div class="nm">{% if l.remote_label %}{{ l.remote_label }} · {% endif %}<span style="color:var(--warn)">not linked to our stock</span></div>{% endif %}</td>
+    <td>{% if l.lot_id %}{{ l.lot.item.get_item_type_display }} {{ d.item }}<div class="nm">{{ d.name }}{% if l.remote.added_by %} · <span style="color:var(--accent)">{% blocktranslate with added_by=l.remote.added_by %}added by {{ added_by }}{% endblocktranslate %}</span>{% endif %}</div>
+        {% else %}<b>{{ l.description }}</b><div class="nm">{% if l.remote_label %}{{ l.remote_label }} · {% endif %}<span style="color:var(--warn)">{% translate "not linked to our stock" %}</span></div>{% endif %}</td>
     <td class="hide-sm">{% if l.lot_id and l.lot.color_id %}<span class="colp" style="background:#{{ l.lot.color.rgb|default:'cccccc' }};color:{% if l.lot.color.rgb|is_dark %}#fff{% else %}#1d2430{% endif %}">{{ l.lot.color.name }}</span>{% endif %}</td>
-    <td class="cond-{% if l.lot_id %}{{ l.lot.condition }}{% else %}{{ l.remote.condition }}{% endif %}">{{ d.condition|default:"" }}{% if not l.lot_id and l.remote.condition %}{% if l.remote.condition == "N" %}New{% else %}Used{% endif %}{% endif %}</td>
+    <td class="cond-{% if l.lot_id %}{{ l.lot.condition }}{% else %}{{ l.remote.condition }}{% endif %}">{{ d.condition|default:"" }}{% if not l.lot_id and l.remote.condition %}{% if l.remote.condition == "N" %}{% translate "New" %}{% else %}{% translate "Used" %}{% endif %}{% endif %}</td>
     <td class="num">{% if l.lot_id %}<span class="pq {% if l.picked_quantity >= l.quantity %}done{% elif l.short_picked %}short{% endif %}">{{ l.picked_quantity }} / {{ l.quantity }}</span>{% else %}{{ l.quantity }}{% endif %}</td>
     <td class="num hide-sm">{{ left|default_if_none:"–" }}</td>
     <td class="hide-sm">{% if l.lot_id %}{{ d.bins }}{% else %}–{% endif %}</td>
@@ -248,51 +248,51 @@
 {% if batches|length > 1 %}{% include "sales/_stats.html" with s=bt.summary uid=bt.n order_s=summary %}{% else %}{% include "sales/_stats.html" with s=bt.summary uid=bt.n order_s=None %}{% endif %}
 </details>
 {% endfor %}
-<p class="small muted">P / Q: picked / ordered. Qty left: units of that lot in stock. Location: where the lot is stored.</p>
+<p class="small muted">{% translate "P / Q: picked / ordered. Qty left: units of that lot in stock. Location: where the lot is stored." %}</p>
 
-<details class="card" id="add" {% if find %}open{% endif %}><summary><h3 style="display:inline">Add items</h3> <span class="small muted">e.g. extra parts the buyer asked for by email</span></summary>
+<details class="card" id="add" {% if find %}open{% endif %}><summary><h3 style="display:inline">{% translate "Add items" %}</h3> <span class="small muted">{% translate "e.g. extra parts the buyer asked for by email" %}</span></summary>
   <form method="get" action="#add" class="inline" style="display:flex;gap:8px;margin:12px 0">
     <input type="search" name="find" value="{{ find }}" placeholder="Item number or name (3001, Brick 2 x 4)" style="flex:1">
-    <button class="btn">Search stock</button></form>
-  {% if find and not found %}<p class="muted">No lot in stock matches "{{ find }}".</p>{% endif %}
+    <button class="btn">{% translate "Search stock" %}</button></form>
+  {% if find and not found %}<p class="muted">{% blocktranslate with find=find %}No lot in stock matches "{{ find }}".{% endblocktranslate %}</p>{% endif %}
   {% for lot in found %}
   <form method="post" action="{% url 'sales:order_action' order.pk %}" class="addrow">{% csrf_token %}
     <input type="hidden" name="lot" value="{{ lot.pk }}">
-    <span><b>{{ lot.item.number }}</b> {{ lot.item.name }}<br><span class="small muted">{% if lot.color_id %}{{ lot.color.name }} · {% endif %}{{ lot.get_condition_display }} · {{ lot.q }} in stock</span></span>
+    <span><b>{{ lot.item.number }}</b> {{ lot.item.name }}<br><span class="small muted">{% if lot.color_id %}{{ lot.color.name }} · {% endif %}{% blocktranslate with get_condition_display=lot.get_condition_display q=lot.q %}{{ get_condition_display }} · {{ q }} in stock{% endblocktranslate %}</span></span>
     <input type="number" name="quantity" value="1" min="1" max="{{ lot.q }}" inputmode="numeric" style="width:80px" aria-label="Quantity">
     <input type="text" name="price" value="{{ lot.price|floatformat:2 }}" inputmode="decimal" style="width:90px" aria-label="Unit price">
-    <select name="batch" aria-label="Batch">{% for bt in batches %}<option value="{{ bt.n }}">Batch {{ bt.n }}</option>{% endfor %}
-      <option value="{{ next_batch }}" selected>New batch {{ next_batch }}</option></select>
-    <button class="btn soft" name="action" value="add_item">Add</button></form>
+    <select name="batch" aria-label="{% translate "Batch" %}">{% for bt in batches %}<option value="{{ bt.n }}">{% blocktranslate with n=bt.n %}Batch {{ n }}{% endblocktranslate %}</option>{% endfor %}
+      <option value="{{ next_batch }}" selected>{% blocktranslate with next_batch=next_batch %}New batch {{ next_batch }}{% endblocktranslate %}</option></select>
+    <button class="btn soft" name="action" value="add_item">{% translate "Add" %}</button></form>
   {% endfor %}
-  <p class="small muted">Adding here only changes BeSync: add the items on {{ order.channel }} too so the buyer is charged.</p>
+  <p class="small muted">{% blocktranslate with channel=order.channel %}Adding here only changes BeSync: add the items on {{ channel }} too so the buyer is charged.{% endblocktranslate %}</p>
 </details>
 </div></div>
 <dialog id="paydlg"><form method="post" action="{% url 'sales:order_action' order.pk %}">{% csrf_token %}
-  <div class="dhead"><h3>Mark as paid</h3><button type="button" class="x" onclick="paydlg.close()" aria-label="Close">✕</button></div>
+  <div class="dhead"><h3>{% translate "Mark as paid" %}</h3><button type="button" class="x" onclick="paydlg.close()" aria-label="{% translate "Close" %}">✕</button></div>
   <div class="dbody">
-    <div class="center"><div id="payref">Order #{{ order.channel_order_ref|default:order.number }}</div>
+    <div class="center"><div id="payref">{% blocktranslate with channel_order_ref=order.channel_order_ref|default:order.number %}Order #{{ channel_order_ref }}{% endblocktranslate %}</div>
       <div class="big"><span>{% if order.currency == "EUR" %}€{% endif %}</span><span id="paybig">{{ order.outstanding|floatformat:2 }}</span>{% if order.currency != "EUR" %} {{ order.currency }}{% endif %}</div>
       <div class="small muted" id="payof"></div></div>
     <div class="box">
-      {% if parts|length > 1 %}<label>Which part:</label>
+      {% if parts|length > 1 %}<label>{% translate "Which part:" %}</label>
       <select name="batch" id="paybatch" onchange="pickPart()">
-        <option value="" data-left="{{ order.outstanding|floatformat:'2u' }}" data-due="{{ order.grand_total|floatformat:'2u' }}" data-ref="Order #{{ order.channel_order_ref|default:order.number }}">Whole order · {{ order.outstanding|floatformat:2 }} left</option>
-        {% for p in parts %}<option value="{{ p.n }}" data-left="{{ p.outstanding|floatformat:'2u' }}" data-due="{{ p.due|floatformat:'2u' }}" data-ref="Batch {{ p.n }} · #{{ order.channel_order_ref|default:order.number }}.{{ p.n }}" {% if not p.outstanding %}disabled{% endif %}>Batch {{ p.n }} · {% if p.outstanding %}{{ p.outstanding|floatformat:2 }} left{% else %}paid{% endif %}</option>{% endfor %}
+        <option value="" data-left="{{ order.outstanding|floatformat:'2u' }}" data-due="{{ order.grand_total|floatformat:'2u' }}" data-ref="Order #{{ order.channel_order_ref|default:order.number }}">{% blocktranslate with outstanding=order.outstanding|floatformat:2 %}Whole order · {{ outstanding }} left{% endblocktranslate %}</option>
+        {% for p in parts %}<option value="{{ p.n }}" data-left="{{ p.outstanding|floatformat:'2u' }}" data-due="{{ p.due|floatformat:'2u' }}" data-ref="Batch {{ p.n }} · #{{ order.channel_order_ref|default:order.number }}.{{ p.n }}" {% if not p.outstanding %}disabled{% endif %}>{% blocktranslate with n=p.n %}Batch {{ n }}{% endblocktranslate %} · {% if p.outstanding %}{% blocktranslate with outstanding=p.outstanding|floatformat:2 %}{{ outstanding }} left{% endblocktranslate %}{% else %}{% translate "paid" %}{% endif %}</option>{% endfor %}
       </select>{% endif %}
-      <label for="payamt">Amount paid:</label>
+      <label for="payamt">{% translate "Amount paid:" %}</label>
       <input type="text" name="amount" id="payamt" inputmode="decimal" value="{{ order.outstanding|floatformat:'2u' }}" oninput="showLeft()">
-      <label for="paymethod">Payment method:</label>
+      <label for="paymethod">{% translate "Payment method:" %}</label>
       <select name="method" id="paymethod">
         {% if order.payment_method and order.payment_method not in methods %}<option selected>{{ order.payment_method }}</option>{% endif %}
         {% for m in methods %}<option {% if m == order.payment_method %}selected{% endif %}>{{ m }}</option>{% endfor %}
       </select>
-      <label for="paydate">Date:</label>
+      <label for="paydate">{% translate "Date:" %}</label>
       <input type="date" name="date" id="paydate" value="{% now 'Y-m-d' %}">
     </div>
   </div>
-  <div class="dfoot"><button type="button" class="btn" onclick="paydlg.close()">Cancel</button>
-    <button class="btn primary" name="action" value="paid">Save</button></div>
+  <div class="dfoot"><button type="button" class="btn" onclick="paydlg.close()">{% translate "Cancel" %}</button>
+    <button class="btn primary" name="action" value="paid">{% translate "Save" %}</button></div>
 </form></dialog>
 <script>
 const paydlg = document.getElementById("paydlg"), paybatch = document.getElementById("paybatch");

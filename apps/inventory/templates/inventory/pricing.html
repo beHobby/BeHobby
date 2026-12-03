@@ -1,7 +1,7 @@
-{% extends "sales/base.html" %}
+{% extends "sales/base.html" %}{% load i18n %}
 {% load sales_tags %}
-{% block title %}Price formula · Settings{% endblock %}
-{% block header %}<h1>Settings</h1>{% endblock %}
+{% block title %}{% translate "Price formula · Settings" %}{% endblock %}
+{% block header %}<h1>{% translate "Settings" %}</h1>{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
   .ttabs { display:flex; gap:4px; margin:6px 0 12px; padding:5px; background:#fff; border:2px solid var(--ink); border-radius:var(--brick-sm); overflow-x:auto; box-shadow:3px 3px 0 rgba(26,26,34,.12); }
   .ttabs a { flex:1; text-align:center; padding:8px 14px; border-radius:8px; color:var(--ink); font-family:var(--title); font-weight:500; font-size:16px; white-space:nowrap; }
@@ -31,25 +31,25 @@
 </style>{% endblock %}
 {% block content %}
 {% include "sales/_settings_tabs.html" with active="formula" %}
-<div class="phead"><div class="t"><h2>Price formula</h2>
-  <p class="muted">BrickLink {{ market_label }} sales of the last 6 months, adjusted to the months of stock on the market: overstock goes below the market, fast sellers above it.</p></div>
-  <a class="btn" href="#formula">Edit the formula ↓</a></div>
+<div class="phead"><div class="t"><h2>{% translate "Price formula" %}</h2>
+  <p class="muted">{% blocktranslate with market_label=market_label %}BrickLink {{ market_label }} sales of the last 6 months, adjusted to the months of stock on the market: overstock goes below the market, fast sellers above it.{% endblocktranslate %}</p></div>
+  <a class="btn" href="#formula">{% translate "Edit the formula" %} ↓</a></div>
 
 
 <div class="stats">
-  <div class="card"><b>{{ n_changes|floatformat:"g" }}</b><span>lots get a new price</span></div>
-  <div class="card"><b class="up">{{ n_up|floatformat:"g" }}</b><span>go up</span></div>
-  <div class="card"><b class="down">{{ n_down|floatformat:"g" }}</b><span>go down</span></div>
-  <div class="card"><b>€{{ value_new|floatformat:"2g" }}</b><span>stock value of those lots, now €{{ value_now|floatformat:"2g" }} <span class="vat">incl. VAT</span></span></div>
-  <div class="card"><b>{{ waiting|floatformat:"g" }}</b><span>waiting for BrickLink data{% if todo %} · about {{ nights }} night{{ nights|pluralize }} to fetch{% endif %}</span></div>
+  <div class="card"><b>{{ n_changes|floatformat:"g" }}</b><span>{% translate "lots get a new price" %}</span></div>
+  <div class="card"><b class="up">{{ n_up|floatformat:"g" }}</b><span>{% translate "go up" %}</span></div>
+  <div class="card"><b class="down">{{ n_down|floatformat:"g" }}</b><span>{% translate "go down" %}</span></div>
+  <div class="card"><b>€{{ value_new|floatformat:"2g" }}</b><span>{% blocktranslate with value_now=value_now|floatformat:"2g" %}stock value of those lots, now €{{ value_now }}{% endblocktranslate %} <span class="vat">{% translate "incl. VAT" %}</span></span></div>
+  <div class="card"><b>{{ waiting|floatformat:"g" }}</b><span>{% translate "waiting for BrickLink data" %}{% if todo %} · {% blocktranslate count counter=nights|count_of %}about {{ counter }} night to fetch{% plural %}about {{ counter }} nights to fetch{% endblocktranslate %}{% endif %}</span></div>
 </div>
 
 <div class="actions">
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="apply">
-    <button class="btn primary" {% if not own %}disabled title="No lot BeSync manages has a new price"{% endif %}>Apply to {{ own|floatformat:"g" }} BeSync lot{{ own|pluralize }}</button>
-    <label class="small" title="Inventory › Backups: restore the old prices if you change your mind"><input type="checkbox" name="backup" value="1" checked> Make a backup first</label></form>
-  {% if bricqer %}<a class="btn" href="?export=bricqer">Download {{ bricqer|floatformat:"g" }} new prices for Bricqer (CSV)</a>{% endif %}
-  <span class="small muted">{% if bricqer %}Bricqer still prices {{ bricqer|floatformat:"g" }} of these lots until the switch-over, so BeSync leaves them alone. The CSV has their new Bricqer price (before Bricqer's 10%).{% endif %}</span>
+    <button class="btn primary" {% if not own %}disabled title="No lot BeSync manages has a new price"{% endif %}>{% blocktranslate count counter=own|count_of with own=own|floatformat:"g" %}Apply to {{ own }} BeSync lot{% plural %}Apply to {{ own }} BeSync lots{% endblocktranslate %}</button>
+    <label class="small" title="{% translate "Inventory › Backups: restore the old prices if you change your mind" %}"><input type="checkbox" name="backup" value="1" checked> {% translate "Make a backup first" %}</label></form>
+  {% if bricqer %}<a class="btn" href="?export=bricqer">{% blocktranslate with bricqer=bricqer|floatformat:"g" %}Download {{ bricqer }} new prices for Bricqer (CSV){% endblocktranslate %}</a>{% endif %}
+  <span class="small muted">{% if bricqer %}{% blocktranslate with bricqer=bricqer|floatformat:"g" %}Bricqer still prices {{ bricqer }} of these lots until the switch-over, so BeSync leaves them alone. The CSV has their new Bricqer price (before Bricqer's 10%).{% endblocktranslate %}{% endif %}</span>
 </div>
 
 <nav class="ttabs">{% for k, label, n in tabs %}<a href="?tab={{ k }}{% if kind %}&type={{ kind }}{% endif %}" {% if k == tab %}class="on"{% endif %}>{{ label }} <span>({{ n|floatformat:"g" }})</span></a>{% endfor %}</nav>
@@ -57,9 +57,9 @@
   <select name="type" onchange="this.form.submit()" {% if kind %}class="on"{% endif %}>{% for v, l in types %}<option value="{{ v }}" {% if v == kind %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
 
 <div class="tablecard">
-  <div class="prow head"><span></span><span>Item</span><span>Cond.</span><span class="num">Qty</span>
-    <span class="num">Now <span class="vat">incl. VAT</span></span><span class="num">Formula <span class="vat">incl. VAT</span></span><span class="num">Change</span>
-    <span class="num">Stock</span><span>Based on</span></div>
+  <div class="prow head"><span></span><span>{% translate "Item" %}</span><span>{% translate "Cond." %}</span><span class="num">{% translate "Qty" %}</span>
+    <span class="num">{% translate "Now" %} <span class="vat">{% translate "incl. VAT" %}</span></span><span class="num">{% translate "Formula" %} <span class="vat">{% translate "incl. VAT" %}</span></span><span class="num">{% translate "Change" %}</span>
+    <span class="num">{% translate "Stock" %}</span><span>{% translate "Based on" %}</span></div>
   {% for s in page %}<a class="prow" href="{% url 'inventory:lot' s.lot.pk %}">
     <span class="img">{% if s.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ s.image }}" alt="" loading="lazy">{% endif %}</span>
     <span class="it"><span class="nm">{{ s.lot.item.name|default:"–" }}</span><span class="sub">{{ s.lot.item.item_type }} {{ s.lot.item.number }}{% if s.lot.item.item_type == "P" %} · {{ s.lot.color.name }}{% endif %}{% if s.lot.managed_by == "bricqer" %} · <span class="tag">Bricqer</span>{% endif %}</span></span>
@@ -68,33 +68,33 @@
     <span class="cur num">€{{ s.lot.price|floatformat:2 }}</span>
     <span class="num new">{% if s.price is not None %}€{{ s.price|floatformat:2 }}{% else %}–{% endif %}</span>
     <span class="num {% if s.change_pct is not None and s.change_pct < 0 %}neg{% elif s.change_pct %}pos{% endif %}">{% if s.change_pct is not None %}{% if s.change_pct > 0 %}+{% endif %}{{ s.change_pct|floatformat:0 }}%{% else %}–{% endif %}</span>
-    <span class="mo num">{% if s.months is not None %}{{ s.months|floatformat:0 }} mo{% else %}–{% endif %}</span>
-    <span class="note">{% if s.skipped %}{{ s.skipped|capfirst }}{% if s.guide %} ({{ s.guide.times_sold }} sale{{ s.guide.times_sold|pluralize }}){% endif %}{% else %}€{{ s.base|floatformat:2 }} avg × {% if s.percent >= 0 %}+{% endif %}{{ s.percent|floatformat:0 }}% · {{ s.guide.times_sold }} sales{% if not s.guide.market %} · worldwide{% endif %}{% if s.floor %} · <b>floor: {{ s.floor }}</b>{% endif %}{% endif %}</span>
-  </a>{% empty %}<p class="muted" style="padding:20px;text-align:center">{% if waiting and not n_changes %}No suggestions yet: the formula needs BrickLink price guide data, which is fetched each night.{% else %}Nothing here.{% endif %}</p>{% endfor %}
+    <span class="mo num">{% if s.months is not None %}{% blocktranslate with months=s.months|floatformat:0 %}{{ months }} mo{% endblocktranslate %}{% else %}–{% endif %}</span>
+    <span class="note">{% if s.skipped %}{{ s.skipped|capfirst }}{% if s.guide %} {% blocktranslate count counter=s.guide.times_sold|count_of %}({{ counter }} sale){% plural %}({{ counter }} sales){% endblocktranslate %}{% endif %}{% else %}{% blocktranslate with base=s.base|floatformat:2 %}€{{ base }} avg{% endblocktranslate %} × {% if s.percent >= 0 %}+{% endif %}{% blocktranslate with percent=s.percent|floatformat:0 times_sold=s.guide.times_sold %}{{ percent }}% · {{ times_sold }} sales{% endblocktranslate %}{% if not s.guide.market %} · {% translate "worldwide" %}{% endif %}{% if s.floor %} · <b>{% blocktranslate with floor=s.floor %}floor: {{ floor }}{% endblocktranslate %}</b>{% endif %}{% endif %}</span>
+  </a>{% empty %}<p class="muted" style="padding:20px;text-align:center">{% if waiting and not n_changes %}{% translate "No suggestions yet: the formula needs BrickLink price guide data, which is fetched each night." %}{% else %}{% translate "Nothing here." %}{% endif %}</p>{% endfor %}
 </div>
 {% if page.paginator.num_pages > 1 %}<div class="pager">
-  {% if page.has_previous %}<a class="btn" href="?tab={{ tab }}&type={{ kind }}&page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
-  <span class="muted small">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-  {% if page.has_next %}<a class="btn" href="?tab={{ tab }}&type={{ kind }}&page={{ page.next_page_number }}">Next ›</a>{% endif %}</div>{% endif %}
+  {% if page.has_previous %}<a class="btn" href="?tab={{ tab }}&type={{ kind }}&page={{ page.previous_page_number }}">‹ {% translate "Previous" %}</a>{% endif %}
+  <span class="muted small">{% blocktranslate with number=page.number num_pages=page.paginator.num_pages %}Page {{ number }} of {{ num_pages }}{% endblocktranslate %}</span>
+  {% if page.has_next %}<a class="btn" href="?tab={{ tab }}&type={{ kind }}&page={{ page.next_page_number }}">{% translate "Next" %} ›</a>{% endif %}</div>{% endif %}
 
 <form method="post" class="card" id="formula">{% csrf_token %}<input type="hidden" name="action" value="formula">
-  <h2 style="margin-top:0">The formula</h2>
-  <p class="small muted">Price = BrickLink average sold price of the last 6 months (quantity-weighted, same condition) × the % for its months of stock. Months of stock = pieces for sale now ÷ pieces sold per month. Between two rows the % changes gradually.</p>
+  <h2 style="margin-top:0">{% translate "The formula" %}</h2>
+  <p class="small muted">{% translate "Price = BrickLink average sold price of the last 6 months (quantity-weighted, same condition) × the % for its months of stock. Months of stock = pieces for sale now ÷ pieces sold per month. Between two rows the % changes gradually." %}</p>
   <div class="fcard">
-    <div><h3>Parts</h3><span class="small muted">Also gear, books, instructions and boxes.</span>
-      <table class="pts"><tr><th>Months of stock</th><th>% vs market</th></tr>
+    <div><h3>{% translate "Parts" %}</h3><span class="small muted">{% translate "Also gear, books, instructions and boxes." %}</span>
+      <table class="pts"><tr><th>{% translate "Months of stock" %}</th><th>% {% translate "vs market" %}</th></tr>
         {% for m, p in parts_rows %}<tr><td><input class="field" name="parts_m{{ forloop.counter0 }}" value="{{ m }}" inputmode="decimal"></td><td><input class="field" name="parts_p{{ forloop.counter0 }}" value="{{ p }}" inputmode="decimal"></td></tr>{% endfor %}</table></div>
-    <div><h3>Minifigs and sets</h3><span class="small muted">Sets with a locked price keep it.</span>
-      <table class="pts"><tr><th>Months of stock</th><th>% vs market</th></tr>
+    <div><h3>{% translate "Minifigs and sets" %}</h3><span class="small muted">{% translate "Sets with a locked price keep it." %}</span>
+      <table class="pts"><tr><th>{% translate "Months of stock" %}</th><th>% {% translate "vs market" %}</th></tr>
         {% for m, p in figs_rows %}<tr><td><input class="field" name="figs_m{{ forloop.counter0 }}" value="{{ m }}" inputmode="decimal"></td><td><input class="field" name="figs_p{{ forloop.counter0 }}" value="{{ p }}" inputmode="decimal"></td></tr>{% endfor %}</table></div>
-    <div><h3>Market and safety</h3>
-      <label class="f">BrickLink market</label><select class="field" name="market">{% for v, l in markets %}<option value="{{ v }}" {% if v == formula.market %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-      <label class="f">Minimum sales in that market (else worldwide)</label><input class="field" name="min_sales" value="{{ formula.min_sales }}" inputmode="numeric">
-      <label class="f">Never below cost + (%, VAT added)</label><input class="field" name="min_markup_pct" value="{{ formula.min_markup_pct|floatformat:'-2' }}" inputmode="decimal">
-      <label class="f">Never below per piece (€ incl. VAT)</label><input class="field" name="min_piece_price" value="{{ formula.min_piece_price|floatformat:2 }}" inputmode="decimal">
-      <label class="f">BrickLink calls per night for price guides</label><input class="field" name="daily_refresh_calls" value="{{ formula.daily_refresh_calls }}" inputmode="numeric">
-      <p class="small muted">Each lot costs 2 calls (4 when the market has too few sales). Data is refreshed every {{ formula.max_age_days }} days. A lot's own min price always wins.</p></div>
+    <div><h3>{% translate "Market and safety" %}</h3>
+      <label class="f">{% translate "BrickLink market" %}</label><select class="field" name="market">{% for v, l in markets %}<option value="{{ v }}" {% if v == formula.market %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+      <label class="f">{% translate "Minimum sales in that market (else worldwide)" %}</label><input class="field" name="min_sales" value="{{ formula.min_sales }}" inputmode="numeric">
+      <label class="f">{% translate "Never below cost + (%, VAT added)" %}</label><input class="field" name="min_markup_pct" value="{{ formula.min_markup_pct|floatformat:'-2' }}" inputmode="decimal">
+      <label class="f">{% translate "Never below per piece (€ incl. VAT)" %}</label><input class="field" name="min_piece_price" value="{{ formula.min_piece_price|floatformat:2 }}" inputmode="decimal">
+      <label class="f">{% translate "BrickLink calls per night for price guides" %}</label><input class="field" name="daily_refresh_calls" value="{{ formula.daily_refresh_calls }}" inputmode="numeric">
+      <p class="small muted">{% blocktranslate with max_age_days=formula.max_age_days %}Each lot costs 2 calls (4 when the market has too few sales). Data is refreshed every {{ max_age_days }} days. A lot's own min price always wins.{% endblocktranslate %}</p></div>
   </div>
-  <button class="btn primary">Save formula</button>
+  <button class="btn primary">{% translate "Save formula" %}</button>
 </form>
 {% endblock %}

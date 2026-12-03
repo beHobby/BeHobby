@@ -8,19 +8,20 @@ background jobs, so adding stock never waits for a marketplace.
 from django.db import models
 
 from apps.core.models import TimeStamped
+from django.utils.translation import gettext_lazy
 
 
 class ItemType(models.TextChoices):
     """BrickLink item types, with the one-letter codes used in WooCommerce SKUs."""
 
-    SET = "S", "Set"
-    PART = "P", "Part"
-    MINIFIG = "M", "Minifig"
-    INSTRUCTION = "I", "Instruction"
-    GEAR = "G", "Gear"
-    BOOK = "B", "Book"
-    ORIGINAL_BOX = "O", "Original box"
-    CATALOG = "C", "Catalog"
+    SET = "S", gettext_lazy("Set")
+    PART = "P", gettext_lazy("Part")
+    MINIFIG = "M", gettext_lazy("Minifig")
+    INSTRUCTION = "I", gettext_lazy("Instruction")
+    GEAR = "G", gettext_lazy("Gear")
+    BOOK = "B", gettext_lazy("Book")
+    ORIGINAL_BOX = "O", gettext_lazy("Original box")
+    CATALOG = "C", gettext_lazy("Catalog")
 
     @classmethod
     def from_label(cls, label: str) -> "ItemType":

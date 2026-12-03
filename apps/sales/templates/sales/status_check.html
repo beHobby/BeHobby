@@ -1,6 +1,6 @@
-{% extends "sales/base.html" %}
-{% block title %}Check {{ channel }}{% endblock %}
-{% block header %}<h1>BeSync vs {{ channel }}</h1>{% include "sales/_checked.html" %}{% endblock %}
+{% extends "sales/base.html" %}{% load i18n %}
+{% block title %}{% blocktranslate with channel=channel %}Check {{ channel }}{% endblocktranslate %}{% endblock %}
+{% block header %}<h1>{% blocktranslate with channel=channel %}BeSync vs {{ channel }}{% endblocktranslate %}</h1>{% include "sales/_checked.html" %}{% endblock %}
 {% block head %}<style>
   .backbtn { background:var(--ink); color:#fff !important; border-color:var(--ink); font-weight:700; }
   .backbtn:hover { background:#000; text-decoration:none; }
@@ -24,41 +24,41 @@
 </style>{% endblock %}
 {% block content %}
 {% include "sales/_status_tabs.html" with active=back %}
-<p style="margin:0 0 14px"><a class="btn backbtn" href="{% url 'sales:status' %}#{{ back }}">← Back to {% if back == "marketplaces" %}Marketplaces{% else %}Problems to tackle{% endif %}</a></p>
+<p style="margin:0 0 14px"><a class="btn backbtn" href="{% url 'sales:status' %}#{{ back }}">← {% translate "Back to" %} {% if back == "marketplaces" %}{% translate "Marketplaces" %}{% else %}{% translate "Problems to tackle" %}{% endif %}</a></p>
 <div class="card intro">
-  <p>Every night at 04:30 BeSync reads all your lots on {{ channel }} and compares them, one by one, with the stock in BeSync. Nothing is changed on {{ channel }}: this is only a check.</p>
-  <p class="muted small">Check of {{ job.started_at|date:"l d/m/Y H:i" }}{% if job.status == "failed" %} · <span class="bad">failed: {{ job.error|truncatechars:200 }}</span>{% endif %}</p>
+  <p>{% blocktranslate with channel=channel %}Every night at 04:30 BeSync reads all your lots on {{ channel }} and compares them, one by one, with the stock in BeSync. Nothing is changed on {{ channel }}: this is only a check.{% endblocktranslate %}</p>
+  <p class="muted small">{% blocktranslate with started_at=job.started_at|date:"l d/m/Y H:i" %}Check of {{ started_at }}{% endblocktranslate %}{% if job.status == "failed" %} · <span class="bad">{% blocktranslate with error=job.error|truncatechars:200 %}failed: {{ error }}{% endblocktranslate %}</span>{% endif %}</p>
 </div>
 <div class="tiles">
-  <div class="card tile"><b>{{ s.remote_lots|floatformat:"g" }}</b><span>lots on {{ channel }}</span></div>
-  <div class="card tile"><b>{{ s.matched|floatformat:"g" }}</b><span>found in BeSync</span></div>
-  <div class="card tile"><b>{{ s.remote_units|floatformat:"g" }}</b><span>units on {{ channel }}</span></div>
-  <div class="card tile"><b>{{ s.our_units_listed|floatformat:"g" }}</b><span>units BeSync would list</span></div>
+  <div class="card tile"><b>{{ s.remote_lots|floatformat:"g" }}</b><span>{% blocktranslate with channel=channel %}lots on {{ channel }}{% endblocktranslate %}</span></div>
+  <div class="card tile"><b>{{ s.matched|floatformat:"g" }}</b><span>{% translate "found in BeSync" %}</span></div>
+  <div class="card tile"><b>{{ s.remote_units|floatformat:"g" }}</b><span>{% blocktranslate with channel=channel %}units on {{ channel }}{% endblocktranslate %}</span></div>
+  <div class="card tile"><b>{{ s.our_units_listed|floatformat:"g" }}</b><span>{% translate "units BeSync would list" %}</span></div>
 </div>
 {% if total %}
-<div class="dl"><a class="btn" href="?download=all">⬇ Download all {{ total|floatformat:"g" }} differences (CSV, Excel)</a>
-  <a class="btn" href="{% url 'sales:status_check_all' %}">⬇ All marketplaces (CSV)</a>
-  <span class="small muted">One line per lot, with columns for the marketplace and what differs.</span></div>
+<div class="dl"><a class="btn" href="?download=all">⬇ {% blocktranslate with total=total|floatformat:"g" %}Download all {{ total }} differences (CSV, Excel){% endblocktranslate %}</a>
+  <a class="btn" href="{% url 'sales:status_check_all' %}">⬇ {% translate "All marketplaces (CSV)" %}</a>
+  <span class="small muted">{% translate "One line per lot, with columns for the marketplace and what differs." %}</span></div>
 {% endif %}
 
 {% for k in found %}
 <div class="card kind" id="{{ k.key }}">
   <div class="hd"><h2>{{ k.title }}</h2><span class="n">{{ k.count|floatformat:"g" }}</span><a class="btn" href="?download={{ k.key }}">⬇ CSV</a></div>
-  <div class="why"><div><b>What it means</b>{{ k.means }}</div><div><b>What to do</b>{{ k.todo }}</div></div>
+  <div class="why"><div><b>{% translate "What it means" %}</b>{{ k.means }}</div><div><b>{% translate "What to do" %}</b>{{ k.todo }}</div></div>
   {% if k.rows %}<div class="tablewrap"><table class="dt">
-    <tr><th>Item</th><th>Colour</th><th>Condition</th><th style="text-align:right">On {{ channel }}</th><th style="text-align:right">In BeSync</th><th></th></tr>
+    <tr><th>{% translate "Item" %}</th><th>{% translate "Colour" %}</th><th>{% translate "Condition" %}</th><th style="text-align:right">{% blocktranslate with channel=channel %}On {{ channel }}{% endblocktranslate %}</th><th style="text-align:right">{% translate "In BeSync" %}</th><th></th></tr>
     {% for r in k.rows %}<tr>
       <td><b>{{ r.item }}</b>{% if r.name %}<br><small>{{ r.name|truncatechars:70 }}</small>{% endif %}</td>
       <td>{{ r.colour|default:"–" }}</td><td>{{ r.condition }}</td>
-      <td class="num">{% if r.remote_quantity is not None %}<span{% if k.key == "quantity_differences" or k.key == "reserved_differences" %} class="diff"{% endif %}>{{ r.remote_quantity }}</span> × <span{% if k.key == "price_differences" %} class="diff"{% endif %}>€ {{ r.remote_price }}</span>{% if r.external_id %}<br><small>lot {{ r.external_id }}</small>{% endif %}{% else %}<small>not on {{ channel }}</small>{% endif %}</td>
-      <td class="num">{% if k.key == "only_on_platform" or k.key == "unmapped_items" %}<small>not in BeSync</small>{% elif k.key == "quantity_differences" or k.key == "reserved_differences" %}<span class="diff">{{ r.our_quantity }}</span>{% for n, ch, url in r.orders %}<br><small><a href="{{ url }}">order {{ n }}</a> {{ ch }}</small>{% endfor %}{% elif k.key == "price_differences" %}<span class="diff">€ {{ r.our_price }}</span>{% elif r.our_quantity is not None %}{{ r.our_quantity }} × € {{ r.our_price }}{% else %}–{% endif %}</td>
-      <td>{% if r.lot_url %}<a href="{{ r.lot_url }}">Lot →</a>{% endif %}</td></tr>{% endfor %}
-  </table>{% if k.more %}<p class="small muted" style="margin:8px">And {{ k.more|floatformat:"g" }} more: download the CSV for all of them.</p>{% endif %}</div>{% endif %}
+      <td class="num">{% if r.remote_quantity is not None %}<span{% if k.key == "quantity_differences" or k.key == "reserved_differences" %} class="diff"{% endif %}>{{ r.remote_quantity }}</span> × <span{% if k.key == "price_differences" %} class="diff"{% endif %}>€ {{ r.remote_price }}</span>{% if r.external_id %}<br><small>{% blocktranslate with external_id=r.external_id %}lot {{ external_id }}{% endblocktranslate %}</small>{% endif %}{% else %}<small>{% blocktranslate with channel=channel %}not on {{ channel }}{% endblocktranslate %}</small>{% endif %}</td>
+      <td class="num">{% if k.key == "only_on_platform" or k.key == "unmapped_items" %}<small>{% translate "not in BeSync" %}</small>{% elif k.key == "quantity_differences" or k.key == "reserved_differences" %}<span class="diff">{{ r.our_quantity }}</span>{% for n, ch, url in r.orders %}<br><small><a href="{{ url }}">{% blocktranslate with n=n %}order {{ n }}{% endblocktranslate %}</a> {{ ch }}</small>{% endfor %}{% elif k.key == "price_differences" %}<span class="diff">€ {{ r.our_price }}</span>{% elif r.our_quantity is not None %}{{ r.our_quantity }} × € {{ r.our_price }}{% else %}–{% endif %}</td>
+      <td>{% if r.lot_url %}<a href="{{ r.lot_url }}">{% translate "Lot" %} →</a>{% endif %}</td></tr>{% endfor %}
+  </table>{% if k.more %}<p class="small muted" style="margin:8px">{% blocktranslate with more=k.more|floatformat:"g" %}And {{ more }} more: download the CSV for all of them.{% endblocktranslate %}</p>{% endif %}</div>{% endif %}
 </div>
 {% empty %}
-<div class="card allgood" style="background:#E3F4E9;border-color:var(--ok);font-weight:700">✓ BeSync and {{ channel }} match: no differences.</div>
+<div class="card allgood" style="background:#E3F4E9;border-color:var(--ok);font-weight:700">✓ {% blocktranslate with channel=channel %}BeSync and {{ channel }} match: no differences.{% endblocktranslate %}</div>
 {% endfor %}
-{% if found and clean %}<p class="clean">No differences in: {% for k in clean %}{{ k.title }}{% if not forloop.last %}, {% endif %}{% endfor %} ✓</p>{% endif %}
-<p style="margin:22px 0 0"><a class="btn backbtn" href="{% url 'sales:status' %}#{{ back }}">← Back to {% if back == "marketplaces" %}Marketplaces{% else %}Problems to tackle{% endif %}</a></p>
+{% if found and clean %}<p class="clean">{% translate "No differences in:" %} {% for k in clean %}{{ k.title }}{% if not forloop.last %}, {% endif %}{% endfor %} ✓</p>{% endif %}
+<p style="margin:22px 0 0"><a class="btn backbtn" href="{% url 'sales:status' %}#{{ back }}">← {% translate "Back to" %} {% if back == "marketplaces" %}{% translate "Marketplaces" %}{% else %}{% translate "Problems to tackle" %}{% endif %}</a></p>
 {% include "sales/_autorefresh.html" %}
 {% endblock %}

@@ -1,1 +1,1 @@
-<span class="muted small">Checked {% now "d/m H:i" %} · <a href="{{ request.get_full_path }}">↻ Check again</a> · refreshes every minute</span>
+{% load i18n %}<span class="muted small">{% translate "Checked" %} {% now "d/m H:i" %} · <a href="{{ request.get_full_path }}">↻ {% translate "Check again" %}</a> · {% translate "refreshes every minute" %}</span>

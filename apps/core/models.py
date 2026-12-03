@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils.translation import gettext_lazy
 
 
 def money_field(**kwargs):
@@ -183,15 +184,15 @@ class Incident(models.Model):
     an outage being worked on, or planned maintenance."""
 
     class Kind(models.TextChoices):
-        INCIDENT = "incident", "Incident"
-        MAINTENANCE = "maintenance", "Planned maintenance"
+        INCIDENT = "incident", gettext_lazy("Incident")
+        MAINTENANCE = "maintenance", gettext_lazy("Planned maintenance")
 
     class State(models.TextChoices):
-        INVESTIGATING = "investigating", "Investigating"
-        FIXING = "fixing", "Fix in progress"
-        MONITORING = "monitoring", "Fixed, watching"
-        RESOLVED = "resolved", "Resolved"
-        PLANNED = "planned", "Planned"
+        INVESTIGATING = "investigating", gettext_lazy("Investigating")
+        FIXING = "fixing", gettext_lazy("Fix in progress")
+        MONITORING = "monitoring", gettext_lazy("Fixed, watching")
+        RESOLVED = "resolved", gettext_lazy("Resolved")
+        PLANNED = "planned", gettext_lazy("Planned")
 
     kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.INCIDENT)
     state = models.CharField(max_length=14, choices=State.choices, default=State.INVESTIGATING)

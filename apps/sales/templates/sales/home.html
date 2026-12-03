@@ -1,6 +1,6 @@
-{% extends "sales/base.html" %}
+{% extends "sales/base.html" %}{% load i18n %}
 {% load sales_tags %}
-{% block title %}Home{% endblock %}
+{% block title %}{% translate "Home" %}{% endblock %}
 {% block header %}{% if shop.logo %}<div class="shoplogo"><img src="{% url 'shop_logo' %}?v={{ shop.updated_at|date:'U' }}" alt="{{ shop.name|default:'Shop logo' }}"></div>{% elif shop.name %}<div class="shoplogo"><span class="shopname">{{ shop.name }}</span></div>{% endif %}<h1>{{ hello }}, {{ request.user.get_username }}</h1><span class="muted small">{{ now|date:"l j F Y" }}</span>{% endblock %}
 {% block head %}<style>
   .shoplogo { flex-basis:100%; display:flex; justify-content:center; margin:0 0 6px; }
@@ -48,49 +48,49 @@
   @media (max-width:900px) { .hgrid { grid-template-columns:1fr; } }
 </style>{% endblock %}
 {% block content %}
-{% for i in incidents %}<a class="card besyncnote {{ i.kind }}" href="{% url 'sales:status_besync' %}#incidents"><b>{% if i.kind == "maintenance" %}🛠 Planned maintenance{% else %}⚠ BeSync{% endif %}: {{ i.title }}</b> <span>{{ i.get_state_display }}{% if i.kind == "maintenance" %} · {{ i.starts_at|date:"l j F H:i" }}{% if i.ends_at %}–{{ i.ends_at|date:"H:i" }}{% endif %}{% endif %} →</span></a>{% endfor %}
-{% if not shop.logo %}<p class="small muted" style="text-align:center;margin:-8px 0 14px"><a href="{% url 'sales:settings' %}#shop">＋ Add your shop's logo</a> to show it here.</p>{% endif %}
+{% for i in incidents %}<a class="card besyncnote {{ i.kind }}" href="{% url 'sales:status_besync' %}#incidents"><b>{% if i.kind == "maintenance" %}🛠 {% translate "Planned maintenance" %}{% else %}⚠ BeSync{% endif %}: {{ i.title }}</b> <span>{{ i.get_state_display }}{% if i.kind == "maintenance" %} · {{ i.starts_at|date:"l j F H:i" }}{% if i.ends_at %}–{{ i.ends_at|date:"H:i" }}{% endif %}{% endif %} →</span></a>{% endfor %}
+{% if not shop.logo %}<p class="small muted" style="text-align:center;margin:-8px 0 14px"><a href="{% url 'sales:settings' %}#shop">＋ {% translate "Add your shop's logo" %}</a> {% translate "to show it here." %}</p>{% endif %}
 <div class="nums">
-  <a class="card num{% if to_pick %} hot{% endif %}" href="{% url 'sales:picker' %}"><b>{{ to_pick }}</b><span>order{{ to_pick|pluralize }} to pick</span>{% if packed %}<em>{{ packed }} packed, to ship</em>{% endif %}</a>
-  <a class="card num" href="{% url 'sales:orders' %}"><b>{{ today }}</b><span>new order{{ today|pluralize }} today</span>{% if unpaid %}<em>{{ unpaid }} awaiting payment</em>{% endif %}</a>
-  <a class="card num" href="{% url 'sales:orders' %}"><b>€{{ month.revenue|floatformat:"0g" }}</b><span>sold this month</span><em>{{ month.orders }} order{{ month.orders|pluralize }} · €{{ month.per_day|floatformat:"0g" }} a day</em></a>
-  <a class="card num" href="{% url 'inventory:list' %}"><b>{{ stock.units|default:0|floatformat:"0g" }}</b><span>units in stock</span><em>{{ stock.lots|default:0|floatformat:"0g" }} lots</em></a>
-  <a class="card num" href="{% url 'inventory:list' %}"><b>€{{ stock.sell|default:0|floatformat:"0g" }}</b><span>stock at selling price</span><em>€{{ stock.cost|default:0|floatformat:"0g" }} at cost excl. VAT</em></a>
+  <a class="card num{% if to_pick %} hot{% endif %}" href="{% url 'sales:picker' %}"><b>{{ to_pick }}</b><span>{% blocktranslate count counter=to_pick|count_of %}order to pick{% plural %}orders to pick{% endblocktranslate %}</span>{% if packed %}<em>{% blocktranslate with packed=packed %}{{ packed }} packed, to ship{% endblocktranslate %}</em>{% endif %}</a>
+  <a class="card num" href="{% url 'sales:orders' %}"><b>{{ today }}</b><span>{% blocktranslate count counter=today|count_of %}new order today{% plural %}new orders today{% endblocktranslate %}</span>{% if unpaid %}<em>{% blocktranslate with unpaid=unpaid %}{{ unpaid }} awaiting payment{% endblocktranslate %}</em>{% endif %}</a>
+  <a class="card num" href="{% url 'sales:orders' %}"><b>€{{ month.revenue|floatformat:"0g" }}</b><span>{% translate "sold this month" %}</span><em>{% blocktranslate count counter=month.orders|count_of with per_day=month.per_day|floatformat:"0g" %}{{ counter }} order · €{{ per_day }} a day{% plural %}{{ counter }} orders · €{{ per_day }} a day{% endblocktranslate %}</em></a>
+  <a class="card num" href="{% url 'inventory:list' %}"><b>{{ stock.units|default:0|floatformat:"0g" }}</b><span>{% translate "units in stock" %}</span><em>{% blocktranslate with lots=stock.lots|default:0|floatformat:"0g" %}{{ lots }} lots{% endblocktranslate %}</em></a>
+  <a class="card num" href="{% url 'inventory:list' %}"><b>€{{ stock.sell|default:0|floatformat:"0g" }}</b><span>{% translate "stock at selling price" %}</span><em>{% blocktranslate with cost=stock.cost|default:0|floatformat:"0g" %}€{{ cost }} at cost excl. VAT{% endblocktranslate %}</em></a>
 </div>
 
 <div class="hgrid">
 <div>
-  <div class="hsec"><h2>Menu</h2></div>
+  <div class="hsec"><h2>{% translate "Menu" %}</h2></div>
   <div class="menus">
-    <a class="card menu" href="{% url 'sales:orders' %}"><span class="ic">📦</span><b>Orders</b><small>All orders of every marketplace, buyers, payments, shipping.</small></a>
-    <a class="card menu" href="{% url 'sales:picker' %}">{% if to_pick %}<span class="cnt">{{ to_pick }}</span>{% endif %}<span class="ic">🧺</span><b>Picker</b><small>Pick orders bin by bin, print packing lists.</small></a>
-    <a class="card menu" href="{% url 'inventory:list' %}"><span class="ic">🧱</span><b>Inventory</b><small>Stock, lots, prices, locations and costs.</small></a>
-    <a class="card menu" href="{% url 'inventory:add' %}"><span class="ic">➕</span><b>Add stock</b><small>Import a BrickStore file and put it in stock.</small></a>
-    <a class="card menu" href="{% url 'inventory:purchases' %}"><span class="ic">🧾</span><b>Purchases</b><small>What you bought, from whom, and at what cost.</small></a>
-    <a class="card menu" href="{% url 'sales:status' %}">{% if problems %}<span class="cnt">{{ problems|length }}</span>{% endif %}<span class="ic">🚦</span><b>Status</b><small>Marketplaces, syncs, checks and problems to tackle.</small></a>
-    <a class="card menu" href="{% url 'sales:settings' %}"><span class="ic">⚙️</span><b>Settings</b><small>Your preferences, your shop and logo, marketplace pricing and the price formula.</small></a>
-    <a class="card menu" href="{% url 'admin:index' %}"><span class="ic">🛠️</span><b>Admin</b><small>Marketplaces, users and the raw data.</small></a>
-    <div class="card menu soon"><span class="tag">Soon</span><span class="ic">🏪</span><b>Storefront</b><small>Your own shop, fed by BeSync.</small></div>
-    <div class="card menu soon"><span class="tag">Soon</span><span class="ic">📈</span><b>Insight</b><small>Sales, margins and sell-through over time.</small></div>
+    <a class="card menu" href="{% url 'sales:orders' %}"><span class="ic">📦</span><b>{% translate "Orders" %}</b><small>{% translate "All orders of every marketplace, buyers, payments, shipping." %}</small></a>
+    <a class="card menu" href="{% url 'sales:picker' %}">{% if to_pick %}<span class="cnt">{{ to_pick }}</span>{% endif %}<span class="ic">🧺</span><b>{% translate "Picker" %}</b><small>{% translate "Pick orders bin by bin, print packing lists." %}</small></a>
+    <a class="card menu" href="{% url 'inventory:list' %}"><span class="ic">🧱</span><b>{% translate "Inventory" %}</b><small>{% translate "Stock, lots, prices, locations and costs." %}</small></a>
+    <a class="card menu" href="{% url 'inventory:add' %}"><span class="ic">➕</span><b>{% translate "Add stock" %}</b><small>{% translate "Import a BrickStore file and put it in stock." %}</small></a>
+    <a class="card menu" href="{% url 'inventory:purchases' %}"><span class="ic">🧾</span><b>{% translate "Purchases" %}</b><small>{% translate "What you bought, from whom, and at what cost." %}</small></a>
+    <a class="card menu" href="{% url 'sales:status' %}">{% if problems %}<span class="cnt">{{ problems|length }}</span>{% endif %}<span class="ic">🚦</span><b>{% translate "Status" %}</b><small>{% translate "Marketplaces, syncs, checks and problems to tackle." %}</small></a>
+    <a class="card menu" href="{% url 'sales:settings' %}"><span class="ic">⚙️</span><b>{% translate "Settings" %}</b><small>{% translate "Your preferences, your shop and logo, marketplace pricing and the price formula." %}</small></a>
+    <a class="card menu" href="{% url 'admin:index' %}"><span class="ic">🛠️</span><b>{% translate "Admin" %}</b><small>{% translate "Marketplaces, users and the raw data." %}</small></a>
+    <div class="card menu soon"><span class="tag">{% translate "Soon" %}</span><span class="ic">🏪</span><b>{% translate "Storefront" %}</b><small>{% translate "Your own shop, fed by BeSync." %}</small></div>
+    <div class="card menu soon"><span class="tag">{% translate "Soon" %}</span><span class="ic">📈</span><b>{% translate "Insight" %}</b><small>{% translate "Sales, margins and sell-through over time." %}</small></div>
   </div>
 
-  <div class="hsec"><h2>Latest orders</h2><a href="{% url 'sales:orders' %}">All orders →</a></div>
+  <div class="hsec"><h2>{% translate "Latest orders" %}</h2><a href="{% url 'sales:orders' %}">{% translate "All orders" %} →</a></div>
   <div class="card">{% if recent %}<table class="ro">
     {% for o in recent %}<tr><td><a href="{% url 'sales:order' o.pk %}"><b>#{{ o.number }}</b></a> <small>{{ o.channel.name }}</small></td>
       <td>{{ o.buyer_name|default:"" }}</td><td><small>{{ o.get_status_display }}</small></td>
       <td style="text-align:right"><small>{{ o.ordered_at|date:"d/m H:i" }}</small></td></tr>{% endfor %}
-  </table>{% else %}<p class="muted small" style="margin:4px">No orders yet.</p>{% endif %}</div>
+  </table>{% else %}<p class="muted small" style="margin:4px">{% translate "No orders yet." %}</p>{% endif %}</div>
 </div>
 
 <div class="side">
-  <div class="hsec"><h2>Status</h2><a href="{% url 'sales:status' %}">Open →</a></div>
-  {% if problems %}<a class="card probs {% if bad_problems %}bad{% else %}warn{% endif %}" href="{% url 'sales:status' %}#problems"><span class="n">{{ problems|length }}</span> problem{{ problems|length|pluralize }} to tackle →</a>
-  {% else %}<div class="card probs ok">✓ Nothing to tackle</div>{% endif %}
+  <div class="hsec"><h2>{% translate "Status" %}</h2><a href="{% url 'sales:status' %}">{% translate "Open" %} →</a></div>
+  {% if problems %}<a class="card probs {% if bad_problems %}bad{% else %}warn{% endif %}" href="{% url 'sales:status' %}#problems"><span class="n">{{ problems|length }}</span> {% blocktranslate count counter=problems|length|count_of %}problem to tackle{% plural %}problems to tackle{% endblocktranslate %} →</a>
+  {% else %}<div class="card probs ok">✓ {% translate "Nothing to tackle" %}</div>{% endif %}
   <div class="card">{% for s in channels %}<div class="mrow"><span class="mk {{ s.channel.kind|mk_class }}">{{ s.channel.kind|mk_label }}</span><b>{{ s.channel.name }}</b>
-    <span class="dot {{ s.health }}" title="API">{{ s.health_label }}</span>{% if s.site.state %} <span class="dot {{ s.site.state }}" title="Website">web</span>{% endif %}</div>
-    {% empty %}<p class="muted small">No marketplaces yet.</p>{% endfor %}</div>
+    <span class="dot {{ s.health }}" title="API">{{ s.health_label }}</span>{% if s.site.state %} <span class="dot {{ s.site.state }}" title="Website">{% translate "web" %}</span>{% endif %}</div>
+    {% empty %}<p class="muted small">{% translate "No marketplaces yet." %}</p>{% endfor %}</div>
 
-  <div class="hsec" style="margin-top:6px"><h2>What's new</h2></div>
+  <div class="hsec" style="margin-top:6px"><h2>{% translate "What's new" %}</h2></div>
   <div class="card"><ul class="news">{% for n in news %}<li><time>{{ n.date|date:"j F" }}</time>{% if n.url %}<a href="{{ n.url }}"><b>{{ n.title }}</b></a>{% else %}<b>{{ n.title }}</b>{% endif %}<p>{{ n.text }}</p></li>{% endfor %}</ul></div>
 </div>
 </div>

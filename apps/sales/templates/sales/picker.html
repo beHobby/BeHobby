@@ -1,6 +1,6 @@
-{% extends "sales/base.html" %}
+{% extends "sales/base.html" %}{% load i18n %}
 {% load sales_tags %}
-{% block title %}Picker{% endblock %}
+{% block title %}{% translate "Picker" %}{% endblock %}
 {% block header %}{% endblock %}
 {% block head %}<style>
   .phead { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; margin-bottom:14px; }
@@ -39,35 +39,35 @@
   @media (max-width:600px) { .facts { gap:8px; } .pcard { padding:10px 12px; gap:8px; } }
 </style>{% endblock %}
 {% block content %}
-<div class="phead"><div class="t"><h2>Picker</h2><p class="muted small">Tap the orders you would like to pick to get started.</p></div>
-  <a class="btn" href="{% url 'sales:settings' %}?next={{ request.get_full_path|urlencode }}">⚙ Options</a>
-  <button type="button" class="btn" id="selall">Select all</button>
-  <a class="btn primary" href="{{ request.get_full_path }}">⟳ Refresh</a></div>
+<div class="phead"><div class="t"><h2>{% translate "Picker" %}</h2><p class="muted small">{% translate "Tap the orders you would like to pick to get started." %}</p></div>
+  <a class="btn" href="{% url 'sales:settings' %}?next={{ request.get_full_path|urlencode }}">⚙ {% translate "Options" %}</a>
+  <button type="button" class="btn" id="selall">{% translate "Select all" %}</button>
+  <a class="btn primary" href="{{ request.get_full_path }}">⟳ {% translate "Refresh" %}</a></div>
 
 {% for s in open_picks %}<div class="resume"><span class="i">ⓘ</span>
-  <a class="t" href="{% url 'sales:pick' s.pk %}"><b>Resume previous session</b>{% if s.paused_at %} <span class="small muted">· paused {{ s.paused_at|date:"d/m H:i" }}</span>{% endif %}<br>{{ s }}: {% for o in s.orders.all %}{{ o.channel_order_ref|default:o.number }}{% if not forloop.last %}, {% endif %}{% endfor %}</a>
+  <a class="t" href="{% url 'sales:pick' s.pk %}"><b>{% translate "Resume previous session" %}</b>{% if s.paused_at %} <span class="small muted">· {% blocktranslate with paused_at=s.paused_at|date:"d/m H:i" %}paused {{ paused_at }}{% endblocktranslate %}</span>{% endif %}<br>{{ s }}: {% for o in s.orders.all %}{{ o.channel_order_ref|default:o.number }}{% if not forloop.last %}, {% endif %}{% endfor %}</a>
   <form method="post" action="{% url 'sales:pick' s.pk %}" style="margin:0">{% csrf_token %}<button class="stopbtn" name="action" value="stop"
-    onclick="return confirm('Stop {{ s }}? What was picked stays picked.')">■ Stop</button></form>
-  <a class="go" href="{% url 'sales:pick' s.pk %}">Resume ›</a></div>{% endfor %}
+    onclick="return confirm('Stop {{ s }}? What was picked stays picked.')">■ {% translate "Stop" %}</button></form>
+  <a class="go" href="{% url 'sales:pick' s.pk %}">{% translate "Resume" %} ›</a></div>{% endfor %}
 
 <form method="get" class="tools" id="filters">
-  <span class="lbl">Filters:</span>
-  <select name="show" class="on" onchange="this.form.submit()" aria-label="Orders">
-    <option value="pickable" {% if show == "pickable" %}selected{% endif %}>Pickable orders</option>
-    <option value="all" {% if show == "all" %}selected{% endif %}>All orders, incl. unpaid and on hold</option></select>
+  <span class="lbl">{% translate "Filters:" %}</span>
+  <select name="show" class="on" onchange="this.form.submit()" aria-label="{% translate "Orders" %}">
+    <option value="pickable" {% if show == "pickable" %}selected{% endif %}>{% translate "Pickable orders" %}</option>
+    <option value="all" {% if show == "all" %}selected{% endif %}>{% translate "All orders, incl. unpaid and on hold" %}</option></select>
   <select name="country" {% if country %}class="on"{% endif %} onchange="this.form.submit()" aria-label="Country">
-    <option value="">All countries</option>{% for c in countries %}<option {% if c == country %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
-  <span class="lbl">Sorting:</span>
-  <select name="sort" onchange="this.form.submit()" aria-label="Sorting">{% for v, l in sorts %}<option value="{{ v }}" {% if v == sort %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <option value="">{% translate "All countries" %}</option>{% for c in countries %}<option {% if c == country %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <span class="lbl">{% translate "Sorting:" %}</span>
+  <select name="sort" onchange="this.form.submit()" aria-label="{% translate "Sorting" %}">{% for v, l in sorts %}<option value="{{ v }}" {% if v == sort %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
   <input type="hidden" name="q" value="{{ q }}">
 </form>
 <form method="post" class="tools">{% csrf_token %}<input type="hidden" name="action" value="route">
-  <span class="lbl">Route:</span>
+  <span class="lbl">{% translate "Route:" %}</span>
   <select name="condition" {% if prefs.condition %}class="on"{% endif %} onchange="this.form.submit()" aria-label="Condition">
-    <option value="">All conditions</option><option value="N" {% if prefs.condition == "N" %}selected{% endif %}>New only</option>
-    <option value="U" {% if prefs.condition == "U" %}selected{% endif %}>Used only</option></select>
+    <option value="">{% translate "All conditions" %}</option><option value="N" {% if prefs.condition == "N" %}selected{% endif %}>{% translate "New only" %}</option>
+    <option value="U" {% if prefs.condition == "U" %}selected{% endif %}>{% translate "Used only" %}</option></select>
   <input type="text" name="bins" value="{{ prefs.bins }}" placeholder="All locations (or starting with: A, B)" size="22" aria-label="Locations starting with" onchange="this.form.submit()">
-  <label class="chk"><input type="checkbox" name="reverse" value="1" {% if prefs.reverse_route %}checked{% endif %} onchange="this.form.submit()"> Reverse route</label>
+  <label class="chk"><input type="checkbox" name="reverse" value="1" {% if prefs.reverse_route %}checked{% endif %} onchange="this.form.submit()"> {% translate "Reverse route" %}</label>
 </form>
 <form method="get"><input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="country" value="{{ country }}"><input type="hidden" name="sort" value="{{ sort }}">
   <input type="search" name="q" value="{{ q }}" class="search" placeholder="🔍 Search for an order (number, buyer)"></form>
@@ -76,23 +76,23 @@
 {% for c in cards %}{% with held=c.order.hold_reason unpaid=c.order.payment_state %}
 <label class="pcard">
   {% if c.to_pick %}<input type="checkbox" name="order" value="{{ c.order.pk }}" data-num="{{ c.order.number }}" data-lots="{{ c.route_lots }}" data-sec="{{ c.seconds }}" data-val="{{ c.route_value|floatformat:'2u' }}">{% endif %}
-  <span><span class="mk {{ c.order.channel.kind|mk_class }}" title="{{ c.order.channel }}">{{ c.order.channel.kind|mk_label }}</span><span class="lab" title="Label in this pick"></span></span>
+  <span><span class="mk {{ c.order.channel.kind|mk_class }}" title="{{ c.order.channel }}">{{ c.order.channel.kind|mk_label }}</span><span class="lab" title="{% translate "Label in this pick" %}"></span></span>
   <span class="ref"><b><a href="{% url 'sales:order' c.order.pk %}" title="Open the order">{{ c.order.channel }} #{{ c.order.channel_order_ref|default:c.order.number }}</a></b>
-    <span class="sub"> · {{ c.order.buyer_name|default:"–" }} · {{ c.order.country_code|default:"–" }}{% with nn=c.order.notes_for_picking %}{% if nn %} · <span title="{{ nn|join:" / " }}">📝 note</span>{% endif %}{% endwith %}</span><br>
-    <span class="ship">{% carrier_badge c.order %}{% if c.order.needs_pickup_point %} · 📍 point not known yet{% endif %}</span></span>
+    <span class="sub"> · {{ c.order.buyer_name|default:"–" }} · {{ c.order.country_code|default:"–" }}{% with nn=c.order.notes_for_picking %}{% if nn %} · <span title="{{ nn|join:" / " }}">📝 {% translate "note" %}</span>{% endif %}{% endwith %}</span><br>
+    <span class="ship">{% carrier_badge c.order %}{% if c.order.needs_pickup_point %} · 📍 {% translate "point not known yet" %}{% endif %}</span></span>
   <span class="right">
-    {% if held %}<span class="pill warn" title="{{ held }}">On hold</span>{% elif unpaid == "unpaid" %}<span class="pill {{ c.order.unpaid_tone }}" title="Unpaid for {{ c.order.unpaid_days }} day{{ c.order.unpaid_days|pluralize }}">Unpaid</span>{% elif unpaid == "partial" %}<span class="pill warn">Part paid</span>{% elif c.missing %}<span class="pill bad">Stock short</span>{% elif c.incomplete %}<span class="pill warn">Incomplete</span>{% else %}<span class="pill">Ready</span>{% endif %}
-    <span class="facts"><span title="Weight">⚖<b>{{ c.weight|floatformat:0 }} g</b></span><span title="Estimated pick time">⏱<b>{{ c.minutes }}m</b></span><span title="Lots to pick{% if prefs.filtered %} in your route{% endif %}">▤<b>{{ c.route_lots }}</b></span>
+    {% if held %}<span class="pill warn" title="{{ held }}">{% translate "On hold" %}</span>{% elif unpaid == "unpaid" %}<span class="pill {{ c.order.unpaid_tone }}" title="Unpaid for {{ c.order.unpaid_days }} day{{ c.order.unpaid_days|pluralize }}">{% translate "Unpaid" %}</span>{% elif unpaid == "partial" %}<span class="pill warn">{% translate "Part paid" %}</span>{% elif c.missing %}<span class="pill bad">{% translate "Stock short" %}</span>{% elif c.incomplete %}<span class="pill warn">{% translate "Incomplete" %}</span>{% else %}<span class="pill">{% translate "Ready" %}</span>{% endif %}
+    <span class="facts"><span title="{% translate "Weight" %}">⚖<b>{{ c.weight|floatformat:0 }} g</b></span><span title="{% translate "Estimated pick time" %}">⏱<b>{{ c.minutes }}m</b></span><span title="Lots to pick{% if prefs.filtered %} in your route{% endif %}">▤<b>{{ c.route_lots }}</b></span>
       {% if c.to_pick %}<span class="tick">✓</span>{% endif %}</span></span>
 </label>
 {% endwith %}{% empty %}
-<div class="card empty muted">No orders to pick{% if prefs.filtered %} in your route (condition or locations){% endif %}{% if q or country %} with these filters{% endif %}.</div>
+<div class="card empty muted">{% translate "No orders to pick" %}{% if prefs.filtered %} {% translate "in your route (condition or locations)" %}{% endif %}{% if q or country %} {% translate "with these filters" %}{% endif %}.</div>
 {% endfor %}
 
-<div class="pbar"><div class="sum"><b>{{ cards|length }} order{{ cards|length|pluralize }} total</b>
-    <span class="small muted" id="sum">~{{ total_minutes }}m for {{ total_lots }} lots (€{{ total_value|floatformat:2 }}).</span></div>
-  <button class="btn" name="action" value="print" id="print" disabled title="Start the pick and print the pick list">🖨 Pick list</button>
-  <button class="btn primary" name="action" value="pick" id="go" disabled>Pick 0 orders</button></div>
+<div class="pbar"><div class="sum"><b>{% blocktranslate count counter=cards|length|count_of %}{{ counter }} order total{% plural %}{{ counter }} orders total{% endblocktranslate %}</b>
+    <span class="small muted" id="sum">~{% blocktranslate with total_minutes=total_minutes total_lots=total_lots total_value=total_value|floatformat:2 %}{{ total_minutes }}m for {{ total_lots }} lots (€{{ total_value }}).{% endblocktranslate %}</span></div>
+  <button class="btn" name="action" value="print" id="print" disabled title="{% translate "Start the pick and print the pick list" %}">🖨 {% translate "Pick list" %}</button>
+  <button class="btn primary" name="action" value="pick" id="go" disabled>{% translate "Pick 0 orders" %}</button></div>
 </form>
 
 <script>
