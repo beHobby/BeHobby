@@ -1,0 +1,128 @@
+{% extends "admin/base.html" %}
+{% load static %}
+{# BeSync look for the Django admin: same charte graphique as the app (light only, Fredoka + Nunito, ink / yellow / red). #}
+
+{% block title %}{% if subtitle %}{{ subtitle }} · {% endif %}{{ title }} · BeSync admin{% endblock %}
+
+{% block dark-mode-vars %}{% endblock %}
+
+{% block extrastyle %}{{ block.super }}
+<link rel="icon" type="image/png" sizes="32x32" href="{% static 'besync/favicon-32.png' %}">
+<meta name="theme-color" content="#1A1A22">
+<style>
+  @font-face { font-family:Fredoka; font-weight:500; font-display:swap; src:url("{% static 'besync/fonts/fredoka-500.ttf' %}") format("truetype"); }
+  @font-face { font-family:Fredoka; font-weight:700; font-display:swap; src:url("{% static 'besync/fonts/fredoka-700.ttf' %}") format("truetype"); }
+  @font-face { font-family:Nunito; font-weight:400; font-display:swap; src:url("{% static 'besync/fonts/nunito-400.ttf' %}") format("truetype"); }
+  @font-face { font-family:Nunito; font-weight:600; font-display:swap; src:url("{% static 'besync/fonts/nunito-600.ttf' %}") format("truetype"); }
+  @font-face { font-family:Nunito; font-weight:700 900; font-display:swap; src:url("{% static 'besync/fonts/nunito-700.ttf' %}") format("truetype"); }
+  :root, html[data-theme] {
+    --ink:#1A1A22; --yellow:#FFC21A; --race:#E63B2E; --red-web:#C8281D; --pale:#FFF1C2; --cream:#FFF6E0; --line:#E4DFD2; --muted:#6B6A73;
+    --brick:0 16px 16px 16px; --brick-sm:0 10px 10px 10px; --title:Fredoka, Nunito, system-ui, sans-serif;
+    --primary:var(--yellow); --secondary:var(--ink); --accent:var(--yellow); --primary-fg:#fff;
+    --body-fg:var(--ink); --body-bg:#fff; --body-quiet-color:var(--muted); --body-medium-color:#3A3942; --body-loud-color:var(--ink);
+    --header-color:#fff; --header-branding-color:#fff; --header-bg:var(--ink); --header-link-color:#fff;
+    --breadcrumbs-fg:var(--muted); --breadcrumbs-link-fg:var(--red-web); --breadcrumbs-bg:#FAF8F3;
+    --link-fg:var(--red-web); --link-hover-color:#8F1A12; --link-selected-fg:var(--ink);
+    --hairline-color:var(--line); --border-color:#D6D0C2;
+    --error-fg:var(--red-web); --message-success-bg:#E3F4E9; --message-warning-bg:var(--pale); --message-error-bg:#FDE7E4;
+    --darkened-bg:#FAF8F3; --selected-bg:var(--pale); --selected-row:#FFFAEA;
+    --button-fg:var(--ink); --button-bg:var(--yellow); --button-hover-bg:#F2B200;
+    --default-button-bg:var(--ink); --default-button-hover-bg:#33323D;
+    --close-button-bg:#8A8893; --close-button-hover-bg:var(--ink);
+    --delete-button-bg:var(--red-web); --delete-button-hover-bg:#A41F16;
+    --object-tools-fg:var(--ink); --object-tools-bg:var(--yellow); --object-tools-hover-bg:#F2B200;
+    --font-family-primary:Nunito, system-ui, -apple-system, "Segoe UI", sans-serif;
+    color-scheme:light;
+  }
+  body { font-weight:600; background:#fff url("{% static 'besync/baseplate.webp' %}"); }
+  h1, h2, h3, #site-name, caption, .module h2, .module caption, .inline-group h2 { font-family:var(--title); letter-spacing:-.2px; }
+  #content h1 { font-weight:700; font-size:28px; color:var(--ink); }
+  #content, #content-related .module, .dashboard .module, #changelist, fieldset.module, .inline-group, .submit-row { border-radius:var(--brick-sm); }
+  #content { background:#fff; border:3px solid var(--ink); border-radius:var(--brick); box-shadow:5px 5px 0 var(--yellow); margin:24px auto 40px; padding:22px 26px; max-width:1240px; box-sizing:border-box; }
+  #main > .content { flex:1 1 0; min-width:0; }
+  #main #content { margin:20px 20px 40px; max-width:none; }
+  .dashboard #main #content { width:auto; max-width:1100px; margin:24px auto 40px; }
+
+  .dashboard #content { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:0 26px; align-items:start; }
+  .dashboard #content > h1, .dashboard #content > br { grid-column:1 / -1; }
+  .dashboard #content-main { float:none; width:auto; margin:0; }
+  #content-related { background:none; }
+  .dashboard #content-related { float:none; width:auto; margin:0; }
+  @media (max-width:1024px) { .dashboard #content { display:block; } }
+
+  /* top bar like the app */
+  #header { background:var(--ink); padding:10px 20px; align-items:center; }
+  #branding { display:flex; align-items:center; gap:18px; }
+  #site-name { margin:0; } #site-name a { display:flex; align-items:center; gap:12px; color:#fff; font-weight:700; font-size:18px; }
+  #site-name a:hover { text-decoration:none; }
+  #site-name .logo { height:42px; width:auto; }
+  #site-name .tag { background:var(--yellow); color:var(--ink); border-radius:var(--brick-sm); padding:3px 10px; font-size:14px; }
+  .sx-nav { display:flex; gap:4px; }
+  .sx-nav a { color:#fff !important; font-family:var(--title); font-weight:500; font-size:15px; padding:6px 12px; border-radius:var(--brick-sm); }
+  .sx-nav a:hover { background:rgba(255,255,255,.12); text-decoration:none; }
+  #user-tools { font-family:var(--title); font-weight:500; font-size:13px; letter-spacing:0; text-transform:none; }
+  #user-tools a, #logout-form button { color:#fff; border-bottom:none; text-transform:none; letter-spacing:0; font-family:inherit; }
+  #user-tools a:hover, #logout-form button:hover { color:var(--yellow); text-decoration:none; }
+  .theme-toggle { display:none !important; }
+  div.breadcrumbs { background:#FAF8F3; color:var(--muted); border-bottom:2px solid var(--ink); padding:10px 20px; font-weight:700; }
+  div.breadcrumbs a { color:var(--red-web); }
+
+  /* modules: ink caption bars, yellow underline */
+  .module h2, .module caption, .inline-group h2 { background:var(--ink); color:#fff; font-size:15px; font-weight:500; padding:9px 12px; text-transform:none; letter-spacing:0; border-bottom:4px solid var(--yellow); }
+  .module h2 a, .module caption a, .module caption a.section { color:#fff; }
+  .module { border-radius:var(--brick-sm); overflow:hidden; border:2px solid var(--ink); }
+  .dashboard .module table th { font-weight:700; }
+  #nav-sidebar .current-app .section:link, #nav-sidebar .current-app .section:visited { color:var(--yellow); }
+  #nav-sidebar { padding-top:10px; }
+  #nav-sidebar .current-model { background:var(--pale); }
+  .toggle-nav-sidebar { background:#FAF8F3; border-color:var(--line); color:var(--ink); }
+  #nav-filter { border-radius:8px; }
+
+  /* tables */
+  thead th, tfoot td, #changelist table thead th { background:#FAF8F3; color:var(--muted); font-family:var(--title); font-weight:500; font-size:13px; text-transform:none; border-bottom:2px solid var(--ink); }
+  thead th a:link, thead th a:visited { color:var(--muted); }
+  thead th.sorted { background:var(--pale); }
+  td, th { border-bottom-color:var(--line); }
+  tr:hover td, tr:hover th { background:#FFFAEA; }
+  #result_list tbody th a { font-weight:800; }
+
+  /* buttons and fields */
+  .button, input[type=submit], input[type=button], .submit-row input, a.button, .object-tools a { font-family:var(--title); font-weight:700; border-radius:var(--brick-sm); text-transform:none; letter-spacing:0; }
+  .button, input[type=submit], input[type=button], .submit-row input, a.button { border:2px solid var(--ink); box-shadow:2px 2px 0 rgba(26,26,34,.18); }
+  .button.default, input[type=submit].default, .submit-row input.default { color:#fff; }
+  .submit-row input, .submit-row a.deletelink, .button, input[type=submit] { font-size:14px; text-transform:none; padding:9px 16px; height:auto; line-height:1.2; }
+  .submit-row a.deletelink { border-radius:var(--brick-sm); font-family:var(--title); font-weight:700; }
+  .object-tools a, .object-tools a:link, .object-tools a:visited { border:2px solid var(--ink); font-size:13px; padding:6px 14px; }
+  .object-tools a.addlink { background-image:none; padding-left:14px; }
+  .object-tools a, .object-tools a:link, .object-tools a:visited { text-transform:none; letter-spacing:0; }
+  .object-tools a.addlink::before { content:"＋ "; }
+  input[type=text], input[type=password], input[type=email], input[type=url], input[type=number], input[type=tel], input[type=search], textarea, select, .vTextField {
+    border:2px solid var(--line); border-radius:8px; padding:6px 9px; font-family:inherit; font-weight:600; color:var(--ink); background:#fff; }
+  input:focus, textarea:focus, select:focus { outline:none; border-color:var(--yellow); box-shadow:0 0 0 3px var(--pale); }
+  #changelist-search input[type=text] { border-radius:999px; padding:7px 14px; }
+  #changelist #toolbar { background:#FAF8F3; border-radius:var(--brick-sm); padding:10px 12px; border:2px solid var(--line); }
+  #changelist-filter { border-radius:var(--brick-sm); border:2px solid var(--ink); overflow:hidden; }
+  #changelist-filter h2 { background:var(--ink); color:#fff; font-family:var(--title); border-bottom:4px solid var(--yellow); }
+  #changelist-filter li.selected a { color:var(--red-web); }
+  #changelist .actions { background:#FAF8F3; border-radius:8px; }
+  .paginator { color:var(--muted); } .paginator .this-page { background:var(--yellow); color:var(--ink); border-radius:6px; padding:2px 8px; }
+  ul.messagelist li { border-radius:var(--brick-sm); border:2px solid var(--ink); font-weight:700; color:var(--ink); margin:0 20px 10px; }
+  .help, p.help, form .help { color:var(--muted); }
+  #footer { display:none; }
+
+  /* login page */
+  body.login { background:var(--ink) url("{% static 'besync/baseplate.webp' %}"); }
+  .login #container { border:3px solid var(--ink); border-radius:var(--brick); box-shadow:6px 6px 0 var(--yellow); overflow:hidden; }
+  .login #header { justify-content:center; }
+  .login #content { border:none; box-shadow:none; margin:0; }
+  .login .submit-row input { width:100%; }
+  @media (max-width:767px) { .sx-nav { display:none; } #site-name .logo { height:34px; } #content { padding:16px; } }
+</style>
+{% endblock %}
+
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}" title="BeSync admin">{% include "sales/_logo.html" %}<span class="tag">Admin</span></a></div>
+{% if user.is_authenticated %}<nav class="sx-nav"><a href="{% url 'sales:orders' %}">Orders</a><a href="{% url 'sales:picker' %}">Picker</a><a href="{% url 'inventory:list' %}">Inventory</a></nav>{% endif %}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}
