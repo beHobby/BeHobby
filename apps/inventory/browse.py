@@ -5,16 +5,24 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
-from django.db.models import Count, DecimalField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum, Value
-from django.db.models.functions import Coalesce
+from django.db.models import Count, DecimalField, Max, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum, Value
+from django.db.models.functions import Coalesce, NullIf
 
 from apps.catalog.models import ItemType
+from apps.core import vat
 
-from .models import Lot, LotLocation, StockBatch
+from .models import Lot, LotLocation, LotPriceHistory, StockBatch
 
 STOCK_FILTERS = [("in", "In stock"), ("out", "Sold out"), ("all", "All")]
-SORTS = [("item", "Item number"), ("qty", "Most pieces"), ("value", "Highest stock value"),
-         ("price", "Highest price"), ("location", "Location"), ("new", "Newest first")]
+SORTS = [("item", "Item number"), ("name", "Name"), ("color", "Colour"), ("cond", "Condition"), ("location", "Location"),
+         ("qty", "Pieces"), ("price", "Price"), ("cost", "Average cost"), ("markup", "On cost"),
+         ("value", "Stock value"), ("bulk", "Bulk"), ("sale", "Sale %"), ("price_updated", "Price updated"),
+         ("last_sold", "Last sold"), ("sold_days", "Last sold (days)"), ("sold_qty", "Sold qty (6 months)"),
+         ("new", "Newest")]
+# The direction a column sorts in on the first click: numbers biggest first, text A to Z.
+DESC_FIRST = {"qty", "price", "cost", "markup", "value", "new", "bulk", "sale", "price_updated", "last_sold",
+              "sold_qty"}
+SOLD_MONTHS = 6
 SKU = re.compile(r"^([SPMIGBOC])(\d.*)$", re.IGNORECASE)
 MONEY = DecimalField(max_digits=14, decimal_places=4)
 
@@ -29,6 +37,7 @@ class Filters:
     listed: str = ""  # "" all, "listed", "stockroom"
     managed: str = ""  # "" all, "own", "bricqer"
     sort: str = "item"
+    dir: str = ""  # "asc" / "desc"; empty = the column's usual direction
     color: int | None = None  # BrickLink colour id
     category: int | None = None  # BrickLink category id (its sub-categories too)
     qmin: int | None = None
@@ -57,6 +66,7 @@ class Filters:
             listed=pick("listed", ("listed", "stockroom")),
             managed=pick("managed", ("own", "bricqer")),
             sort=pick("sort", dict(SORTS), "item"),
+            dir=pick("dir", ("asc", "desc")),
             color=_int(get.get("color")),
             category=_int(get.get("category")),
             qmin=_int(get.get("qmin")),
@@ -76,6 +86,10 @@ class Filters:
         return any([self.q, self.type, self.condition, self.location, self.stock != "in", self.listed, self.managed,
                     self.color is not None, self.category, self.qty_active, self.price_active, self.purchase,
                     self.note_active])
+
+    @property
+    def desc(self) -> bool:
+        return self.dir == "desc" if self.dir else self.sort in DESC_FIRST
 
     @property
     def qty_active(self) -> bool:
@@ -168,21 +182,108 @@ def lots(f: Filters):
         qs = qs.filter(qty__gte=f.qmin)
     if f.qmax is not None:
         qs = qs.filter(qty__lte=f.qmax)
-    order = {
-        "item": ["item__item_type", "item__number", "color__name", "condition"],
-        "qty": ["-qty", "item__number"],
-        "value": [F("sell_value").desc(nulls_last=True), "item__number"],
-        "price": ["-price", "item__number"],
-        "location": [F("first_location").asc(nulls_last=True), "item__number"],
-        "new": ["-created_at"],
+    key = {
+        "item": ["item__item_type", "item__number"],
+        "name": ["item__name"],
+        "color": ["color__name"],
+        "cond": ["condition"],
+        "location": ["first_location"],
+        "qty": ["qty"],
+        "price": ["price"],
+        "cost": ["avg_cost"],
+        "markup": ["markup"],
+        "value": ["sell_value"],
+        "bulk": ["bulk"],
+        "sale": ["sale_percent"],
+        "price_updated": ["price_updated"],
+        "last_sold": ["last_sold"],
+        "sold_days": ["last_sold"],
+        "sold_qty": ["sold_qty"],
+        "new": ["created_at"],
     }[f.sort]
+    desc = f.desc
+    if f.sort == "sold_days":
+        desc = not desc  # fewest days ago = the most recent date
+    if f.sort == "price_updated":
+        qs = qs.annotate(price_updated=Subquery(
+            LotPriceHistory.objects.filter(lot=OuterRef("pk")).order_by("-at").values("at")[:1]))
+    if f.sort in ("last_sold", "sold_days"):
+        qs = qs.annotate(last_sold=Subquery(_sold_lines().filter(lot=OuterRef("pk"))
+                                            .order_by("-order__ordered_at").values("order__ordered_at")[:1]))
+    if f.sort == "sold_qty":
+        qs = qs.annotate(sold_qty=Coalesce(Subquery(
+            _sold_lines(since_months=SOLD_MONTHS).filter(lot=OuterRef("pk")).order_by().values("lot")
+            .annotate(n=Sum("quantity")).values("n")[:1]), 0))
     if f.sort == "value":
         qs = qs.annotate(sell_value=ExpressionWrapper(F("qty") * F("price"), output_field=MONEY))
     if f.sort == "location":
         # A subquery, not a join: a second location would double the summed quantities.
         qs = qs.annotate(first_location=Subquery(
             LotLocation.objects.filter(lot=OuterRef("pk")).order_by("location__code").values("location__code")[:1]))
+    if f.sort in ("cost", "markup"):
+        qs = qs.annotate(avg_cost=ExpressionWrapper(F("cost_value") / NullIf(F("qty"), 0), output_field=MONEY))
+    if f.sort == "markup":
+        net = ExpressionWrapper(F("price") / Value(vat.factor()), output_field=MONEY)
+        qs = qs.annotate(markup=ExpressionWrapper((net - F("avg_cost")) / NullIf(F("avg_cost"), 0), output_field=MONEY))
+    # Lots without a value (no location, no cost) always come last; ties keep the item order.
+    order = [F(k).desc(nulls_last=True) if desc else F(k).asc(nulls_last=True) for k in key]
+    order += [k for k in ("item__item_type", "item__number", "color__name", "condition", "pk") if k not in key]
     return qs.select_related("item", "color").order_by(*order)
+
+
+def _sold_lines(since_months: int | None = None):
+    """Order lines of orders that were not cancelled (optionally only the last months)."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.sales.models import OrderLine, SalesOrder
+
+    qs = OrderLine.objects.exclude(order__status=SalesOrder.Status.CANCELLED)
+    if since_months:
+        qs = qs.filter(order__ordered_at__gte=timezone.now() - timedelta(days=30 * since_months))
+    return qs
+
+
+def page_extras(rows, needs: set[str]) -> None:
+    """Fill in the numbers of the optional columns for one page of lots (a few queries, not one per lot)."""
+    from apps.core.vat import excl_vat
+
+    ids = [lot.pk for lot in rows]
+    if "price_updated" in needs:
+        last = dict(LotPriceHistory.objects.filter(lot_id__in=ids).order_by().values("lot_id")
+                    .annotate(at=Max("at")).values_list("lot_id", "at"))
+        for lot in rows:
+            lot.price_updated = last.get(lot.pk)
+    if "sales" in needs:
+        from django.utils import timezone
+
+        last = dict(_sold_lines().filter(lot_id__in=ids).order_by().values("lot_id")
+                    .annotate(at=Max("order__ordered_at")).values_list("lot_id", "at"))
+        qty = dict(_sold_lines(since_months=SOLD_MONTHS).filter(lot_id__in=ids).order_by().values("lot_id")
+                   .annotate(n=Sum("quantity")).values_list("lot_id", "n"))
+        now = timezone.now()
+        for lot in rows:
+            lot.last_sold = last.get(lot.pk)
+            lot.sold_days = (now - lot.last_sold).days if lot.last_sold else None
+            lot.sold_qty = qty.get(lot.pk, 0)
+    if "smart" in needs:
+        from . import repricing
+        from .models import PricingFormula
+
+        prices = {lot.pk: (lot.price, lot.qty) for lot in rows}
+        suggestions = {s.lot.pk: s for s in repricing.run(PricingFormula.current(), lots=list(rows),
+                                                          ignore_lock=True).suggestions}
+        for lot in rows:
+            lot.price, lot.qty = prices[lot.pk]  # the run works on the same objects; keep what the list shows
+            s = suggestions.get(lot.pk)
+            lot.smart = s
+            g = s.guide if s else None
+            lot.avg6m = g.sold_avg if g else None
+            lot.str = round(100 * g.sold_qty / (g.sold_qty + g.stock_qty)) if g and (g.sold_qty + g.stock_qty) else None
+    for lot in rows:
+        lot.stock_value = (lot.qty or 0) * lot.price
+        lot.profit = excl_vat(lot.price) - lot.avg_cost if getattr(lot, "avg_cost", None) is not None else None
 
 
 def type_counts(f: Filters) -> dict[str, int]:

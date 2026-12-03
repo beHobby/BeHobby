@@ -25,7 +25,7 @@ from apps.purchasing.posting import PostingError, allocate_by_price, post_purcha
 from apps.sales.picker import settings_for
 from apps.sales.picking import image_url
 
-from . import browse, brickognize
+from . import browse, brickognize, columns
 from .models import CostAdjustment, Lot, LotLocation, StockBatch, StockMovement
 from .services import InsufficientStock, set_batch_quantity, set_locations, update_lot
 
@@ -90,6 +90,10 @@ def inventory(request):
         lot.codes = locs.get(lot.pk, [])
         lot.avg_cost = lot.cost_value / lot.qty if lot.qty and lot.cost_value is not None else None
         lot.markup = markup_on_cost(lot.price, lot.avg_cost)
+    prefs = settings_for(request.user)
+    shown = columns.for_user(prefs)
+    heads = _sort_heads(f, _without(request.GET, "page", "sort", "dir"))
+    browse.page_extras(rows, {columns.NEEDS[c.key] for c in shown if c.key in columns.NEEDS})
     params = request.GET.copy()
     params.pop("page", None)
     by_type = browse.type_counts(f)
@@ -100,18 +104,43 @@ def inventory(request):
         "f": f, "page": page, "rows": rows, "totals": browse.totals(qs), "tabs": tabs,
         "types": ItemType.choices, "stocks": browse.STOCK_FILTERS, "sorts": browse.SORTS,
         "query": params.urlencode(), "drafts": _drafts(),
-        "base_query": _without(request.GET, "page", "type"), "sort_query": _without(request.GET, "page", "sort"),
+        "base_query": _without(request.GET, "page", "type"),
+        "head_cells": [(c, heads.get(c.sort)) for c in shown],
         "colors": colors, "categories": browse.category_counts(f),
         "purchases": browse.purchase_choices(f), "scan_kinds": brickognize.KINDS,
+        "columns": shown, "chooser": columns.chooser(shown), "next": request.get_full_path(),
         "color_name": _picked_name(colors, "color_id", "color__name", f.color) if f.color is not None else "",
         "category_name": (Category.objects.filter(pk=f.category).values_list("name", flat=True).first() or "")
         if f.category else "",
     })
 
 
+def _sort_heads(f, query: str) -> dict:
+    """Each column header's link: the first click sorts the usual way, clicking the sorted column again flips it."""
+    heads = {}
+    for key, _ in browse.SORTS:
+        usual_desc = key in browse.DESC_FIRST
+        on = f.sort == key
+        desc = (not f.desc) if on else usual_desc
+        href = f"?{query}sort={key}" + (("&dir=desc" if desc else "&dir=asc") if desc != usual_desc else "")
+        heads[key] = {"href": href, "on": on, "arrow": ("↓" if f.desc else "↑") if on else ""}
+    return heads
+
+
 def _picked_name(rows, key, name, value) -> str:
     return next((r[name] for r in rows if r[key] == value), "") or (
         Color.objects.filter(pk=value).values_list("name", flat=True).first() or "")
+
+
+@staff_member_required
+@require_POST
+def save_columns(request):
+    """Customize the view: the ticked columns in the order they were put in (or back to the default)."""
+    prefs = settings_for(request.user)
+    prefs.inventory_columns = [] if request.POST.get("action") == "reset" else columns.clean(request.POST.getlist("col"))
+    prefs.save()
+    back = request.POST.get("next", "")
+    return redirect(back if back.startswith("/inventory/") else reverse("inventory:list"))
 
 
 @staff_member_required

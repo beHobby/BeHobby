@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "Choose your inventory columns",
+     "Inventory › Columns: tick the columns you want (smart price, 6-month average, sell-through, last sold, "
+     "sold quantity, sale %, bulk, comments, profit…) and drag them into your order. Click any header to sort, "
+     "click again to reverse.", "inventory:list", ()),
     (date(2026, 12, 3), "More inventory filters and photo search",
      "Inventory: filter by colour, category, quantity (and bulk), price (on sale, price lock), purchase and "
      "notes, each list showing how many lots match. Photo search sends a photo to Brickognize and shows what "

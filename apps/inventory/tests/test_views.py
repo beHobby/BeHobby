@@ -388,3 +388,63 @@ def test_photo_search_errors(staff, db, monkeypatch):
     photo = SimpleUploadedFile("p.jpg", b"\xff\xd8", content_type="image/jpeg")
     assert "can't be reached" in staff.post(url, {"photo": photo}).json()["error"]
     assert staff.get(url).status_code == 405
+
+
+def test_every_column_sorts_both_ways(staff, stock):
+    from apps.inventory.models import Location
+
+    LotLocation.objects.create(lot=stock["set"], location=Location.objects.create(code="Z9"))
+    LotLocation.objects.create(lot=stock["part"], location=Location.objects.create(code="A1"))
+    url = reverse("inventory:list")
+    part, set_ = stock["part"].pk, stock["set"].pk
+
+    def order(**params):
+        return [lot.pk for lot in staff.get(url, params).context["rows"]]
+
+    # set: 3 pcs, €499.99, avg cost 313.33 (on cost +29%); part: 100 pcs, €0.05, cost 0.02 (on cost +107%)
+    for key, first in [("item", part), ("name", part), ("location", part), ("qty", part),
+                       ("price", set_), ("cost", set_), ("markup", part), ("value", set_)]:
+        assert order(sort=key)[0] == first, key
+        flipped = "asc" if key in ("qty", "price", "cost", "markup", "value") else "desc"
+        assert order(sort=key, dir=flipped)[0] != first, key
+    assert order(sort="color") == order(sort="color", dir="desc")[::-1]
+    heads = {c.key: h for c, h in staff.get(url, {"sort": "price", "type": "P"}).context["head_cells"]}
+    assert heads["price"] == {"href": "?type=P&sort=price&dir=asc", "on": True, "arrow": "↓"}
+    assert heads["color"]["href"] == "?type=P&sort=color" and heads["qty"]["href"] == "?type=P&sort=qty"
+
+
+def test_columns_can_be_chosen_and_ordered(staff, stock):
+    from apps.inventory import columns
+    from apps.sales.models import OrderLine, SalesOrder
+    from apps.channels.models import Channel
+    from django.utils import timezone
+
+    url = reverse("inventory:list")
+    assert [c.key for c in staff.get(url).context["columns"]] == columns.DEFAULT
+    resp = staff.post(reverse("inventory:columns"), {"col": ["qty", "item", "last_sold", "sold_days", "sold_qty",
+                                                             "price_updated", "bogus", "qty", "profit", "value"],
+                                                     "next": "/inventory/?type=P", "action": "save"})
+    assert resp["Location"] == "/inventory/?type=P"
+    resp = staff.get(url)
+    assert [c.key for c in resp.context["columns"]] == ["qty", "item", "last_sold", "sold_days", "sold_qty",
+                                                        "price_updated", "profit", "value"]
+    chooser = resp.context["chooser"]
+    assert [c.key for c, on in chooser if on][:2] == ["qty", "item"] and len(chooser) == len(columns.COLUMNS)
+    part = {lot.pk: lot for lot in resp.context["rows"]}[stock["part"].pk]
+    assert (part.last_sold, part.sold_days, part.sold_qty, part.stock_value) == (None, None, 0, Decimal("5.0000"))
+    # an order 3 days ago
+    order = SalesOrder.objects.create(number=1, channel=Channel.objects.create(name="BrickLink", kind="bricklink"),
+                                      channel_order_ref="1", ordered_at=timezone.now() - timezone.timedelta(days=3))
+    OrderLine.objects.create(order=order, lot=stock["part"], quantity=7, unit_price=Decimal("0.05"))
+    part = {lot.pk: lot for lot in staff.get(url).context["rows"]}[stock["part"].pk]
+    assert (part.sold_days, part.sold_qty) == (3, 7)
+    for key in ("last_sold", "sold_days", "sold_qty", "price_updated", "bulk", "sale"):
+        assert staff.get(url, {"sort": key}).status_code == 200, key
+    assert [lot.pk for lot in staff.get(url, {"sort": "sold_qty"}).context["rows"]][0] == stock["part"].pk
+    assert [lot.pk for lot in staff.get(url, {"sort": "sold_days"}).context["rows"]][0] == stock["part"].pk
+    # every column renders
+    staff.post(reverse("inventory:columns"), {"col": [c.key for c in columns.COLUMNS]})
+    page = staff.get(url).content.decode()
+    assert "Smart price" in page and "Last sold (days)" in page and "no price guide yet" in page
+    staff.post(reverse("inventory:columns"), {"action": "reset", "next": "https://evil.example/"})
+    assert [c.key for c in staff.get(url).context["columns"]] == columns.DEFAULT
