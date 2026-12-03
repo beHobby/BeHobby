@@ -79,3 +79,35 @@ def test_page_and_menu(staff, bl_channel):
     assert f'href="{reverse("sales:status")}"' in html  # Status in the top menu
     timeline = {j["schedule"].key: j for j in st.timeline()}
     assert not timeline["orders"]["late"] and timeline["outbox"]["late"]
+
+
+class FakeSite:
+    def __init__(self, codes):
+        self.codes, self.urls = codes, []
+
+    def get(self, url, timeout=None, headers=None, allow_redirects=True):
+        import requests
+
+        self.urls.append(url)
+        code = self.codes.pop(0)
+        if code is None:
+            raise requests.ConnectionError("Connection refused")
+        return type("R", (), {"status_code": code})()
+
+
+def test_website_check(staff, bl_channel):
+    from apps.channels import sitecheck
+
+    woo = Channel.objects.create(name="behobby.com", kind=Channel.Kind.WOOCOMMERCE, base_url="https://behobby.com/wp-json")
+    fake = FakeSite([200, 403, None, 200])  # BrickLink up; shop answers 403 (bot protection) = up
+    sitecheck.check_all(fake)
+    assert fake.urls == ["https://www.bricklink.com/", "https://behobby.com/"]
+    sitecheck.check_all(fake)  # BrickLink down, shop up
+    s = {c.channel.name: c for c in st.channel_statuses()}
+    assert s["BrickLink"].site["state"] == "down" and s["BrickLink"].site["uptime"] == 50.0
+    assert s["behobby.com"].site["state"] == "up"
+    found = {p.key: p for p in st.problems()}
+    assert f"site_down:{bl_channel.pk}" in found and "Connection refused" in found[f"site_down:{bl_channel.pk}"].detail
+    assert st.problem_count() == 1
+    assert "Website: down" in staff.get(reverse("sales:status")).content.decode()
+    assert woo.pk

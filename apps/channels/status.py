@@ -18,7 +18,8 @@ from django.utils import timezone
 from apps.core.models import FxRate, JobRun
 
 from .http import calls_last_24h
-from .models import Channel, MarketInfo, SyncOutbox
+from . import sitecheck
+from .models import Channel, MarketInfo, SiteCheck, SyncOutbox
 
 BRUSSELS = ZoneInfo("Europe/Brussels")
 HIDDEN_KINDS = (Channel.Kind.MANUAL, Channel.Kind.STOREFRONT)
@@ -29,13 +30,14 @@ class Schedule:
     key: str
     label: str
     every_minutes: int = 0  # every N minutes, on the clock (:00, :10, ...)
+    offset: int = 0  # minutes after that (:02, :07, ...)
     daily_at: time | None = None  # or once a day, Brussels time
     timer: str = ""
 
     def next_run(self, now: datetime) -> datetime:
         if self.every_minutes:
             local = now.astimezone(BRUSSELS).replace(second=0, microsecond=0)
-            step = self.every_minutes - local.minute % self.every_minutes
+            step = self.every_minutes - (local.minute - self.offset) % self.every_minutes
             return local + timedelta(minutes=step)
         local = now.astimezone(BRUSSELS)
         run = local.replace(hour=self.daily_at.hour, minute=self.daily_at.minute, second=0, microsecond=0)
@@ -51,6 +53,8 @@ ORDERS = Schedule("orders", "Order check", every_minutes=10, timer="behobby-orde
 OUTBOX = Schedule("outbox", "Stock & price sync", every_minutes=5, timer="behobby-outbox.timer")
 PRICEGUIDE = Schedule("priceguide", "BrickLink price guides", daily_at=time(3, 15), timer="behobby-priceguide.timer")
 FX = Schedule("fx", "Exchange rates (ECB)", daily_at=time(17, 30), timer="behobby-fx.timer")
+SITES = Schedule("sites", "Website check (home page of each marketplace)", every_minutes=5, offset=2,
+                 timer="behobby-sites.timer")
 CHECK = Schedule("check", "Marketplace check (BeSync vs each marketplace)", daily_at=time(4, 30), timer="behobby-check.timer")
 
 CHECK_LABELS = {  # shadow_compare summary counts, in the words of the Status page
@@ -86,6 +90,7 @@ class ChannelStatus:
     pending: int
     failed: int
     oldest_pending: datetime | None
+    site: dict = field(default_factory=dict)
 
     @property
     def check(self) -> dict:
@@ -130,7 +135,7 @@ def channel_statuses() -> list[ChannelStatus]:
         out.append(ChannelStatus(
             channel=ch, health=health, health_label=label, calls_24h=calls_last_24h(ch), budget=ch.daily_call_budget,
             last_orders=_last_job(f"order_import:{ch.name}"), last_sync=_last_job(f"outbox:{ch.name}"),
-            last_check=_last_job(f"shadow_compare:{ch.name}"),
+            last_check=_last_job(f"shadow_compare:{ch.name}"), site=sitecheck.summary(ch),
             pending=box.get("pending", 0), failed=box.get("failed", 0), oldest_pending=box.get("oldest")))
     return out
 
@@ -143,13 +148,14 @@ def timeline(now: datetime | None = None) -> list[dict]:
         OUTBOX.key: JobRun.objects.filter(name__startswith="outbox:").aggregate(m=Max("started_at"))["m"],
         PRICEGUIDE.key: MarketInfo.objects.aggregate(m=Max("fetched_at"))["m"],
         FX.key: None,
+        SITES.key: SiteCheck.objects.aggregate(m=Max("at"))["m"],
         CHECK.key: JobRun.objects.filter(name__startswith="shadow_compare:").aggregate(m=Max("started_at"))["m"],
     }
     fx_day = FxRate.objects.aggregate(m=Max("date"))["m"]
     if fx_day:
         last[FX.key] = datetime.combine(fx_day, FX.daily_at, tzinfo=BRUSSELS)
     rows = []
-    for s in (ORDERS, OUTBOX, CHECK, PRICEGUIDE, FX):
+    for s in (ORDERS, OUTBOX, SITES, CHECK, PRICEGUIDE, FX):
         when = last[s.key]
         late = when is None or now - when > s.late_after
         if s is FX and when is not None:  # the ECB publishes no rates at weekends and on TARGET holidays
@@ -179,6 +185,14 @@ def problems(statuses: list[ChannelStatus] | None = None, jobs: list[dict] | Non
             since = f" Last contact that worked: {timezone.localtime(ch.last_ok_at):%d/%m %H:%M}." if ch.last_ok_at else ""
             out.append(Problem(f"channel:{ch.pk}:{s.health}", "bad" if s.health == "down" else "warn", f"{ch.name} is {s.health_label.lower()}",
                                (ch.last_error[:300] or "No error text.") + since))
+        if s.site.get("state") == "down":
+            since = s.site["down_since"] or s.site["last"]["at"]
+            out.append(Problem(f"site_down:{ch.pk}", "bad", f"The {ch.name} website is down",
+                               f"{s.site['last']['url']} does not answer since {timezone.localtime(since):%d/%m %H:%M}: "
+                               f"{s.site['last']['error']}"))
+        elif s.site.get("state") == "slow":
+            out.append(Problem(f"site_slow:{ch.pk}", "warn", f"The {ch.name} website is slow",
+                               f"{s.site['last']['url']} took {s.site['last']['ms'] / 1000:.1f} s to answer."))
         if s.last_orders and s.last_orders.status == JobRun.Status.FAILED:
             out.append(Problem(f"orders_failed:{ch.pk}", "bad", f"Order check for {ch.name} failed",
                                f"{timezone.localtime(s.last_orders.started_at):%d/%m %H:%M}: {s.last_orders.error[:300]}"))
@@ -275,5 +289,9 @@ def problem_count() -> int:
         status=Channel.Status.DOWN).exclude(mode=Channel.Mode.PAUSED).values_list("pk", flat=True)]
     keys += [f"outbox_failed:{r['listing__channel']}:{r['n']}" for r in SyncOutbox.objects.filter(
         status=SyncOutbox.Status.FAILED).values("listing__channel").annotate(n=Count("id"))]
+    for ch in Channel.objects.exclude(kind__in=HIDDEN_KINDS):
+        last = SiteCheck.objects.filter(channel=ch).values_list("ok", flat=True).first()
+        if last is False:
+            keys.append(f"site_down:{ch.pk}")
     ignored = set(IgnoredAlert.objects.filter(cleared_at__isnull=True, key__in=keys).values_list("key", flat=True))
     return sum(1 for k in keys if k not in ignored)

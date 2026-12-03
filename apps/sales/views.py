@@ -479,10 +479,12 @@ def status(request):
             IgnoredAlert.objects.filter(pk=request.POST.get("pk"), cleared_at__isnull=True).update(
                 cleared_at=timezone.now(), cleared_reason="restored")
             messages.success(request, "Alert shown again.")
-        return redirect(reverse("sales:status") + ("#ignored" if request.POST.get("action") == "restore" else ""))
+        return redirect(reverse("sales:status") + ("#ignored" if request.POST.get("action") == "restore" else "#problems"))
     channels = st.channel_statuses()
     jobs = st.timeline()
     shown, hidden = st.split_ignored(st.problems(channels, jobs))
     return render(request, "sales/status.html", {
         "channels": channels, "jobs": jobs, "problems": shown, "ignored_now": hidden,
+        "down": sum(1 for c in channels if c.health in ("down", "errors")),
+        "bad_problems": sum(1 for p in shown if p.level == "bad"), "late_jobs": sum(1 for j in jobs if j["late"]),
         "archive": IgnoredAlert.objects.select_related("ignored_by")[:100], "now": timezone.now()})

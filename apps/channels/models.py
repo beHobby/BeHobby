@@ -48,6 +48,8 @@ class Channel(TimeStamped):
     last_error = models.TextField(blank=True)
     order_cursor = models.CharField(max_length=100, blank=True, help_text="Where the order import stopped")
     safety_stock = models.PositiveIntegerField(default=0)
+    site_url = models.URLField(blank=True, help_text="Public home page checked every 5 minutes on the Status page; "
+                                                     "empty = the marketplace's usual home page")
 
     def __str__(self):
         return self.name
@@ -244,3 +246,19 @@ class IgnoredAlert(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class SiteCheck(models.Model):
+    """One look at a marketplace's public home page (every 5 minutes, kept 30 days)."""
+
+    channel = models.ForeignKey(Channel, on_delete=models.CASCADE, related_name="site_checks")
+    at = models.DateTimeField(auto_now_add=True)
+    url = models.URLField()
+    ok = models.BooleanField()
+    status_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    ms = models.PositiveIntegerField(null=True, blank=True)
+    error = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-at"]
+        indexes = [models.Index(fields=["channel", "at"])]
