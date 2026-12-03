@@ -211,4 +211,9 @@ def test_website_history(staff, bl_channel):
     html = staff.get(url).content.decode()
     assert "BrickLink website history" in html and "HTTP 503" in html and 'data-tab="marketplaces" class="on"' in html
     assert staff.get(url, {"day": "nonsense"}).status_code == 200
+    assert len(h["period_days"]) == 30 and h["months"][0]["first"].month == timezone.localdate().month
+    assert len(sitecheck.history(bl_channel, None, "quarter")["period_days"]) == 91
+    y = staff.get(url, {"period": "year"}).content.decode()
+    assert "Month by month" in y and 'class="on">Year' in y
+    assert staff.get(url, {"period": "bogus"}).status_code == 200
     assert url in staff.get(reverse("sales:status")).content.decode()  # linked from the card

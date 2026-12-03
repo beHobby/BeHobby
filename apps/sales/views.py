@@ -628,7 +628,8 @@ def shop_logo(request):
 
 @staff_member_required
 def status_site(request, pk):
-    """30 days of website checks of one marketplace: a bar per day, the outages, and one day check by check."""
+    """A year of website checks of one marketplace, shown per month, quarter or year: bars per day or a month
+    grid, the outages, and one day check by check."""
     from datetime import date
 
     from apps.channels import sitecheck
@@ -643,4 +644,5 @@ def status_site(request, pk):
     return render(request, "sales/status_site.html", {
         "down": ctx["down"], "problems": ctx["problems"], "bad_problems": ctx["bad_problems"],
         "late_jobs": ctx["late_jobs"], "back": "marketplaces", "channel": channel,
-        "h": sitecheck.history(channel, day), "slow_ms": sitecheck.SLOW_MS, "keep_days": sitecheck.KEEP_DAYS})
+        "h": sitecheck.history(channel, day, request.GET.get("period", "month")), "slow_ms": sitecheck.SLOW_MS, "keep_days": sitecheck.KEEP_DAYS,
+        "periods": [("month", "Month"), ("quarter", "Quarter"), ("year", "Year")]})

@@ -5,6 +5,9 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 3), "A year of website history",
+     "BeSync now keeps a year of website checks. The history page shows them per month, quarter or year, with "
+     "the uptime and outages of the chosen period.", "sales:status", ()),
     (date(2026, 12, 3), "Website history and info balloons",
      "Click a marketplace's website bar for 30 days of history: a bar per day, each check of a day, and the outages. "
      "The ⓘ balloons on the Status page explain what each badge, bar and number means.", "sales:status", ()),
