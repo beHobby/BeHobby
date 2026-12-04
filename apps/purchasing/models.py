@@ -82,6 +82,13 @@ class Purchase(TimeStamped):
     )
     posted_at = models.DateTimeField(null=True, blank=True)
     archived_at = models.DateTimeField(null=True, blank=True)
+    new_lots_listed = models.BooleanField(null=True, blank=True,
+                                          help_text="New lots on sale at once (True) or in the stockroom (False); "
+                                                    "empty = the shop setting")
+    price_source = models.CharField(max_length=10, blank=True, default="",
+                                    help_text="Part-outs: where new parts get their selling price (part_out.PRICE_SOURCES)")
+    price_fallback = models.CharField(max_length=10, blank=True, default="",
+                                      help_text="Part-outs: the source tried when the first gives no price; empty = left to fill in")
     publish_channels = models.ManyToManyField("sales_channels.Channel", blank=True)
     bricqer_purchase_no = models.PositiveIntegerField(null=True, blank=True, unique=True)
     is_correction = models.BooleanField(

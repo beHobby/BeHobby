@@ -125,17 +125,31 @@ def store(item: CatalogItem, data) -> int:
     return len(totals)
 
 
-def parts(sets: dict, *, figs: str = "whole", extras: bool = True, adapter=None) -> "OrderedDict":
-    """{(item, color_id): quantity} for {set item: number of sets}. figs: 'whole' keeps minifigs as they are,
-    'parts' takes them apart too. Counterparts and alternates are left out."""
+SPLITS = [("whole", "Whole sub-sets and minifigs"), ("figs", "Minifigs parted out"),
+          ("all", "Everything parted out, sub-sets too")]
+
+
+def parts(sets: dict, *, figs: str = "whole", extras: bool = True, counterparts: bool = False,
+          alternates: bool = False, instructions: bool = False, box: bool = False, adapter=None) -> "OrderedDict":
+    """{(item, color_id): quantity} for {set item: number of sets}. figs ('whole', 'figs', 'all') says what is taken
+    apart further: minifigs ('figs'), or minifigs and sub-sets ('all'). Instructions and box are BrickLink's I and O
+    items with the set's number."""
+    if figs == "parts":
+        figs = "figs"
     out: OrderedDict = OrderedDict()
+
+    def deeper(child) -> bool:
+        if child.item_type == ItemType.MINIFIG:
+            return figs in ("figs", "all")
+        return child.item_type == ItemType.SET and figs == "all"
 
     def add(item, times, depth=0):
         for row in inventory(item, adapter=adapter):
-            if row.is_counterpart or row.is_alternate or (row.is_extra and not extras):
+            if (row.is_counterpart and not counterparts) or (row.is_alternate and not alternates) \
+                    or (row.is_extra and not extras):
                 continue
             qty = row.quantity * times
-            if row.child.item_type == ItemType.MINIFIG and figs == "parts" and depth == 0:
+            if depth < 3 and deeper(row.child):
                 add(row.child, qty, depth + 1)
                 continue
             key = (row.child, row.color_id)
@@ -143,39 +157,147 @@ def parts(sets: dict, *, figs: str = "whole", extras: bool = True, adapter=None)
 
     for item, times in sets.items():
         add(item, times)
+        if item.item_type != ItemType.SET:
+            continue
+        for wanted, kind in ((instructions, ItemType.INSTRUCTION), (box, ItemType.ORIGINAL_BOX)):
+            if wanted:
+                extra = CatalogItem.objects.get_or_create(item_type=kind, number=item.number,
+                                                          defaults={"name": item.name or item.number})[0]
+                out[(extra, 0)] = out.get((extra, 0), 0) + times
     return out
 
 
-def known_prices(found: dict, condition: str) -> dict:
-    """{(item_id, color_id): price} for parts you have no lot of yet, from BrickLink sold averages already fetched
-    (no API calls). Parts you stock keep their lot price."""
+# --- Selling prices for new parts ----------------------------------------------------------------------------------
+
+PRICE_SOURCES = [
+    ("smart", "Smart price (your price formula)"),
+    ("sold_avg", "Last 6 months sales average"),
+    ("sold_qty", "Last 6 months sales average by quantity"),
+    ("stock_avg", "Current items for sale average"),
+    ("stock_qty", "Current items for sale average by quantity"),
+    ("own", "I will enter my own prices"),
+]
+FALLBACKS = [("", "Leave it empty, I'll fill it in")] + [s for s in PRICE_SOURCES if s[0] not in ("smart", "own")]
+GUIDE_KEYS = {"sold_avg": ("sold", "avg_price"), "sold_qty": ("sold", "qty_avg_price"),
+              "stock_avg": ("stock", "avg_price"), "stock_qty": ("stock", "qty_avg_price")}
+
+
+def _one_price(item, color_id: int, condition: str, source: str, formula, market: str) -> Decimal | None:
+    """The price from one source on one market, from cached BrickLink data only."""
     from apps.channels.models import MarketInfo
     from apps.inventory.models import Lot
 
+    if source == "smart":
+        from copy import copy
+
+        from apps.inventory import repricing
+
+        level = copy(formula)
+        level.market = market
+        lot = Lot(item=item, color_id=color_id, condition=condition, price=Decimal(0), price_locked=False)
+        guides = repricing.load_guides([lot], {market})
+        return repricing.suggest(lot, level, guides, avg_cost=None).price
+    if source not in GUIDE_KEYS:
+        return None
+    kind, field = GUIDE_KEYS[source]
+    color = color_id if item.item_type == ItemType.PART else 0
+    row = MarketInfo.objects.filter(item=item, color_id=color, condition=condition, kind=kind, market=market).first()
+    value = (row.data or {}).get(field) if row else None
+    return Decimal(str(value)) if value not in (None, "", 0, "0") else None
+
+
+def steps(source: str, fallback: str, formula) -> list[tuple[str, str]]:
+    """(source, market) in the order they are tried: the chosen source from your price guide market up to
+    worldwide (Belgium -> EU -> Europe -> worldwide), then the fallback the same way."""
+    from apps.channels.market import ladder
+
+    markets = ladder(formula.market)
+    return [(src, m) for src in dict.fromkeys((source, fallback)) if src and src != "own" for m in markets]
+
+
+def price_for(item, color_id: int, condition: str, source: str, *, fallback: str = "", decimals: int = 2,
+              formula=None) -> Decimal | None:
+    """A selling price (EUR incl. VAT) for a part you don't stock yet, from BrickLink price guides already fetched.
+    None means the shop fills it in (also for 'own')."""
+    from apps.inventory.models import PricingFormula
+
+    formula = formula or PricingFormula.current()
+    for src, market in steps(source, fallback, formula):
+        price = _one_price(item, color_id, condition, src, formula, market)
+        if price is not None and price > 0:
+            return price.quantize(Decimal(1).scaleb(-decimals))
+    return None
+
+
+def new_lines(purchase: Purchase) -> list[PurchaseLine]:
+    """Lines still waiting that would make a new lot (no lot of that part, colour and condition yet)."""
+    from apps.inventory.models import Lot
+
+    waiting = list(purchase.lines.filter(stock_batch__isnull=True).select_related("item"))
+    have = set(Lot.objects.filter(item_id__in={l.item_id for l in waiting}, status=Lot.Status.ACTIVE,
+                                  for_part_out=False).values_list("item_id", "color_id", "condition"))
+    return [l for l in waiting if (l.item_id, l.color_id, l.condition) not in have]
+
+
+def fetch_prices(purchase: Purchase, *, calls: int = 100, adapter=None) -> tuple[int, int]:
+    """Fetch BrickLink price guides for new parts still without a selling price (2 calls per market, going up from
+    your market only as far as needed), then price them. Stops at `calls`. Returns (priced, still without a price)."""
+    from apps.channels import market as bl
+    from apps.inventory.models import PricingFormula
+
+    formula = PricingFormula.current()
+    source, fallback = purchase.price_source or "smart", purchase.price_fallback
+    if source == "own" and not fallback:
+        raise PartOutError("This part-out uses your own prices: fill them in on the lines")
+    todo = [l for l in new_lines(purchase) if not l.sell_price]
+    used = priced = 0
+    for line in todo:
+        price = None
+        fetched = set()
+        for src, market in steps(source, fallback, formula):
+            if market not in fetched and not bl.cached(line.item, line.color_id, line.condition, market).get("sold"):
+                if used + 2 > calls:
+                    return priced, len(todo) - priced
+                try:
+                    bl.refresh(line.item, line.color_id, line.condition, adapter=adapter, market=market,
+                               kinds=("sold", "stock"))
+                except bl.MarketUnavailable as exc:
+                    raise PartOutError(str(exc)) from None
+                except Exception as exc:  # noqa: BLE001 - budget or network: keep what was priced so far
+                    raise PartOutError(f"BrickLink stopped answering ({exc}). {priced} parts got a price.") from None
+                used += 2
+            fetched.add(market)
+            price = _one_price(line.item, line.color_id, line.condition, src, formula, market)
+            if price is not None and price > 0:
+                break
+        if price is not None and price > 0:
+            line.sell_price = price.quantize(Decimal("0.01"))
+            line.save(update_fields=["sell_price"])
+            priced += 1
+    return priced, len(todo) - priced
+
+
+def sheet_rows(found: dict, condition: str, *, source: str = "smart", fallback: str = "", decimals: int = 2,
+               comments: str = "") -> list[SheetRow]:
+    """The parts as sheet rows for the check page (no price paid: the goods total is spread over them). New parts
+    get a selling price from `source` (or `fallback`) where BrickLink data was fetched before: no API calls here."""
+    from apps.inventory.models import Lot, PricingFormula
+
+    formula = PricingFormula.current()
     items = {i.pk for (i, _c) in found}
     have = set(Lot.objects.filter(item_id__in=items, condition=condition, status=Lot.Status.ACTIVE, for_part_out=False)
                .values_list("item_id", "color_id"))
-    out = {}
-    for r in MarketInfo.objects.filter(kind="sold", item_id__in=items, condition=condition).values(
-            "item_id", "color_id", "data"):
-        key = (r["item_id"], r["color_id"])
-        avg = (r["data"] or {}).get("qty_avg_price")
-        if key not in have and key not in out and avg not in (None, "", 0, "0"):
-            out[key] = Decimal(str(avg)).quantize(Decimal("0.01"))
-    return out
-
-
-def sheet_rows(found: dict, condition: str) -> list[SheetRow]:
-    """The parts as sheet rows for the check page (no price paid: the goods total is spread over them). New parts
-    get BrickLink's sold average as selling price when it was fetched before."""
-    prices = known_prices(found, condition)
     rows = []
     ordered = sorted(found.items(), key=lambda kv: (kv[0][0].item_type != ItemType.MINIFIG, -kv[1], kv[0][0].number))
     for n, ((item, color_id), qty) in enumerate(ordered, start=1):
+        new = (item.pk, color_id) not in have
+        price = price_for(item, color_id, condition, source, fallback=fallback, decimals=decimals,
+                          formula=formula) if new else None
         rows.append(SheetRow(line=n, values={
             "type": item.item_type, "number": item.number, "name": item.name or "",
             "color": str(color_id) if item.item_type == ItemType.PART else "", "condition": condition,
-            "quantity": str(qty), "price": str(prices.get((item.pk, color_id), "")),
+            "quantity": str(qty), "price": str(price) if price is not None else "",
+            "comments": comments if new else "",
         }))
     return rows
 

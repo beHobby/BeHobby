@@ -5,6 +5,14 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Part-out options and smart prices",
+     "Part out: choose what to split (sub-sets and minifigs whole or parted), add counterparts, alternate items, "
+     "the original instructions and box, and how new parts get a selling price: your smart price, BrickLink sales "
+     "or for-sale averages (by lot or by quantity), or your own. No price in your market? BeSync steps up "
+     "(e.g. Belgium → EU → Europe → worldwide), then tries your fallback, else leaves it for you. "
+     "\"Fetch BrickLink prices\" on the part-out fetches what is missing. Round to 2 or 3 decimals, keep new lots "
+     "in the stockroom, and give them a description. The list shows the sets marked to part out; switch to "
+     "\"All sets\" to pick sets for sale too.", "inventory:part_out", ()),
     (date(2026, 12, 4), "Two stockrooms",
      "Sets kept to part out now show as \"Part-out stock\" (purple) in the stock list, apart from the stockroom of "
      "lots not published yet. Filter on either one; part-out stock shows \"not for sale\" instead of a price.",

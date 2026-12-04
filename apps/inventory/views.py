@@ -794,6 +794,17 @@ def purchase_detail(request, pk):
             messages.success(request, f"Purchase #{number} deleted. Nothing was in stock yet."
                              + (f" {back} set{'s' if back != 1 else ''} went back in stock." if back else ""))
             return redirect("inventory:add")
+        if action == "fetchprices":
+            try:
+                priced, left = part_out.fetch_prices(purchase)
+            except part_out.PartOutError as exc:
+                messages.error(request, str(exc))
+            else:
+                msg = f"{priced} new part{'s' if priced != 1 else ''} got a selling price from BrickLink."
+                if left:
+                    msg += (f" {left} still without one: click again to fetch more, or type the price on the line.")
+                messages.success(request, msg)
+            return redirect(reverse("inventory:purchase", args=[pk]) + "#receipts")
         if action == "allpartout":
             n = purchase.lines.filter(stock_batch__isnull=True, item__item_type="S").update(
                 for_part_out=True)
@@ -894,6 +905,8 @@ def purchase_detail(request, pk):
         "partable": set(part_out.PARTABLE),
         "sets_waiting": 0 if purchase.part_out_sources.exists() else sum(1 for l in waiting if l.item.item_type == "S"),
         "sets_marked": sum(1 for l in waiting if l.item.item_type == "S" and l.for_part_out),
+        "price_source": dict(part_out.PRICE_SOURCES).get(purchase.price_source or "smart"),
+        "price_fallback": dict(part_out.FALLBACKS).get(purchase.price_fallback) if purchase.price_fallback else "",
     })
 
 
@@ -927,20 +940,40 @@ def part_out_view(request):
                 counts[p.item] = counts.get(p.item, 0) + p.quantity
             if not counts:
                 raise part_out.PartOutError("Tick at least one set and say how many to part out")
-            found = part_out.parts(counts, figs=request.POST.get("figs", "whole"),
-                                   extras=bool(request.POST.get("extras")))
-            purchase = part_out.start(picks, description=request.POST.get("description", "").strip(), user=request.user)
+            post = request.POST
+            figs = post.get("figs") if post.get("figs") in dict(part_out.SPLITS) else "whole"
+            found = part_out.parts(counts, figs=figs, extras=bool(post.get("extras")),
+                                   counterparts=bool(post.get("counterparts")), alternates=bool(post.get("alternates")),
+                                   instructions=bool(post.get("instructions")), box=bool(post.get("box")))
+            source = post.get("price_source") if post.get("price_source") in dict(part_out.PRICE_SOURCES) else "smart"
+            fallback = post.get("price_fallback") if post.get("price_fallback") in dict(part_out.FALLBACKS) else ""
+            decimals = 3 if post.get("decimals") == "3" else 2
+            purchase = part_out.start(picks, description=post.get("description", "").strip(), user=request.user)
+            purchase.price_source, purchase.price_fallback = source, fallback
+            purchase.new_lots_listed = not post.get("stockroom")
+            purchase.save(update_fields=["price_source", "price_fallback", "new_lots_listed"])
         except part_out.PartOutError as exc:
             messages.error(request, str(exc))
             return redirect(reverse("inventory:part_out") + (f"?q={query}" if query else ""))
-        return _receive_sheet(request, purchase, part_out.sheet_rows(found, condition))
+        return _receive_sheet(request, purchase, part_out.sheet_rows(
+            found, condition, source=source, fallback=fallback, decimals=decimals,
+            comments=post.get("lot_comments", "").strip()[:500]))
     picked_batch = {int(x) for x in request.GET.getlist("batch") if x.isdigit()}
     picked_line = {int(x) for x in request.GET.getlist("line") if x.isdigit()}
+    show_all = request.GET.get("show") == "all"
+    batches, lines = part_out.in_stock(query), part_out.waiting(query)
+    marked = {"batches": batches.filter(lot__for_part_out=True), "lines": lines.filter(for_part_out=True)}
+    counts = {"marked": marked["batches"].count() + marked["lines"].count(), "all": batches.count() + lines.count()}
+    if not show_all:  # Yves 4 Dec: sets not marked to part out only on demand (or when picked from their lot)
+        batches = batches.filter(Q(lot__for_part_out=True) | Q(pk__in=picked_batch))
+        lines = lines.filter(Q(for_part_out=True) | Q(pk__in=picked_line))
     return render(request, "inventory/part_out.html", {
-        "q": query, "lines": part_out.waiting(query)[:300],
-        "batches": sorted(part_out.in_stock(query)[:300], key=lambda b: (not b.lot.for_part_out, b.lot.item.number)),
+        "q": query, "lines": lines[:300], "show_all": show_all, "counts": counts,
+        "batches": sorted(batches[:300], key=lambda b: (not b.lot.for_part_out, b.lot.item.number)),
         "picked_batch": picked_batch, "picked_line": picked_line, "drafts": _drafts(),
         "open_part_outs": Purchase.objects.filter(part_out_sources__isnull=False, status__in=OPEN).distinct(),
+        "splits": part_out.SPLITS, "price_sources": part_out.PRICE_SOURCES, "fallbacks": part_out.FALLBACKS,
+        "stockroom_first": not InventorySettings.current().new_lots_listed,
     })
 
 
