@@ -1,4 +1,4 @@
-"""Every Claude read is logged per shop with its tokens and cost; Status › BeSync shows the month totals."""
+"""Every Claude read is logged per shop with its tokens and cost; Settings › Billing shows the month totals."""
 
 import json
 from datetime import date
@@ -29,7 +29,16 @@ class FakeClient:
         self.beta = SimpleNamespace(messages=SimpleNamespace(create=lambda **kw: message))
 
 
-def test_cost_uses_the_model_that_answered():
+def test_prices_come_from_the_admin_table(db):
+    from apps.core.models import AiPrice
+
+    assert AiPrice.objects.get(model="claude-opus-5-5").is_default  # seeded by the migration
+    AiPrice.objects.filter(model="claude-opus-5-5").update(input_per_m=3, output_per_m=15)
+    assert ai_usage.cost_usd("claude-opus-5-5", 1_000_000, 100_000)[0] == Decimal("4.5")
+    assert ai_usage.cost_usd("brand-new-model", 1_000_000, 0) == (Decimal("3"), False)  # default row
+
+
+def test_cost_uses_the_model_that_answered(db):
     assert ai_usage.cost_usd("claude-opus-5-5", 1_000_000, 100_000)[0] == Decimal("6")  # 4 + 20/10
     assert ai_usage.cost_usd("claude-opus-5", 1_000_000, 0)[0] == Decimal("5")  # not priced as Opus 5.5
     assert ai_usage.cost_usd("some-new-model", 1_000_000, 0) == (Decimal("4"), False)
@@ -70,7 +79,8 @@ def test_the_purchase_is_linked_and_the_month_shown(staff, monkeypatch):
     staff.post(reverse("inventory:add"), {"invoice": SimpleUploadedFile("inv.pdf", b"%PDF")})
     row = AiUsage.objects.get()
     assert row.purchase == Purchase.objects.get() and row.user.username == "yves" and row.shop is not None
-    page = staff.get(reverse("sales:status_besync"))
+    page = staff.get(reverse("sales:billing"))
     month = page.context["ai"][0]
+    assert len(page.context["ai"]) == 12 and page.context["recent"][0] == row
     assert month["reads"] == 1 and month["usd"] == Decimal("0.078") and month["avg_usd"] == Decimal("0.078")
     assert b"AI use" in page.content

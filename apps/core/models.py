@@ -260,3 +260,24 @@ class AiUsage(models.Model):
 
     def __str__(self):
         return f"{self.at:%Y-%m-%d} {self.feature} {self.model} ${self.cost_usd}"
+
+
+class AiPrice(models.Model):
+    """What Anthropic charges per million tokens, per model. Edited in the admin when prices change; used to cost
+    every AI read (AiUsage). A model name matches its row by prefix, e.g. claude-opus-5-5-20261101 -> claude-opus-5-5."""
+
+    model = models.CharField(max_length=60, unique=True, help_text="Model id or its start, e.g. claude-opus-5-5")
+    input_per_m = models.DecimalField("Input $ per million tokens", max_digits=10, decimal_places=4)
+    output_per_m = models.DecimalField("Output $ per million tokens", max_digits=10, decimal_places=4)
+    cache_read_per_m = models.DecimalField("Cache read $ per million tokens", max_digits=10, decimal_places=4, default=0)
+    cache_write_per_m = models.DecimalField("Cache write $ per million tokens", max_digits=10, decimal_places=4,
+                                            null=True, blank=True, help_text="Empty = 1.25 x input (5-minute cache)")
+    is_default = models.BooleanField(default=False, help_text="Used for a model that has no row here")
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["model"]
+        verbose_name = "AI price"
+
+    def __str__(self):
+        return f"{self.model}: ${self.input_per_m} / ${self.output_per_m}"

@@ -3,7 +3,7 @@ import csv
 from django.contrib import admin
 from django.http import HttpResponse
 
-from .models import AiUsage, AuditLog, Country, FxRate, JobRun
+from .models import AiPrice, AiUsage, AuditLog, Country, FxRate, JobRun
 
 
 DIFFERENCE_KINDS = {
@@ -72,3 +72,32 @@ class AiUsageAdmin(admin.ModelAdmin):
     list_filter = ("feature", "ok", "model", "shop")
     date_hierarchy = "at"
     readonly_fields = [f.name for f in AiUsage._meta.fields]
+    actions = ["recalculate"]
+
+    @admin.action(description="Recalculate the cost with today's AI prices")
+    def recalculate(self, request, queryset):
+        from decimal import Decimal
+
+        from .ai_usage import cost_usd
+        from .fx import rate_on
+
+        for row in queryset:
+            usd, _ = cost_usd(row.model, row.input_tokens, row.output_tokens, row.cache_read_tokens,
+                              row.cache_write_tokens)
+            rate = rate_on("USD", row.at.date())
+            row.cost_usd = usd
+            row.cost_eur = (usd * rate).quantize(Decimal("0.000001")) if rate else None
+            row.save(update_fields=["cost_usd", "cost_eur"])
+        self.message_user(request, f"{queryset.count()} reads recalculated.")
+
+
+@admin.register(AiPrice)
+class AiPriceAdmin(admin.ModelAdmin):
+    list_display = ("model", "input_per_m", "output_per_m", "cache_read_per_m", "cache_write_per_m", "is_default",
+                    "updated")
+    list_editable = ("input_per_m", "output_per_m", "cache_read_per_m", "cache_write_per_m", "is_default")
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if obj.is_default:
+            AiPrice.objects.exclude(pk=obj.pk).update(is_default=False)

@@ -770,9 +770,8 @@ def health(request):
 def status_besync(request):
     """BeSync's own health for every shop: uptime as HetrixTools sees it, heartbeat gaps, background jobs,
     incidents and maintenance, and the version running."""
-    from apps.core import ai_usage
     from apps.core import health as hl
-    from apps.core.models import Deploy, Incident, ShopProfile
+    from apps.core.models import Deploy, Incident
 
     if request.method == "POST" and request.user.is_superuser:
         form = request.POST
@@ -816,8 +815,20 @@ def status_besync(request):
         "incidents": Incident.objects.all()[:30], "edit": edit, "kinds": Incident.Kind.choices,
         "states": Incident.State.choices, "deploys": Deploy.objects.all()[:10], "running": hl.running_commit(),
         "version": f"{NAME} {VERSION}", "now": timezone.localtime(),
-        "periods": [("month", "Month"), ("quarter", "Quarter"), ("year", "Year")],
-        "ai": ai_usage.summary(ShopProfile.current())})
+        "periods": [("month", "Month"), ("quarter", "Quarter"), ("year", "Year")]})
+
+
+@staff_member_required
+def billing(request):
+    """Settings › Billing: what this shop costs to run on BeSync. Today the AI reads; BeSync's own fees and other
+    costs come here later."""
+    from apps.core import ai_usage
+    from apps.core.models import AiUsage, ShopProfile
+
+    shop = ShopProfile.current()
+    return render(request, "sales/billing.html", {
+        "ai": ai_usage.summary(shop, months=12),
+        "recent": AiUsage.objects.filter(shop=shop).select_related("purchase", "user")[:20]})
 
 
 @staff_member_required

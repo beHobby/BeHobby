@@ -1,6 +1,7 @@
 """What each Claude API call costs, logged per shop (AiUsage) so it can be charged on later.
 
-Prices are Anthropic's list prices in USD per million tokens (checked 4 Dec 2026). The server-side fallback can
+Prices are Anthropic's list prices in USD per million tokens, edited in the admin (Core › AI prices); PRICES below
+seeds that table (checked 4 Dec 2026) and is used while it is empty. The server-side fallback can
 answer with another model, so the price is looked up by the model that actually answered. A model not in the
 table is priced as Claude Opus 5.5 and the note says so."""
 
@@ -27,17 +28,34 @@ PRICES = {
 DEFAULT = "claude-opus-5-5"
 
 
-def price_of(model: str) -> tuple[tuple[Decimal, Decimal, Decimal], bool]:
-    """(prices, known). Longest matching prefix wins, so claude-opus-5-5 is not priced as claude-opus-5."""
-    for key in sorted(PRICES, key=len, reverse=True):
+def _table() -> tuple[dict, str]:
+    """The prices from the admin (AI prices), else the built-in list."""
+    from apps.core.models import AiPrice
+
+    rows = list(AiPrice.objects.all())
+    if not rows:
+        return {k: v + (None,) for k, v in PRICES.items()}, DEFAULT
+    default = next((r.model for r in rows if r.is_default), DEFAULT)
+    table = {r.model: (r.input_per_m, r.output_per_m, r.cache_read_per_m, r.cache_write_per_m) for r in rows}
+    if default not in table:
+        table[default] = PRICES.get(default, PRICES[DEFAULT]) + (None,)
+    return table, default
+
+
+def price_of(model: str) -> tuple[tuple, bool]:
+    """((input, output, cache read, cache write or None), known). Longest matching prefix wins, so
+    claude-opus-5-5 is not priced as claude-opus-5."""
+    table, default = _table()
+    for key in sorted(table, key=len, reverse=True):
         if model == key or model.startswith(key + "-") or model.startswith(key + "@"):
-            return PRICES[key], True
-    return PRICES[DEFAULT], False
+            return table[key], True
+    return table[default], False
 
 
 def cost_usd(model: str, inp: int, out: int, cache_read: int = 0, cache_write: int = 0) -> tuple[Decimal, bool]:
-    (pin, pout, pread), known = price_of(model)
-    cost = (inp * pin + out * pout + cache_read * pread + cache_write * pin * Decimal("1.25")) / M
+    (pin, pout, pread, pwrite), known = price_of(model)
+    pwrite = pin * Decimal("1.25") if pwrite is None else pwrite
+    cost = (inp * pin + out * pout + cache_read * pread + cache_write * pwrite) / M
     return cost.quantize(Decimal("0.000001")), known
 
 
