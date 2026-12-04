@@ -53,9 +53,9 @@
 <div class="nums">
   <a class="card num{% if to_pick %} hot{% endif %}" href="{% url 'sales:picker' %}"><b>{{ to_pick }}</b><span>order{{ to_pick|pluralize }} to pick</span>{% if packed %}<em>{{ packed }} packed, to ship</em>{% endif %}</a>
   <a class="card num" href="{% url 'sales:orders' %}"><b>{{ today }}</b><span>new order{{ today|pluralize }} today</span>{% if unpaid %}<em>{{ unpaid }} awaiting payment</em>{% endif %}</a>
-  <a class="card num" href="{% url 'sales:orders' %}"><b>€{{ month.revenue|floatformat:"0g" }}</b><span>sold this month</span><em>{{ month.orders }} order{{ month.orders|pluralize }} · €{{ month.per_day|floatformat:"0g" }} a day</em></a>
+  <a class="card num" href="{% url 'sales:orders' %}"><b>€{{ month.revenue|floatformat:"0g" }}</b><span>sold this month <span class="vat">incl. VAT</span></span><em>{{ month.orders }} order{{ month.orders|pluralize }} · €{{ month.per_day|floatformat:"0g" }} a day</em></a>
   <a class="card num" href="{% url 'inventory:list' %}"><b>{{ stock.units|default:0|floatformat:"0g" }}</b><span>units in stock</span><em>{{ stock.lots|default:0|floatformat:"0g" }} lots</em></a>
-  <a class="card num" href="{% url 'inventory:list' %}"><b>€{{ stock.sell|default:0|floatformat:"0g" }}</b><span>stock at selling price</span><em>€{{ stock.cost|default:0|floatformat:"0g" }} at cost excl. VAT</em></a>
+  <a class="card num" href="{% url 'inventory:list' %}"><b>€{{ stock.sell|default:0|floatformat:"0g" }}</b><span>stock at selling price <span class="vat">incl. VAT</span></span><em>€{{ stock.cost|default:0|floatformat:"0g" }} at cost excl. VAT</em></a>
 </div>
 
 <div class="hgrid">

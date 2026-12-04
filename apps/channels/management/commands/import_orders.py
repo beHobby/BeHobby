@@ -35,3 +35,9 @@ class Command(BaseCommand):
                 continue
             for line in result.as_lines():
                 self.stdout.write(line)
+            if ch.kind == Channel.Kind.BRICKLINK:
+                from apps.sales import feedback
+
+                checked = feedback.refresh_recent(ch)
+                if checked:
+                    self.stdout.write(f"{ch.name}: buyer feedback checked for {checked} customer{'s' if checked != 1 else ''}")

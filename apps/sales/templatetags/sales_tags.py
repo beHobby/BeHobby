@@ -8,6 +8,52 @@ def get_item(mapping, key):
     return mapping.get(key, [])
 
 
+CONDITIONS = {"N": "New", "U": "Used", "NEW": "N", "USED": "U"}
+
+
+@register.filter
+def cond(value):
+    """The condition pictogram used everywhere in BeSync: green N (new), outlined U (used).
+    Takes N/U or New/Used."""
+    from django.utils.html import format_html
+
+    code = str(value or "").strip().upper()
+    code = CONDITIONS.get(code, code) if len(code) > 1 else code
+    if code not in ("N", "U"):
+        return ""
+    return format_html('<span class="cond {}" title="{}">{}</span>', code, CONDITIONS[code], code)
+
+
+SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£"}
+
+
+@register.filter
+def money(value, currency="EUR"):
+    """An amount always with its currency: €12.50, $3.00, 12.50 CHF."""
+    from decimal import Decimal, InvalidOperation
+
+    from django.utils.formats import number_format
+
+    try:
+        amount = Decimal(str(value if value not in (None, "") else 0))
+    except InvalidOperation:
+        return value
+    currency = (currency or "EUR").upper()
+    sign, amount = ("−", -amount) if amount < 0 else ("", amount)
+    text = number_format(amount.quantize(Decimal("0.01")), 2)
+    return f"{sign}{SYMBOLS[currency]}{text}" if currency in SYMBOLS else f"{sign}{text} {currency}"
+
+
+@register.filter
+def vat_label(order):
+    """incl. VAT or excl. VAT for an order's amounts: buyers outside the EU and EU businesses (reverse charge)
+    pay no VAT."""
+    from django.utils.html import format_html
+
+    excl = getattr(order, "vat_treatment", "") in ("eu_reverse_charge", "outside_eu")
+    return format_html('<span class="vat">{}</span>', "excl. VAT" if excl else "incl. VAT")
+
+
 MARKS = {"bricklink": "BL", "brickowl": "BO", "woocommerce": "W"}
 
 

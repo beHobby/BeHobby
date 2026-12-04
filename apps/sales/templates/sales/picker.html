@@ -90,7 +90,7 @@
 {% endfor %}
 
 <div class="pbar"><div class="sum"><b>{{ cards|length }} order{{ cards|length|pluralize }} total</b>
-    <span class="small muted" id="sum">~{{ total_minutes }}m for {{ total_lots }} lots (€{{ total_value|floatformat:2 }}).</span></div>
+    <span class="small muted" id="sum">~{{ total_minutes }}m for {{ total_lots }} lots (€{{ total_value|floatformat:2 }} incl. VAT).</span></div>
   <button class="btn" name="action" value="print" id="print" disabled title="Start the pick and print the pick list">🖨 Pick list</button>
   <button class="btn primary" name="action" value="pick" id="go" disabled>Pick 0 orders</button></div>
 </form>
@@ -105,7 +105,7 @@
     const on = boxes.filter(b => b.checked);
     const lots = on.reduce((a, b) => a + +b.dataset.lots, 0), val = on.reduce((a, b) => a + +b.dataset.val, 0);
     const mins = Math.max(Math.round(on.reduce((a, b) => a + +b.dataset.sec, 0) / 60), 1);
-    sum.textContent = on.length ? `${on.length} selected: ~${mins}m for ${lots} lots (€${val.toFixed(2)}).` : base;
+    sum.textContent = on.length ? `${on.length} selected: ~${mins}m for ${lots} lots (€${val.toFixed(2)} incl. VAT).` : base;
     // Each order keeps the place it got when selected (A, B, C… or 1, 2, 3…, your settings); a place freed by
     // unselecting goes to the next order selected. The pick uses the same places.
     boxes.forEach(b => { if (!b.checked) delete slot[b.value]; });

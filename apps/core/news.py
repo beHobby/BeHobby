@@ -5,6 +5,15 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Buyer feedback on the order",
+     "Customer details now show since when someone is your customer and their BrickLink feedback "
+     "(praise / neutral / complaint), with a warning for new buyers (fewer than 5) and for complaints.",
+     "sales:orders", ()),
+    (date(2026, 12, 4), "Same look on every page",
+     "The condition pictogram (green N, outlined U) from Inventory is now used in orders, the Picker, pick and "
+     "packing lists, audits and checks. Amounts always show the currency and incl./excl. VAT. On an order, Qty "
+     "left sits in a pill like P / Q, the batch totals are on top of each batch, and Statistics shows the "
+     "picking time.", "sales:orders", ()),
     (date(2026, 12, 4), "Every country in Settings › VAT",
      "All countries are now listed, with 0% VAT outside the EU, so you can set the name on labels before the first "
      "order from there. The EU and countries you sold to come first; \"Show all countries\" opens the rest.",

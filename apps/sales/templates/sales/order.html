@@ -31,9 +31,11 @@
   .items .nm { color:var(--muted); font-size:14px; }
   .items .num { text-align:right; white-space:nowrap; }
   .colp { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; }
-  .cond-N { color:var(--bad); } .cond-U { color:var(--accent); }
   .pq { display:inline-block; min-width:72px; text-align:center; padding:3px 10px; border-radius:999px; background:#6b7280; color:#fff; font-weight:700; font-size:13px; }
+  .fb b.ok { color:var(--ok); } .fb b.bad { color:var(--bad); } .fb .tag { margin-left:4px; }
   .pq.done { background:var(--ok); } .pq.short { background:var(--warn); }
+  .ql { display:inline-block; min-width:44px; text-align:center; padding:3px 10px; border-radius:999px; background:#F1EEE6; color:var(--ink); font-weight:700; font-size:13px; box-shadow:inset 0 0 0 1.5px #D9D3C4; }
+  .ql.out { background:#FBE3E0; color:var(--bad); box-shadow:inset 0 0 0 1.5px #F0B8B1; }
   .stat { width:100%; border-collapse:collapse; margin-top:16px; }
   .stat th, .stat td { padding:8px 6px; border-top:1px solid var(--line); text-align:right; }
   .stat th { font-weight:600; } .stat td:first-child { text-align:left; color:var(--muted); }
@@ -74,10 +76,11 @@
   .msg .body { padding:0 4px 12px 36px; } .msg.internal { background:color-mix(in srgb, var(--warn) 10%, transparent); } .msg.buyer > summary b { color:var(--accent); }
   .tag2 { font-size:11px; font-weight:700; padding:1px 8px; border-radius:999px; background:var(--line); }
   .linkbtn { background:none; border:0; color:var(--bad); cursor:pointer; padding:0; font:inherit; font-size:13px; margin-top:6px; }
+  .batchtop .stats-line { margin:10px 0 14px; padding-bottom:12px; border-bottom:1px solid var(--line); }
   .stats-line { display:flex; align-items:center; gap:8px; margin-top:12px; } .stats-line { gap:24px; } .stats-line .sv { display:grid; line-height:1.2; } .stats-line .sv b { font-size:22px; } .stats-line .sv small { color:var(--muted); font-size:12px; white-space:nowrap; }
   .iconbtn { display:inline-grid; place-items:center; width:34px; height:34px; border-radius:50%; background:var(--accent-soft); border:2px solid var(--ink); cursor:pointer; font-size:16px; }
   .statmenu { margin-left:auto; } .statmenu .statpop { right:0; left:auto; min-width:320px; padding:0 0 6px; overflow:hidden; } .statpop h4 { margin:0; padding:14px 16px; font-size:17px; font-weight:600; }
-  .statpop .stat { width:100%; margin:0; } .statpop .stat td, .statpop .stat th { padding:8px 14px; }
+  .statpop .stat { width:100%; margin:0; } .statpop .stat td, .statpop .stat th { padding:8px 14px; white-space:nowrap; }
   .stabs { display:grid; grid-template-columns:1fr 1fr; } .stabs input { display:none; } .stabs .stat { grid-column:1 / -1; display:none; }
   .stabs label { text-align:center; padding:10px; cursor:pointer; color:var(--muted); font-family:var(--title); font-weight:500; background:#FAF8F3; }
   .stabs input:checked + label { background:var(--accent-soft); font-weight:600; }
@@ -158,7 +161,12 @@
       {% if username %}<span><span class="mk {{ order.channel.kind|mk_class }}" style="width:20px;height:20px;font-size:9px">{{ order.channel.kind|mk_label }}</span> {{ username }}</span>{% endif %}
       {% if order.customer.email %}<a href="mailto:{{ order.customer.email }}">✉ {{ order.customer.email }}</a>{% endif %}
       {% if phone %}<a href="tel:{{ phone }}">☎ {{ phone }}</a>{% endif %}
-      {% if order.customer_id %}<span class="muted">↺ {% if earlier_orders %}{{ earlier_orders }} previous order{{ earlier_orders|pluralize }}{% else %}First order{% endif %}</span>{% endif %}
+      {% if order.customer_id %}<span class="muted">↺ {% if earlier_orders %}{{ earlier_orders }} previous order{{ earlier_orders|pluralize }}{% else %}First order{% endif %}{% if customer_since %} · customer since {{ customer_since|date:"d/m/Y" }}{% endif %}</span>{% endif %}
+      {% if buyer_feedback %}<span class="fb" title="Feedback this buyer received on {{ order.channel }}: praise / neutral / complaint (checked {{ buyer_feedback.checked|slice:':10' }})">
+        <span class="mk {{ order.channel.kind|mk_class }}" style="width:20px;height:20px;font-size:9px">{{ order.channel.kind|mk_label }}</span>
+        Feedback <b class="ok">{{ buyer_feedback.praise }}</b> / <b>{{ buyer_feedback.neutral }}</b> / <b class="bad">{{ buyer_feedback.complaint }}</b>
+        {% if buyer_feedback.new %}<span class="tag" style="background:var(--warn)">New buyer: be careful</span>{% endif %}
+        {% if buyer_feedback.complaints %}<span class="tag" style="background:var(--bad)">{{ buyer_feedback.complaint }} complaint{{ buyer_feedback.complaint|pluralize }}</span>{% endif %}</span>{% endif %}
     </div></div>
 
   <div class="card"><h3>Shipping</h3>
@@ -166,7 +174,7 @@
       <span class="k">Method:</span><span>{% if order.shipping_method %}{% carrier_badge order %}<br><span class="small muted">{{ order.shipping_method }}</span>{% else %}–{% endif %}</span>
       <span class="k">Ship to:</span><span>{% with a=order.shipping_address %}{% if a %}{{ a.name }}{% if a.company %}<br>{{ a.company }}{% endif %}<br>{{ a.line1 }}{% if a.line2 %}<br>{{ a.line2 }}{% endif %}<br>{{ a.postal_code }} {{ a.city }}<br>{{ a.country.name|default:a.country_id }}{% if order.is_pickup and order.pickup_point_id %}<br><span class="small muted">Point {{ order.pickup_point_id }}</span>{% endif %}{% elif order.needs_pickup_point %}<span style="color:var(--warn)"><b>Pick-up point not known yet.</b> Ask the buyer which one, then fill it in below.</span>{% else %}–{% endif %}{% endwith %}
         {% if order.pickup_point_address %}<br><span class="small muted">Pickup point {{ order.pickup_point_id }}: {{ order.pickup_point_address }}</span>{% endif %}</span>
-      <span class="k">Insured:</span><span>{% if order.insurance %}✓ €{{ order.insurance|floatformat:2 }} <span class="tag">Customer requested</span>{% else %}–{% endif %}</span>
+      <span class="k">Insured:</span><span>{% if order.insurance %}✓ {{ order.insurance|money:order.currency }} <span class="tag">Customer requested</span>{% else %}–{% endif %}</span>
       <span class="k">Weight:</span><span>{% if weight %}{{ weight|floatformat:2 }} g{% else %}–{% endif %}</span>
       <span class="k">Track & trace:</span><span>{% for s in shipments %}{{ s.carrier }} {{ s.tracking_number|default:"–" }}{% if s.weight_g %} · {{ s.weight_g }} g{% endif %}{% if s.shipped_at %} · {{ s.shipped_at|date:"d/m" }}{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</span>
     </div>
@@ -189,18 +197,18 @@
       <button class="btn primary" name="action" value="ship">Mark as shipped</button></form>{% endif %}
   </div>
 
-  <div class="card"><h3>Order summary</h3>
+  <div class="card"><h3>Order summary {{ order|vat_label }}</h3>
     <div class="kv">
       <span class="k">Method:</span><span>{{ order.payment_method|default:"–" }} {% if order.payment_state == "paid" %}<span class="tag">Paid</span>{% elif order.payment_state == "partial" %}<span class="tag" style="background:var(--warn)">Partially paid</span>{% else %}<span class="tag" style="background:var(--line);color:var(--text)">Unpaid</span>{% endif %}</span>
-      <span class="k">Subtotal:</span><span>{{ order.subtotal|floatformat:2 }}</span>
-      {% if order.shipping %}<span class="k">Shipping:</span><span>{{ order.shipping|floatformat:2 }}</span>{% endif %}
-      {% if order.insurance %}<span class="k">Insurance:</span><span>{{ order.insurance|floatformat:2 }}</span>{% endif %}
-      {% if order.surcharge %}<span class="k">Extra:</span><span>{{ order.surcharge|floatformat:2 }}</span>{% endif %}
-      {% if order.discount %}<span class="k">Discount:</span><span>−{{ order.discount|floatformat:2 }}</span>{% endif %}
-      {% if order.vat_amount %}<span class="k">VAT:</span><span>{{ order.vat_amount|floatformat:2 }}</span>{% endif %}
-      <span class="k"><b>Total:</b>{% if order.vat_treatment == "standard" %} <span class="vat">incl. VAT</span>{% endif %}</span><span><b>{% if order.currency == "EUR" %}€{% endif %}{{ order.grand_total|floatformat:2 }}{% if order.currency != "EUR" %} {{ order.currency }}{% endif %}</b></span>
-      {% for p in order.payments.all %}<span class="k">{% if forloop.first %}Payments:{% endif %}</span><span>{{ p.amount|floatformat:2 }} · {{ p.method|default:p.provider }} · {{ p.paid_at|date:"d/m/Y" }}{% if p.batch and batches|length > 1 %} · batch {{ p.batch }}{% endif %}</span>{% endfor %}
-      {% if order.payment_state == "partial" %}<span class="k" style="color:var(--warn)"><b>Outstanding:</b></span><span style="color:var(--warn)"><b>{{ order.outstanding|floatformat:2 }}</b></span>{% endif %}
+      <span class="k">Subtotal:</span><span>{{ order.subtotal|money:order.currency }}</span>
+      {% if order.shipping %}<span class="k">Shipping:</span><span>{{ order.shipping|money:order.currency }}</span>{% endif %}
+      {% if order.insurance %}<span class="k">Insurance:</span><span>{{ order.insurance|money:order.currency }}</span>{% endif %}
+      {% if order.surcharge %}<span class="k">Extra:</span><span>{{ order.surcharge|money:order.currency }}</span>{% endif %}
+      {% if order.discount %}<span class="k">Discount:</span><span>−{{ order.discount|money:order.currency }}</span>{% endif %}
+      {% if order.vat_amount %}<span class="k">VAT:</span><span>{{ order.vat_amount|money:order.currency }}</span>{% endif %}
+      <span class="k"><b>Total:</b> {{ order|vat_label }}</span><span><b>{{ order.grand_total|money:order.currency }}</b></span>
+      {% for p in order.payments.all %}<span class="k">{% if forloop.first %}Payments:{% endif %}</span><span>{{ p.amount|money:order.currency }} · {{ p.method|default:p.provider }} · {{ p.paid_at|date:"d/m/Y" }}{% if p.batch and batches|length > 1 %} · batch {{ p.batch }}{% endif %}</span>{% endfor %}
+      {% if order.payment_state == "partial" %}<span class="k" style="color:var(--warn)"><b>Outstanding:</b></span><span style="color:var(--warn)"><b>{{ order.outstanding|money:order.currency }}</b></span>{% endif %}
     </div>
     {% include "sales/_stats.html" with s=summary uid="ord" order_s=None %}
     {% if order.payment_state != "paid" %}<button type="button" class="btn" style="margin-top:12px" onclick="openPay()">Mark as paid…</button>{% endif %}
@@ -229,23 +237,23 @@
 {% for bt in batches %}
 <details class="card batch" open><summary><h3 style="display:inline">Batch {{ bt.n }}</h3> <span class="count">{{ bt.rows|length }}</span>
   <span class="small muted">{{ bt.summary.items.2 }} item{{ bt.summary.items.2|pluralize }} · new {{ bt.summary.items.0 }} · used {{ bt.summary.items.1 }}</span>
-  {% if batches|length > 1 and bt.part %}{% if bt.part.outstanding > 0 %}<span class="tag" style="background:{% if bt.part.paid > 0 %}var(--warn){% else %}var(--line);color:var(--text){% endif %}">{% if bt.part.paid > 0 %}{{ bt.part.outstanding|floatformat:2 }} outstanding{% else %}Unpaid {{ bt.part.due|floatformat:2 }}{% endif %}</span>
+  {% if batches|length > 1 and bt.part %}{% if bt.part.outstanding > 0 %}<span class="tag" style="background:{% if bt.part.paid > 0 %}var(--warn){% else %}var(--line);color:var(--text){% endif %}">{% if bt.part.paid > 0 %}{{ bt.part.outstanding|money:order.currency }} outstanding{% else %}Unpaid {{ bt.part.due|money:order.currency }}{% endif %}</span>
     <button type="button" class="btn soft" style="padding:2px 10px" onclick="event.preventDefault();openPay({{ bt.n }})">Mark as paid</button>{% else %}<span class="tag">Paid</span>{% endif %}{% endif %}</summary>
+<div class="batchtop">{% if batches|length > 1 %}{% include "sales/_stats.html" with s=bt.summary uid=bt.n order_s=summary %}{% else %}{% include "sales/_stats.html" with s=bt.summary uid=bt.n order_s=None %}{% endif %}</div>
 <div style="overflow-x:auto"><table class="items">
-  <tr><th></th><th>Item</th><th class="hide-sm">Colour</th><th>Condition</th><th class="num">P / Q</th><th class="num hide-sm">Qty left</th><th class="hide-sm">Location</th><th class="num">Price</th></tr>
+  <tr><th></th><th>Item</th><th class="hide-sm">Colour</th><th>Condition</th><th class="num">P / Q</th><th class="num hide-sm">Qty left</th><th class="hide-sm">Location</th><th class="num">Price {{ order|vat_label }}</th></tr>
   {% for l, d, left in bt.rows %}<tr>
     <td>{% if d.image %}<img src="{{ d.image }}" alt="" loading="lazy">{% endif %}</td>
     <td>{% if l.lot_id %}{{ l.lot.item.get_item_type_display }} {{ d.item }}<div class="nm">{{ d.name }}{% if l.remote.added_by %} · <span style="color:var(--accent)">added by {{ l.remote.added_by }}</span>{% endif %}</div>
         {% else %}<b>{{ l.description }}</b><div class="nm">{% if l.remote_label %}{{ l.remote_label }} · {% endif %}<span style="color:var(--warn)">not linked to our stock</span></div>{% endif %}</td>
     <td class="hide-sm">{% if l.lot_id and l.lot.color_id %}<span class="colp" style="background:#{{ l.lot.color.rgb|default:'cccccc' }};color:{% if l.lot.color.rgb|is_dark %}#fff{% else %}#1d2430{% endif %}">{{ l.lot.color.name }}</span>{% endif %}</td>
-    <td class="cond-{% if l.lot_id %}{{ l.lot.condition }}{% else %}{{ l.remote.condition }}{% endif %}">{{ d.condition|default:"" }}{% if not l.lot_id and l.remote.condition %}{% if l.remote.condition == "N" %}New{% else %}Used{% endif %}{% endif %}</td>
+    <td>{% if l.lot_id %}{{ l.lot.condition|cond }}{% else %}{{ l.remote.condition|cond }}{% endif %}</td>
     <td class="num">{% if l.lot_id %}<span class="pq {% if l.picked_quantity >= l.quantity %}done{% elif l.short_picked %}short{% endif %}">{{ l.picked_quantity }} / {{ l.quantity }}</span>{% else %}{{ l.quantity }}{% endif %}</td>
-    <td class="num hide-sm">{{ left|default_if_none:"–" }}</td>
+    <td class="num hide-sm">{% if left is None %}–{% else %}<span class="ql{% if left <= 0 %} out{% endif %}">{{ left }}</span>{% endif %}</td>
     <td class="hide-sm">{% if l.lot_id %}{{ d.bins }}{% else %}–{% endif %}</td>
-    <td class="num">{{ l.unit_price|floatformat:2 }}</td></tr>
+    <td class="num">{{ l.unit_price|money:order.currency }}</td></tr>
   {% endfor %}
 </table></div>
-{% if batches|length > 1 %}{% include "sales/_stats.html" with s=bt.summary uid=bt.n order_s=summary %}{% else %}{% include "sales/_stats.html" with s=bt.summary uid=bt.n order_s=None %}{% endif %}
 </details>
 {% endfor %}
 <p class="small muted">P / Q: picked / ordered. Qty left: units of that lot in stock. Location: where the lot is stored.</p>
@@ -258,9 +266,9 @@
   {% for lot in found %}
   <form method="post" action="{% url 'sales:order_action' order.pk %}" class="addrow">{% csrf_token %}
     <input type="hidden" name="lot" value="{{ lot.pk }}">
-    <span><b>{{ lot.item.number }}</b> {{ lot.item.name }}<br><span class="small muted">{% if lot.color_id %}{{ lot.color.name }} · {% endif %}{{ lot.get_condition_display }} · {{ lot.q }} in stock</span></span>
+    <span><b>{{ lot.item.number }}</b> {{ lot.item.name }}<br><span class="small muted">{{ lot.condition|cond }} {% if lot.color_id %}{{ lot.color.name }} · {% endif %}{{ lot.q }} in stock</span></span>
     <input type="number" name="quantity" value="1" min="1" max="{{ lot.q }}" inputmode="numeric" style="width:80px" aria-label="Quantity">
-    <input type="text" name="price" value="{{ lot.price|floatformat:2 }}" inputmode="decimal" style="width:90px" aria-label="Unit price">
+    € <input type="text" name="price" value="{{ lot.price|floatformat:2 }}" inputmode="decimal" style="width:90px" aria-label="Unit price in euro incl. VAT"> <span class="vat">incl. VAT</span>
     <select name="batch" aria-label="Batch">{% for bt in batches %}<option value="{{ bt.n }}">Batch {{ bt.n }}</option>{% endfor %}
       <option value="{{ next_batch }}" selected>New batch {{ next_batch }}</option></select>
     <button class="btn soft" name="action" value="add_item">Add</button></form>
@@ -277,8 +285,8 @@
     <div class="box">
       {% if parts|length > 1 %}<label>Which part:</label>
       <select name="batch" id="paybatch" onchange="pickPart()">
-        <option value="" data-left="{{ order.outstanding|floatformat:'2u' }}" data-due="{{ order.grand_total|floatformat:'2u' }}" data-ref="Order #{{ order.channel_order_ref|default:order.number }}">Whole order · {{ order.outstanding|floatformat:2 }} left</option>
-        {% for p in parts %}<option value="{{ p.n }}" data-left="{{ p.outstanding|floatformat:'2u' }}" data-due="{{ p.due|floatformat:'2u' }}" data-ref="Batch {{ p.n }} · #{{ order.channel_order_ref|default:order.number }}.{{ p.n }}" {% if not p.outstanding %}disabled{% endif %}>Batch {{ p.n }} · {% if p.outstanding %}{{ p.outstanding|floatformat:2 }} left{% else %}paid{% endif %}</option>{% endfor %}
+        <option value="" data-left="{{ order.outstanding|floatformat:'2u' }}" data-due="{{ order.grand_total|floatformat:'2u' }}" data-ref="Order #{{ order.channel_order_ref|default:order.number }}">Whole order · {{ order.outstanding|money:order.currency }} left</option>
+        {% for p in parts %}<option value="{{ p.n }}" data-left="{{ p.outstanding|floatformat:'2u' }}" data-due="{{ p.due|floatformat:'2u' }}" data-ref="Batch {{ p.n }} · #{{ order.channel_order_ref|default:order.number }}.{{ p.n }}" {% if not p.outstanding %}disabled{% endif %}>Batch {{ p.n }} · {% if p.outstanding %}{{ p.outstanding|money:order.currency }} left{% else %}paid{% endif %}</option>{% endfor %}
       </select>{% endif %}
       <label for="payamt">Amount paid:</label>
       <input type="text" name="amount" id="payamt" inputmode="decimal" value="{{ order.outstanding|floatformat:'2u' }}" oninput="showLeft()">

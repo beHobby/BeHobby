@@ -63,7 +63,7 @@
   {% for s in page %}<a class="prow" href="{% url 'inventory:lot' s.lot.pk %}">
     <span class="img">{% if s.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ s.image }}" alt="" loading="lazy">{% endif %}</span>
     <span class="it"><span class="nm">{{ s.lot.item.name|default:"–" }}</span><span class="sub">{{ s.lot.item.item_type }} {{ s.lot.item.number }}{% if s.lot.item.item_type == "P" %} · {{ s.lot.color.name }}{% endif %}{% if s.lot.managed_by == "bricqer" %} · <span class="tag">Bricqer</span>{% endif %}</span></span>
-    <span class="cd"><span class="cond {{ s.lot.condition }}">{{ s.lot.condition }}</span></span>
+    <span class="cd">{{ s.lot.condition|cond }}</span>
     <span class="q num">{{ s.lot.qty|floatformat:"g" }}</span>
     <span class="cur num">€{{ s.lot.price|floatformat:2 }}</span>
     <span class="num new">{% if s.price is not None %}€{{ s.price|floatformat:2 }}{% else %}–{% endif %}</span>

@@ -1,3 +1,4 @@
 <table class="stat {{ cls }}"><tr><th></th><th>New</th><th>Used</th><th>Total</th></tr>
   <tr><td>Lots:</td>{% for n in t.lots %}<td>{{ n }}</td>{% endfor %}</tr>
-  <tr><td>Items:</td>{% for n in t.items %}<td>{{ n }}</td>{% endfor %}</tr></table>
+  <tr><td>Items:</td>{% for n in t.items %}<td>{{ n }}</td>{% endfor %}</tr>
+  {% if t.pick_minutes %}<tr title="Estimated from your average time per lot on earlier picks"><td>Picking time:</td>{% for n in t.pick_minutes %}<td>{% if n %}~{{ n }} min{% else %}–{% endif %}</td>{% endfor %}</tr>{% endif %}</table>
