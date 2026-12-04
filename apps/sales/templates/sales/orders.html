@@ -55,7 +55,7 @@
 {% if open_picks %}<div class="card"><b>Picks in progress:</b>
   {% for s in open_picks %}<a class="btn soft" style="margin:4px" href="{% url 'sales:pick' s.pk %}">{{ s }}</a>{% endfor %}</div>{% endif %}
 
-<nav class="flow">{% for key, label in stages %}<a href="#{{ key }}"><b>{{ forloop.counter }}</b> {{ label }} <span class="count">{{ groups|get_item:key|length }}</span></a>{% endfor %}</nav>
+<nav class="flow">{% for key, label in stages %}<a href="#{{ key }}"><b>{{ forloop.counter }}</b> {{ label }} <span class="count">{{ groups|get_item:key|length }}</span></a>{% endfor %}<a href="{% url 'sales:archive' %}" class="arch">🗄 Archive →</a></nav>
 
 <form method="post">{% csrf_token %}
 {% for key, label in stages %}{% with cards=groups|get_item:key %}

@@ -5,6 +5,7 @@ from . import views
 app_name = "sales"
 urlpatterns = [
     path("", views.orders, name="orders"),
+    path("archive/", views.orders_archive, name="archive"),
     path("picker/", views.picker_home, name="picker"),
     path("pick/<int:pk>/", views.pick, name="pick"),
     path("pick/<int:pk>/audit/<int:location_pk>/", views.audit, name="audit"),

@@ -105,6 +105,7 @@
       {% elif order.status == S.TO_PICK %}{% if card.to_pick == 0 %}<span class="pill ok">Picked</span>{% elif card.incomplete %}<span class="pill warn">Incomplete</span>{% else %}<span class="pill">Ready</span>{% endif %}
       {% elif order.status == S.PACKED %}<span class="pill ok">Packed</span>
       {% else %}<span class="pill muted">{{ order.get_status_display }}</span>{% endif %}
+      {% if order.archived_at %}<span class="pill muted" title="Archived {{ order.archived_at|date:'d/m/Y H:i' }}">🗄 Archived</span>{% endif %}
       <span title="{{ order.ordered_at|date:'d/m/Y H:i' }}">🕓 Created {{ order.ordered_at|ago }}{% if "today" not in order.ordered_at|ago %} {{ order.ordered_at|date:"H:i" }}{% endif %}</span>
       <span>Our no. #{{ order.number }}</span>
       {% if picked_by %}<span><span class="letter sm">{{ picked_by.username|first|upper }}</span> Picked by {{ picked_by.username }}</span>{% endif %}
@@ -133,7 +134,8 @@
         {% if unlinked %}<button name="action" value="relink">Link items to stock again ({{ unlinked }})</button>{% endif %}
         <button name="action" value="pull">Pull changes from {{ order.channel }}</button>
         <div class="small muted" style="padding:6px 12px">OTHER</div>
-        <button name="action" value="archive" onclick="return confirm('Archive this order? It leaves the order lists.')">Move to archive</button>
+        {% if order.archived_at %}<button name="action" value="unarchive">Take out of the archive</button>
+        {% else %}<button name="action" value="archive" onclick="return confirm('Archive this order? It leaves the order lists (you find it under Orders › Archive).')">Move to archive</button>{% endif %}
         {% if order.status != S.CANCELLED and order.status != S.SHIPPED and order.status != S.COMPLETED %}
         <button name="action" value="cancel" style="color:var(--bad)" onclick="return confirm('Cancel this order here and put any stock taken for it back? This does not cancel it on {{ order.channel }}.')">Cancel order and restore stock</button>{% endif %}
       </form>
@@ -235,8 +237,7 @@
 </div>
 
 {% for bt in batches %}
-<details class="card batch" open><summary><h3 style="display:inline">Batch {{ bt.n }}</h3> <span class="count">{{ bt.rows|length }}</span>
-  <span class="small muted">{{ bt.summary.items.2 }} item{{ bt.summary.items.2|pluralize }} · new {{ bt.summary.items.0 }} · used {{ bt.summary.items.1 }}</span>
+<details class="card batch" open><summary><h3 style="display:inline">Batch {{ bt.n }}</h3>
   {% if batches|length > 1 and bt.part %}{% if bt.part.outstanding > 0 %}<span class="tag" style="background:{% if bt.part.paid > 0 %}var(--warn){% else %}var(--line);color:var(--text){% endif %}">{% if bt.part.paid > 0 %}{{ bt.part.outstanding|money:order.currency }} outstanding{% else %}Unpaid {{ bt.part.due|money:order.currency }}{% endif %}</span>
     <button type="button" class="btn soft" style="padding:2px 10px" onclick="event.preventDefault();openPay({{ bt.n }})">Mark as paid</button>{% else %}<span class="tag">Paid</span>{% endif %}{% endif %}</summary>
 <div class="batchtop">{% if batches|length > 1 %}{% include "sales/_stats.html" with s=bt.summary uid=bt.n order_s=summary %}{% else %}{% include "sales/_stats.html" with s=bt.summary uid=bt.n order_s=None %}{% endif %}</div>

@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Order archive",
+     "Orders › Archive lists the orders that left the order lists: archived by hand, shipped or cancelled, "
+     "with search and a marketplace filter. An archived order can be taken out of the archive again.",
+     "sales:archive", ()),
     (date(2026, 12, 4), "Buyer feedback on the order",
      "Customer details now show since when someone is your customer and their BrickLink feedback "
      "(praise / neutral / complaint), with a warning for new buyers (fewer than 5) and for complaints.",
