@@ -237,3 +237,24 @@ def test_sets_for_sale_only_show_with_the_switch(setup, staff):
     batch = StockBatch.objects.filter(lot__item__number="10365-1").first()
     page = staff.get(reverse("inventory:part_out") + f"?batch={batch.pk}")  # picked from its lot page
     assert [b.pk for b in page.context["batches"]] == [batch.pk]
+
+
+def test_purchase_page_shows_the_lot_bin_not_keep(setup, staff):
+    from apps.inventory.models import Location, LotLocation
+
+    amazon_de, _nl, bol = setup
+    lot = Lot.objects.get(item__number="10365-1", for_part_out=False)
+    LotLocation.objects.create(lot=lot, location=Location.objects.create(code="A12"))
+    page = staff.get(reverse("inventory:purchase", args=[bol.pk]))
+    assert b'placeholder="A12"' in page.content and b'placeholder="keep"' not in page.content
+
+
+def test_part_out_lines_hide_cost_columns_and_tell_the_stock(setup, staff):
+    batch = StockBatch.objects.get(purchase_line__purchase=setup[0])
+    staff.post(reverse("inventory:part_out"), {f"b{batch.pk}": "1", "default_condition": "N", "figs": "whole"})
+    po = Purchase.objects.filter(part_out_sources__isnull=False).distinct().get()
+    page = staff.get(reverse("inventory:purchase", args=[po.pk]))
+    assert b">Paid per piece <span" not in page.content and b">Cost per piece <span" not in page.content
+    assert b"Not in stock yet: these pieces start a new lot" in page.content
+    normal = staff.get(reverse("inventory:purchase", args=[setup[2].pk]))
+    assert b">Paid per piece <span" in normal.content and b"In stock: 4 pieces in lot" in normal.content
