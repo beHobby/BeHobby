@@ -148,6 +148,9 @@ class BrickLinkAdapter(ChannelAdapter):
             changed = _when(s.get("date_status_changed")) or _when(s.get("date_ordered"))
             if since and changed and changed <= since:
                 continue
+            if STATUS_MAP.get(s.get("status", "")) == SalesOrder.Status.PURGED:
+                orders.append(self._order(s, []))  # details are gone on BrickLink: the status is all there is
+                continue
             order_id = s["order_id"]
             detail = self._call("GET", f"/orders/{order_id}", label="/orders/{id}")
             batches = self._call("GET", f"/orders/{order_id}/items", label="/orders/{id}/items") or []

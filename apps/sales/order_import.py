@@ -304,6 +304,16 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
     goes to the archive when it is still open on the platform after HISTORY_OPEN_AFTER."""
     remote_status = _remote_status(r)
     order = SalesOrder.objects.select_for_update().filter(channel=channel, channel_order_ref=r.ref).first()
+    if order is not None and remote_status == SalesOrder.Status.PURGED:
+        # BrickLink purges an order's details ~6 months after the sale: keep everything we already have
+        # (lines, costs, addresses, payments, messages, amounts) and only note the new status.
+        if order.status != SalesOrder.Status.PURGED:
+            order.status = SalesOrder.Status.PURGED
+            order.save(update_fields=["status", "updated_at"])
+            result.updated += 1
+        else:
+            result.unchanged += 1
+        return
     if order is not None:
         flags = list(order.risk_flags)
         new_status = _merged_status(order.status, remote_status)
