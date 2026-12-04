@@ -10,6 +10,13 @@ from apps.purchasing.models import Purchase, PurchaseLine
 
 
 @pytest.fixture(autouse=True)
+def no_live_feedback(monkeypatch):
+    from apps.sales import feedback
+
+    monkeypatch.setattr(feedback, "ONLINE", False)
+
+
+@pytest.fixture(autouse=True)
 def channel_env(monkeypatch):
     for k, v in {
         "CHANNEL_BRICKLINK_CONSUMER_KEY": "ck", "CHANNEL_BRICKLINK_CONSUMER_SECRET": "cs",

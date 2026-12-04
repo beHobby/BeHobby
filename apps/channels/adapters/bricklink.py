@@ -163,6 +163,14 @@ class BrickLinkAdapter(ChannelAdapter):
         order.messages = self._messages(ref)
         return order
 
+    def member_feedback(self, username: str) -> dict:
+        """A member's feedback totals on BrickLink: {"praise", "neutral", "complaint"} (1 API call)."""
+        from urllib.parse import quote
+
+        data = self._call("GET", f"/members/{quote(username, safe='')}/ratings", label="/members/{name}/ratings") or {}
+        rating = data.get("rating") or {}
+        return {k: int(rating.get(k.upper()) or 0) for k in ("praise", "neutral", "complaint")}
+
     def _messages(self, order_id) -> list[dict] | None:
         """The messages buyer and seller sent about the order (None when BrickLink refuses)."""
         from apps.channels.http import ChannelError

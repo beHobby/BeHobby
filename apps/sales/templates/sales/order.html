@@ -32,6 +32,7 @@
   .items .num { text-align:right; white-space:nowrap; }
   .colp { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; }
   .pq { display:inline-block; min-width:72px; text-align:center; padding:3px 10px; border-radius:999px; background:#6b7280; color:#fff; font-weight:700; font-size:13px; }
+  .fb b.ok { color:var(--ok); } .fb b.bad { color:var(--bad); } .fb .tag { margin-left:4px; }
   .pq.done { background:var(--ok); } .pq.short { background:var(--warn); }
   .ql { display:inline-block; min-width:44px; text-align:center; padding:3px 10px; border-radius:999px; background:#F1EEE6; color:var(--ink); font-weight:700; font-size:13px; box-shadow:inset 0 0 0 1.5px #D9D3C4; }
   .ql.out { background:#FBE3E0; color:var(--bad); box-shadow:inset 0 0 0 1.5px #F0B8B1; }
@@ -160,7 +161,12 @@
       {% if username %}<span><span class="mk {{ order.channel.kind|mk_class }}" style="width:20px;height:20px;font-size:9px">{{ order.channel.kind|mk_label }}</span> {{ username }}</span>{% endif %}
       {% if order.customer.email %}<a href="mailto:{{ order.customer.email }}">✉ {{ order.customer.email }}</a>{% endif %}
       {% if phone %}<a href="tel:{{ phone }}">☎ {{ phone }}</a>{% endif %}
-      {% if order.customer_id %}<span class="muted">↺ {% if earlier_orders %}{{ earlier_orders }} previous order{{ earlier_orders|pluralize }}{% else %}First order{% endif %}</span>{% endif %}
+      {% if order.customer_id %}<span class="muted">↺ {% if earlier_orders %}{{ earlier_orders }} previous order{{ earlier_orders|pluralize }}{% else %}First order{% endif %}{% if customer_since %} · customer since {{ customer_since|date:"d/m/Y" }}{% endif %}</span>{% endif %}
+      {% if buyer_feedback %}<span class="fb" title="Feedback this buyer received on {{ order.channel }}: praise / neutral / complaint (checked {{ buyer_feedback.checked|slice:':10' }})">
+        <span class="mk {{ order.channel.kind|mk_class }}" style="width:20px;height:20px;font-size:9px">{{ order.channel.kind|mk_label }}</span>
+        Feedback <b class="ok">{{ buyer_feedback.praise }}</b> / <b>{{ buyer_feedback.neutral }}</b> / <b class="bad">{{ buyer_feedback.complaint }}</b>
+        {% if buyer_feedback.new %}<span class="tag" style="background:var(--warn)">New buyer: be careful</span>{% endif %}
+        {% if buyer_feedback.complaints %}<span class="tag" style="background:var(--bad)">{{ buyer_feedback.complaint }} complaint{{ buyer_feedback.complaint|pluralize }}</span>{% endif %}</span>{% endif %}
     </div></div>
 
   <div class="card"><h3>Shipping</h3>

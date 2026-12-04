@@ -428,14 +428,21 @@ def order(request, pk):
                      .filter(q__gt=0).order_by("item__number", "color__name", "condition")[:40])
     weight = sum((l.lot.item.weight_g or 0) * l.quantity for l in lines if l.lot_id)
     last_pick = order.pick_sessions.exclude(user=None).select_related("user").order_by("-started_at").first()
-    username = ""
+    username, buyer_feedback, customer_since = "", None, None
     if order.customer_id:
+        from django.db.models import Min
+
+        from . import feedback
+
         username = (order.customer.channel_usernames or {}).get(order.channel.kind, "")
+        feedback.refresh(order.customer, order.channel)
+        buyer_feedback = feedback.summary(order.customer, order.channel.kind)
+        customer_since = SalesOrder.objects.filter(customer=order.customer).aggregate(m=Min("ordered_at"))["m"]
     return render(request, "sales/order.html", {
         "order": order, "rows": rows, "card": picker._card(order), "shipments": order.shipments.all(), "notes": order.messages.order_by("-at", "-id"),
         "S": SalesOrder.Status, "weight": weight, "summary": summary, "batches": batches, "parts": parts, "methods": PAYMENT_METHODS,
         "find": find, "found": found, "next_batch": max((l.batch for l in lines), default=0) + 1, "groups": picker.order_groups(request.user), "stages": STAGES, "picked_by": last_pick.user if last_pick else None,
-        "username": username,
+        "username": username, "buyer_feedback": buyer_feedback, "customer_since": customer_since,
         "phone": next((a.phone for a in (order.shipping_address, order.billing_address) if a and a.phone), ""),
         "unlinked": sum(1 for l in lines if not l.lot_id),
         "earlier_orders": SalesOrder.objects.filter(customer=order.customer, ordered_at__lt=order.ordered_at).count()

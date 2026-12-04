@@ -20,6 +20,9 @@ class Customer(TimeStamped):
     is_business = models.BooleanField(default=False)
     language = models.CharField(max_length=5, blank=True)
     channel_usernames = models.JSONField(default=dict, blank=True, help_text="{channel kind: username}")
+    feedback = models.JSONField(default=dict, blank=True,
+                                help_text="{channel kind: {praise, neutral, complaint, checked}}: the buyer's "
+                                          "feedback on that marketplace")
 
     def __str__(self):
         return self.company_name or self.name
