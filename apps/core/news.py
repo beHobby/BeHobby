@@ -5,6 +5,12 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Fair cost per piece on purchases",
+     "Add shipping, payment fees, customs or travel as extra costs on a purchase, over the whole purchase or one "
+     "receipt: each piece carries its fair part. Buy in USD, GBP or another currency at the ECB rate of the purchase "
+     "date (or your own rate). Choose per purchase how costs are spread: selling price, market value, equally or by "
+     "weight. When a change moves the cost of pieces already in stock, BeSync first shows old and new cost per lot "
+     "and the effect on profit, and asks why.", "inventory:purchases", ()),
     (date(2026, 12, 4), "Purchases that arrive in parts",
      "Start a purchase with or without a BrickStore file, and add receipts as deliveries come in. Each receipt goes "
      "in stock on its own. The details (seller's order no., invoice no., notes, invoice total) can change at any "

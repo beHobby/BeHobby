@@ -86,12 +86,13 @@ def test_new_invoice_total_after_stock_needs_a_reason_and_is_logged(staff, db):
     staff.post(url, {"action": "receipt", "file": SimpleUploadedFile("a.bsx", BSX)})
     staff.post(url, {"action": "post:1"})  # costs from the file: 50 x 0.02 + 2 x 120 = 241
     base = {"action": "save", "supplier": "Brick fair", "invoice_no": "F-10", "invoice_total": "300"}
-    staff.post(url, base)
+    page = staff.post(url, base)  # costs in stock would change: a preview, nothing saved yet
+    assert page.status_code == 200 and len(page.context["changes"]) == 2
     purchase.refresh_from_db()
-    assert purchase.invoice_no == "F-10" and purchase.invoice_total is None  # no reason: total unchanged
-    staff.post(url, {**base, "total_reason": "Shipping was on a second invoice"})
+    assert purchase.invoice_no == "" and purchase.invoice_total is None
+    staff.post(url, {**base, "change_reason": "Shipping was on a second invoice"})
     purchase.refresh_from_db()
-    assert purchase.invoice_total == Decimal(300)
+    assert purchase.invoice_total == Decimal(300) and purchase.invoice_no == "F-10"
     assert CostAdjustment.objects.filter(reason="Shipping was on a second invoice").count() == 2
     total = sum(b.unit_cost * b.quantity_received for b in StockBatch.objects.filter(purchase_line__purchase=purchase))
     assert abs(total - Decimal(300)) < Decimal("0.01")

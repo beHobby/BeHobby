@@ -45,6 +45,26 @@ def money(value, currency="EUR"):
 
 
 @register.filter
+def unit_money(value, currency="EUR"):
+    """A cost per piece with its currency, up to 4 decimals: €0.0412, €12.50, 0.031 CHF."""
+    from decimal import Decimal, InvalidOperation
+
+    from django.utils.formats import number_format
+
+    if value in (None, ""):
+        return "–"
+    try:
+        amount = Decimal(str(value)).quantize(Decimal("0.0001"))
+    except InvalidOperation:
+        return value
+    currency = (currency or "EUR").upper()
+    sign, amount = ("−", -amount) if amount < 0 else ("", amount)
+    places = max(2, len(f"{amount:.4f}".rstrip("0").split(".")[1]))
+    text = number_format(amount, places)
+    return f"{sign}{SYMBOLS[currency]}{text}" if currency in SYMBOLS else f"{sign}{text} {currency}"
+
+
+@register.filter
 def vat_label(order):
     """incl. VAT or excl. VAT for an order's amounts: buyers outside the EU and EU businesses (reverse charge)
     pay no VAT."""
