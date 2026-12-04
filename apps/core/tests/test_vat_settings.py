@@ -74,3 +74,14 @@ def test_vat_tab_and_status_warning(staff, db, bl_channel):
     assert p["oss_limit"].level == "warn" and "85%" in p["oss_limit"].title
     ShopProfile.objects.update(oss_registered=True)
     assert "oss_limit" not in {x.key for x in problems([], [])}
+
+
+@pytest.mark.django_db
+def test_every_country_is_there_and_the_rest_sits_behind_a_link(staff):
+    assert Country.objects.count() >= 249
+    assert Country.objects.get(code="JP").vat_rate == 0  # outside the EU: no VAT
+    assert Country.objects.get(code="BR").name == "Brazil"
+    assert vat.rate_for("BR") == 0
+    html = staff.get(reverse("sales:settings")).content.decode()
+    assert 'id="morecountries" hidden' in html and "Show all countries" in html
+    assert html.index("Germany") < html.index('id="morecountries"') < html.index("Brazil")

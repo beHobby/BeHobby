@@ -1,0 +1,5 @@
+<tr{% if not more and not c.is_eu and forloop.counter0 == eu_count %} class="sep"{% endif %}><td><span class="cc">{{ c.code }}</span> {{ c.name }}{% if c.code == home %} <span class="muted small">(you)</span>{% endif %}</td>
+      <td class="num muted">{% if c.is_eu %}{{ c.standard_vat_rate|floatformat:"-1" }}%{% else %}–{% endif %}</td>
+      <td><label class="ms"><input type="checkbox" name="ms_{{ c.code }}" value="1" {% if c.margin_scheme %}checked{% endif %}> {% if c.margin_scheme %}On{% else %}Off{% endif %}</label></td>
+      <td><span class="pct"><input type="text" inputmode="decimal" name="rate_{{ c.code }}" value="{{ c.vat_rate|floatformat:'-2' }}" placeholder="{{ own_rate|floatformat:'-2' }}" aria-label="VAT % {{ c.name }}"><span>%</span></span></td>
+      <td><input type="text" class="lbl" name="label_{{ c.code }}" value="{{ c.label_name }}" placeholder="{{ c.name }}" maxlength="100" aria-label="Name on labels {{ c.name }}"></td></tr>

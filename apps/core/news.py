@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Every country in Settings › VAT",
+     "All countries are now listed, with 0% VAT outside the EU, so you can set the name on labels before the first "
+     "order from there. The EU and countries you sold to come first; \"Show all countries\" opens the rest.",
+     "sales:settings", ()),
     (date(2026, 12, 3), "VAT per country and the OSS limit",
      "Settings › VAT: every EU country with its VAT rate, margin scheme and the name printed on labels; "
      "\"Update tax rates\" for OSS or not in one click; and how close your EU sales abroad are to the €10,000 "
