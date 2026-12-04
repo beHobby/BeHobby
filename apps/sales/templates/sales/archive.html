@@ -1,7 +1,7 @@
 {% extends "sales/base.html" %}
 {% load sales_tags %}
 {% block title %}Archive · Orders{% endblock %}
-{% block header %}<h1>Order archive</h1><p class="muted">Orders that left the order lists: archived by hand, shipped, or cancelled.</p>{% endblock %}
+{% block header %}<h1>Orders</h1>{% endblock %}
 {% block head %}<style>
   .atabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
   .atabs a { display:flex; align-items:center; gap:6px; background:var(--card); border:2px solid var(--ink); border-radius:var(--brick-sm); padding:7px 14px; color:var(--text); font-family:var(--title); font-weight:500; }
@@ -18,7 +18,8 @@
   .pager { display:flex; gap:8px; align-items:center; justify-content:center; margin:14px 0; }
 </style>{% endblock %}
 {% block content %}
-<p><a href="{% url 'sales:orders' %}">← Orders</a></p>
+{% include "sales/_orders_subnav.html" %}
+<p class="muted small">Orders that left the order lists: archived by hand, shipped, or cancelled.</p>
 <nav class="atabs">{% for key, label, n in tabs %}<a href="?tab={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if channel %}&channel={{ channel }}{% endif %}" class="{% if key == tab %}on{% endif %}">{{ label }} <span class="count">{{ n }}</span></a>{% endfor %}</nav>
 <form method="get" class="af"><input type="hidden" name="tab" value="{{ tab }}">
   <input type="search" name="q" value="{{ q }}" placeholder="Order number, marketplace order no., buyer name or e-mail">

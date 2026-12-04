@@ -31,6 +31,11 @@
          background-image:url("{% static 'besync/baseplate.webp' %}"); }
   a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
   b, strong { font-weight:800; }
+  /* Section tabs (Inventory: Stock / Add stock / ...; Orders: Active orders / Archive): the same everywhere. */
+  .subnav { display:flex; gap:4px; flex-wrap:wrap; margin-bottom:16px; }
+  .subnav a { padding:7px 16px; border-radius:999px; background:rgba(255,255,255,.85); border:2px solid transparent; color:var(--ink); font-family:var(--title); font-size:15px; font-weight:500; } .subnav a:hover { border-color:var(--ink); text-decoration:none; }
+  .subnav a.on { background:var(--ink); color:#fff; font-weight:700; }
+  .subnav .count { margin-left:4px; }
   /* Marketplace mark (sales_tags |mk_class / |mk_label): the same everywhere; pages may resize it. */
   .mk { width:26px; height:26px; border-radius:7px; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:#fff; font-family:var(--title); }
   .mk.bricklink { background:#f2b705; color:#1A1A22; } .mk.brickowl { background:#2f6fd1; } .mk.woocommerce { background:#7f54b3; } .mk.other { background:#6b7280; }

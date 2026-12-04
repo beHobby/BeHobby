@@ -1,0 +1,4 @@
+<nav class="subnav">
+  <a href="{% url 'sales:orders' %}" {% if request.resolver_match.url_name == "orders" %}class="on"{% endif %}>Active orders</a>
+  <a href="{% url 'sales:archive' %}" {% if request.resolver_match.url_name == "archive" %}class="on"{% endif %}>🗄 Archive</a>
+</nav>
