@@ -5,6 +5,25 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Supplier invoices read for you",
+     "Upload a supplier invoice, order confirmation or order summary (PDF, photo or screenshot) in Add stock or on a purchase. BeSync reads the "
+     "supplier, invoice no., date, currency, lines (set number, EAN), prices excl. VAT and shipping, and shows "
+     "every line to check before it becomes a receipt.", "inventory:add", ()),
+    (date(2026, 12, 4), "Purchases from orders you bought",
+     "Bought on BrickLink? Type the order number in Add stock (or on a purchase) and BeSync brings in the seller, "
+     "date, currency, items with the price you paid, and the shipping and charges as extra costs. Brick Owl works "
+     "the same way where Brick Owl allows it.", "inventory:add", ()),
+    (date(2026, 12, 4), "Purchases from Excel, CSV or pasted rows",
+     "Besides BrickStore files, a receipt can now come from BeSync's Excel template, any Excel or CSV sheet, or rows "
+     "pasted from a sheet or an e-mail. Columns are recognised by their header. Rows BeSync can't match (an unknown "
+     "item number or colour name) are shown in orange to fix or skip, and your fix is remembered next time.",
+     "inventory:add", ()),
+    (date(2026, 12, 4), "Fair cost per piece on purchases",
+     "Add shipping, payment fees, customs or travel as extra costs on a purchase, over the whole purchase or one "
+     "receipt: each piece carries its fair part. Buy in USD, GBP or another currency at the ECB rate of the purchase "
+     "date (or your own rate). Choose per purchase how costs are spread: selling price, market value, equally or by "
+     "weight. When a change moves the cost of pieces already in stock, BeSync first shows old and new cost per lot "
+     "and the effect on profit, and asks why.", "inventory:purchases", ()),
     (date(2026, 12, 4), "Purchases that arrive in parts",
      "Start a purchase with or without a BrickStore file, and add receipts as deliveries come in. Each receipt goes "
      "in stock on its own. The details (seller's order no., invoice no., notes, invoice total) can change at any "

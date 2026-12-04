@@ -250,7 +250,7 @@ def import_export(path: Path, *, correction_purchases: set[int] | None = None, r
             condition=row["Condition"].strip(),
             completeness=completeness,
             quantity=quantity,
-            unit_cost=unit_cost,
+            unit_cost=unit_cost, price_paid=unit_cost,
             bricqer_batch_item_no=batch_item_no,
         )
         batch = StockBatch.objects.create(

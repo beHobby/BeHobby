@@ -22,9 +22,22 @@
   <div class="card"><b><span class="n">3</span> Put in stock</b><span class="small muted">Receipt by receipt: each line becomes a batch with its own cost (FIFO), in the matching lot or a new one.</span></div>
 </div>
 
+{% if form.non_field_errors %}<div class="card small" style="border-color:var(--bad)">⚠ {{ form.non_field_errors|join:" " }}</div>{% endif %}
 <form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
-  <label class="drop" id="drop"><b>Choose a BrickStore file</b><br><span class="small muted">or drop it here · optional: you can add receipts later</span>
-    <input type="file" name="file" accept=".bsx,.xml"></label>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line)">
+    <span style="flex:1;min-width:220px"><b>Bought on a marketplace?</b><br><span class="small muted">Type the order number: BeSync brings in the seller, date, items, prices, shipping and charges.</span></span>
+    <select class="field" name="order_kind" style="width:auto" aria-label="Marketplace">{% for k, label in order_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+    <input class="field" name="order_ref" inputmode="numeric" placeholder="Order no." style="width:150px" aria-label="Order number">
+    <button class="btn">Bring in the order</button></div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line)">
+    <span style="flex:1;min-width:220px"><b>Got an invoice or order summary?</b><br><span class="small muted">Upload the supplier's invoice, order confirmation or order summary: a PDF, a photo or a screenshot. BeSync reads the supplier, invoice no., date, lines, prices and shipping; you check every line before it is added.</span></span>
+    <input type="file" name="invoice" accept=".pdf,.jpg,.jpeg,.png,.webp" aria-label="Invoice">
+    <button class="btn">Read it</button></div>
+  <label class="drop" id="drop"><b>Choose a BrickStore file or a sheet</b><br><span class="small muted">.bsx, Excel or CSV (<a href="{% url 'inventory:purchase_template' %}">download the template</a>) · or drop it here · optional: you can add receipts later</span>
+    <input type="file" name="file" accept=".bsx,.xml,.xlsx,.csv,.txt"></label>
+  <details style="margin:-4px 0 12px"><summary class="small" style="cursor:pointer">Or paste rows from a sheet or an e-mail</summary>
+    <textarea class="field" name="paste" rows="4" style="margin-top:8px;font-family:ui-monospace,Menlo,monospace;font-size:13px" placeholder="Item no.&#9;Colour&#9;Condition&#9;Qty&#9;Paid per piece&#10;3001&#9;Black&#9;U&#9;50&#9;0.02"></textarea>
+    <label class="small">Condition when empty <select class="field" name="default_condition" style="display:inline-block;width:auto;min-height:32px;padding:4px 8px"><option value="U">Used</option><option value="N">New</option></select></label></details>
   {{ form.file.errors }}
   <div class="row">
     <div><label class="f" for="supplier">Supplier</label><input class="field" id="supplier" name="supplier" list="suppliers" value="{{ form.supplier.value|default:'' }}" placeholder="New names are added">
@@ -33,13 +46,13 @@
   </div>
   <div class="row">
     <div><label class="f" for="description">Description</label><input class="field" id="description" name="description" value="{{ form.description.value|default:'' }}" placeholder="e.g. Bulk lot Marktplaats, 75367 part-out"></div>
-    <div><label class="f" for="invoice_total">Invoice total (EUR excl. VAT)</label><input class="field" id="invoice_total" name="invoice_total" inputmode="decimal" value="{{ form.invoice_total.value|default:'' }}" placeholder="Empty if the file has a cost per piece">{{ form.invoice_total.errors }}</div>
+    <div><label class="f" for="invoice_total">Goods on the invoice <span class="vat">€ excl. VAT</span></label><input class="field" id="invoice_total" name="invoice_total" inputmode="decimal" value="{{ form.invoice_total.value|default:'' }}" placeholder="Empty if the file has a cost per piece">{{ form.invoice_total.errors }}</div>
   </div>
   <div class="row">
     <div><label class="f" for="supplier_order_no">Seller's order no.</label><input class="field" id="supplier_order_no" name="supplier_order_no" value="{{ form.supplier_order_no.value|default:'' }}" placeholder="e.g. BrickLink order"></div>
     <div><label class="f" for="invoice_no">Invoice no.</label><input class="field" id="invoice_no" name="invoice_no" value="{{ form.invoice_no.value|default:'' }}"></div>
   </div>
-  <p class="small muted">Locations come from BrickStore's <em>Remarks</em> column, costs from <em>Cost</em>, selling prices from <em>Price</em>. Without costs, the invoice total is spread over the lines by selling price.</p>
+  <p class="small muted">Columns in a sheet are recognised by their header (Item no., Colour, Qty, Paid per piece, Selling price, Location...); what doesn't match is shown in orange to fix. Locations come from BrickStore's <em>Remarks</em> column, costs from <em>Cost</em>, selling prices from <em>Price</em>. Without costs, the invoice total is spread over the lines by selling price.</p>
   <button class="btn primary">Start purchase</button>
 </form>
 
@@ -49,7 +62,7 @@
   const drop = document.getElementById('drop'), input = drop.querySelector('input');
   ['dragenter','dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
   ['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
-  drop.addEventListener('drop', ev => { input.files = ev.dataTransfer.files; drop.querySelector('b').textContent = input.files[0]?.name || 'Choose a BrickStore file'; });
-  input.addEventListener('change', () => { drop.querySelector('b').textContent = input.files[0]?.name || 'Choose a BrickStore file'; });
+  drop.addEventListener('drop', ev => { input.files = ev.dataTransfer.files; drop.querySelector('b').textContent = input.files[0]?.name || 'Choose a BrickStore file or a sheet'; });
+  input.addEventListener('change', () => { drop.querySelector('b').textContent = input.files[0]?.name || 'Choose a BrickStore file or a sheet'; });
 </script>
 {% endblock %}

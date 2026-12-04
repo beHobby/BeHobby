@@ -294,6 +294,7 @@ class InventorySettings(TimeStamped):
         PRICE = "price", "by selling price"
         GUIDE = "guide", "by market value"
         EQUAL = "equal", "equally per piece"
+        WEIGHT = "weight", "by weight"
 
     cost_spread = models.CharField(max_length=10, choices=CostSpread.choices, default=CostSpread.PRICE,
                                    help_text="How a purchase total is spread over lines without a cost")

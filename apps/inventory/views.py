@@ -1,5 +1,6 @@
 """Inventory menu: browse lots, open one to change price, location or quantity, and add stock from BrickStore."""
 
+import json
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -7,8 +8,9 @@ from django import forms
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.paginator import Paginator
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.views.decorators.http import require_POST
+from django.db import transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -20,7 +22,11 @@ from apps.core import vat
 from apps.core.vat import excl_vat
 from apps.purchasing.brickstore import BrickStoreError, add_receipt, draft_purchase_from_bsx, parse_bsx
 from apps.channels import market
-from apps.purchasing.models import Completeness, Purchase, Supplier
+from apps.purchasing import invoice_reader, landed, marketplace_orders, table_import
+from apps.purchasing.invoice_reader import InvoiceError
+from apps.purchasing.marketplace_orders import OrderImportError
+from apps.purchasing.table_import import SheetError
+from apps.purchasing.models import Completeness, Purchase, PurchaseCost, Supplier
 from apps.purchasing.costs import CostError, correct_batch_cost, respread_purchase
 from apps.purchasing.posting import PostingError, allocate_by_price, post_receipt, publish_receipt, stockroom_lots
 from apps.sales.picker import settings_for
@@ -522,17 +528,39 @@ def add_stock(request):
     form = AddStockForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
         data, upload = form.cleaned_data, form.cleaned_data["file"]
+        if request.FILES.get("invoice"):
+            upload = request.FILES["invoice"]
+            try:
+                invoice = invoice_reader.read(upload.name, upload.read())
+                if not invoice_reader.sheet_rows(invoice):
+                    raise InvoiceError("No product lines found on this invoice")
+            except InvoiceError as exc:
+                form.add_error(None, str(exc))
+                return render(request, "inventory/add.html", _add_context(form))
+            purchase = draft_purchase_from_bsx([], description=data["description"] or "")
+            return _receive_invoice(request, purchase, new=True, invoice=invoice, file_name=upload.name)
+        if request.POST.get("order_ref", "").strip():
+            try:
+                order, seller = marketplace_orders.fetch(request.POST.get("order_kind", ""), request.POST["order_ref"])
+            except OrderImportError as exc:
+                form.add_error(None, str(exc))
+                return render(request, "inventory/add.html", _add_context(form))
+            purchase = draft_purchase_from_bsx([], description=data["description"] or "", invoice_no=data["invoice_no"] or "")
+            return _receive_order(request, purchase, new=True, fetched=(order, seller))
         try:
-            rows = parse_bsx(upload.read()) if upload else []
+            sheet = _sheet_rows(request, required=False)
+            rows = parse_bsx(upload.read()) if upload and sheet is None else []
             purchase = draft_purchase_from_bsx(
                 rows, supplier_name=data["supplier"] or "", purchase_date=data["purchase_date"],
                 description=data["description"] or (upload.name if upload else ""),
                 invoice_total=data["invoice_total"], supplier_order_no=data["supplier_order_no"] or "",
                 invoice_no=data["invoice_no"] or "",
             )
-        except BrickStoreError as exc:
+        except (BrickStoreError, SheetError) as exc:
             form.add_error("file", str(exc))
         else:
+            if sheet is not None:
+                return _receive_sheet(request, purchase, sheet)
             if rows:
                 units = sum(r.quantity for r in rows)
                 messages.success(request, f"Purchase #{purchase.number}: receipt 1 with {len(rows)} lines, {units:,} "
@@ -540,11 +568,116 @@ def add_stock(request):
             else:
                 messages.success(request, f"Purchase #{purchase.number} started. Add a receipt when the parts arrive.")
             return redirect("inventory:purchase", pk=purchase.pk)
-    return render(request, "inventory/add.html", {
+    return render(request, "inventory/add.html", _add_context(form))
+
+
+def _add_context(form):
+    return {
         "form": form, "suppliers": Supplier.objects.values_list("name", flat=True), "drafts": _drafts(),
         "draft_list": Purchase.objects.filter(status__in=OPEN).annotate(
             n=Count("lines"), units=Sum("lines__quantity")).order_by("-number"),
-    })
+        "order_kinds": list(marketplace_orders.LABELS.items()),
+    }
+
+
+def _sheet_rows(request, required=True):
+    """Rows from an Excel / CSV upload or pasted text, or None for a BrickStore file (or nothing, when optional)."""
+    upload, paste = request.FILES.get("file"), request.POST.get("paste", "")
+    if upload is not None and not upload.name.lower().endswith((".bsx", ".xml")):
+        return table_import.rows_from_table(table_import.read_table(upload.name, upload.read()))
+    if upload is None and paste.strip():
+        return table_import.rows_from_table(table_import.read_text(paste))
+    if upload is None and required:
+        raise ValueError("Choose a file, or paste rows from a sheet")
+    return None
+
+
+def _fixed_rows(request):
+    """The rows sent back from the check page, with the person's fixes (remembered for next time)."""
+    data = request.POST
+    try:
+        raw = json.loads(data.get("rows", "[]"))
+    except ValueError:
+        raise ValueError("The rows got lost: import the sheet again") from None
+    rows = []
+    for i, (line, values) in enumerate(raw):
+        if data.get(f"skip{i}") == "1":
+            continue
+        row = table_import.SheetRow(line=line, values={k: str(v) for k, v in values.items()})
+        fix = data.get(f"item{i}", "").strip()
+        if fix:
+            parts = fix.split(None, 1)
+            t, number = (parts[0].upper(), parts[1]) if len(parts) == 2 and len(parts[0]) == 1 else ("", fix)
+            item = table_import.find_item(t, number)
+            if item is None:
+                row.values["number"] = fix
+            else:
+                table_import.remember(row, item=item)
+                row.values.update(type=item.item_type, number=item.number)
+        fix = data.get(f"color{i}", "").strip()
+        if fix:
+            color = table_import.find_color(fix)
+            if color is None:
+                row.values["color"] = fix
+            else:
+                table_import.remember(row, color=color)
+                row.values["color"] = str(color.pk)
+        rows.append(row)
+    if not rows:
+        raise ValueError("Every row was skipped: nothing added")
+    return rows
+
+
+def _receive_sheet(request, purchase, rows):
+    """Matched rows become a new receipt; with a problem left, the check page shows every row first."""
+    condition = request.POST.get("default_condition", "U") if request.POST.get("default_condition") in ("N", "U") else "U"
+    table_import.match(rows, condition)
+    bad = [r for r in rows if r.problems]
+    if bad:
+        return render(request, "inventory/sheet_check.html", {
+            "purchase": purchase, "rows": rows, "bad": len(bad), "default_condition": condition,
+            "rows_json": json.dumps([[r.line, r.values] for r in rows]), "drafts": _drafts(),
+            "colors": Color.objects.exclude(pk=0).order_by("name").values_list("name", flat=True),
+        })
+    no = add_receipt(purchase, [r.row for r in rows])
+    landed.apply_auto(purchase, user=request.user)
+    units = sum(r.row.quantity for r in rows)
+    messages.success(request, f"Receipt {no} added from the sheet: {len(rows)} lines, {units:,} pieces. "
+                              "Nothing is in stock yet.")
+    return redirect(f"{reverse('inventory:purchase', args=[purchase.pk])}#r{no}")
+
+
+def _receive_order(request, purchase, *, new: bool, fetched=None):
+    """An order you bought on BrickLink / Brick Owl becomes a receipt (with its shipping and charges)."""
+    kind = request.POST.get("order_kind", "")
+    order, seller = fetched or marketplace_orders.fetch(kind, request.POST.get("order_ref", ""))
+    if not order.lines:
+        raise OrderImportError(f"{marketplace_orders.order_label(kind, order.ref)} has no items")
+    marketplace_orders.prepare(purchase, kind, order.ref, order, seller, new=new)
+    return _receive_sheet(request, purchase, marketplace_orders.sheet_rows(order))
+
+
+def _receive_invoice(request, purchase, *, new: bool, invoice=None, file_name=""):
+    """A supplier invoice (PDF or photo) read with Claude becomes a receipt, checked line by line."""
+    if invoice is None:
+        upload = request.FILES.get("invoice")
+        if upload is None:
+            raise ValueError("Choose the invoice (PDF or photo)")
+        file_name = upload.name
+        invoice = invoice_reader.read(upload.name, upload.read())
+    rows = invoice_reader.sheet_rows(invoice)
+    if not rows:
+        raise InvoiceError("No product lines found on this invoice")
+    invoice_reader.prepare(purchase, invoice, new=new, file_name=file_name)
+    return _receive_sheet(request, purchase, rows)
+
+
+@staff_member_required
+def purchase_template(request):
+    response = HttpResponse(table_import.template_xlsx(),
+                            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    response["Content-Disposition"] = 'attachment; filename="besync-purchase-lines.xlsx"'
+    return response
 
 
 PURCHASE_TABS = [("draft", "Open"), ("posted", "In stock"), ("imported", "From Bricqer"), ("all", "All")]
@@ -646,30 +779,41 @@ def purchase_detail(request, pk):
             messages.success(request, f"Purchase #{number} deleted. Nothing was in stock yet.")
             return redirect("inventory:add")
         try:
+            if action in ("receipt", "sheetfix") and purchase.status == Purchase.Status.IMPORTED:
+                raise ValueError("This purchase came from Bricqer; start a new purchase for new stock")
+            if action == "sheetfix":
+                return _receive_sheet(request, purchase, _fixed_rows(request))
+            if action == "order":
+                return _receive_order(request, purchase, new=False)
+            if action == "invoice":
+                return _receive_invoice(request, purchase, new=False)
             if action == "receipt":
                 upload = request.FILES.get("file")
-                if purchase.status == Purchase.Status.IMPORTED:
-                    raise ValueError("This purchase came from Bricqer; start a new purchase for new stock")
-                if not upload:
-                    raise ValueError("Choose a BrickStore file")
+                sheet = _sheet_rows(request)
+                if sheet is not None:
+                    return _receive_sheet(request, purchase, sheet)
                 rows = parse_bsx(upload.read())
                 no = add_receipt(purchase, rows)
+                landed.apply_auto(purchase, user=request.user)
                 messages.success(request, f"Receipt {no} added: {len(rows)} lines, "
                                           f"{sum(r.quantity for r in rows):,} pieces. Nothing is in stock yet.")
                 return redirect(f"{reverse('inventory:purchase', args=[pk])}#r{no}")
-            _save_header(request, purchase, has_stock)
-            if purchase.is_open:
-                _save_lines(purchase, request.POST)
+            preview = _save_purchase(request, purchase, has_stock)
+            if preview is not None:
+                return preview
             if action == "spread":
                 allocate_by_price(purchase)
-                how = InventorySettings.current().get_cost_spread_display()
-                messages.success(request, f"Invoice total spread over the lines not in stock yet {how}.")
+                messages.success(request, f"Invoice spread over the lines not in stock yet "
+                                          f"{landed.key_label(landed.spread_key(purchase))}.")
             elif action.startswith("dropreceipt:"):
                 no = _receipt_no(action)
                 lines = purchase.lines.filter(receipt_no=no)
                 if lines.filter(stock_batch__isnull=False).exists():
                     raise ValueError(f"Receipt {no} is (partly) in stock, so it can't be removed")
+                if purchase.extra_costs.filter(receipt_no=no).exists():
+                    raise ValueError(f"Receipt {no} carries an extra cost: move or remove that cost first")
                 n = lines.delete()[0]
+                landed.apply_auto(purchase, user=request.user)
                 messages.success(request, f"Receipt {no} removed ({n} lines).")
             elif action.startswith("post:") or action == "post":
                 no = _receipt_no(action) if action != "post" else None
@@ -687,13 +831,18 @@ def purchase_detail(request, pk):
                 messages.success(request, f"Receipt {no}: {n} lot{'s' if n != 1 else ''} out of the stockroom and on sale.")
             else:
                 messages.success(request, "Saved.")
-        except (ValueError, PostingError, CostError, BrickStoreError) as exc:
+        except (ValueError, PostingError, CostError, BrickStoreError, SheetError, OrderImportError,
+                InvoiceError) as exc:
             messages.warning(request, str(exc))
         return redirect("inventory:purchase", pk=pk)
 
     lines = _line_rows(purchase)
+    plan = landed.compute(purchase)
+    costs = plan.by_line()
+    for line in lines:
+        line.plan = costs.get(line.pk) or landed.LineCost(line, line.price_paid, False, Decimal(0), None)
     included = [l for l in lines if l.included]
-    total_cost = sum((l.unit_cost * l.quantity for l in included if l.unit_cost is not None), Decimal(0))
+    total_cost = plan.total_eur
     sell = sum(((l.sell_price if l.sell_price is not None else (l.lot.price if l.lot else 0)) * l.quantity
                 for l in included), Decimal(0))
     with_batch = [l for l in lines if l.has_batch and l.included]
@@ -705,14 +854,19 @@ def purchase_detail(request, pk):
         "lines": lines, "receipts": receipts, "can_correct": bool(with_batch),
         "has_stock": bool(with_batch), "waiting": len(waiting),
         "can_add": purchase.status in (*OPEN, Purchase.Status.POSTED),
-        "spread_label": InventorySettings.current().get_cost_spread_display(),
+        "spread_label": landed.key_label(plan.key), "plan": plan, "goods": plan.goods,
+        "extras": purchase.extra_costs.all(), "extra_kinds": PurchaseCost.Kind.choices,
+        "currencies": CURRENCIES, "spread_keys": InventorySettings.CostSpread.choices,
+        "default_key": InventorySettings.current().get_cost_spread_display(),
+        "foreign": purchase.currency != "EUR", "order_kinds": list(marketplace_orders.LABELS.items()),
+        "markup": ((excl_vat(sell) - total_cost) / total_cost * 100) if sell and total_cost else None,
         "stockroom_first": not InventorySettings.current().new_lots_listed,
         "batch_total": sum((l.stock_batch.quantity_received * (l.stock_batch.unit_cost or 0) for l in with_batch), Decimal(0)),
         "units": sum(l.quantity for l in included), "total_cost": total_cost, "sell_value": sell,
         "new_lots": sum(1 for l in waiting if l.lot is None),
-        "no_cost": sum(1 for l in waiting if l.unit_cost is None),
+        "no_cost": sum(1 for l in waiting if l.plan.cost is None),
         "no_price": sum(1 for l in waiting if l.lot is None and l.sell_price is None),
-        "difference": (purchase.invoice_total - total_cost) if purchase.invoice_total is not None else None,
+        "difference": (purchase.invoice_total - plan.goods) if purchase.invoice_total is not None else None,
         "suppliers": Supplier.objects.values_list("name", flat=True), "drafts": _drafts(),
     })
 
@@ -739,10 +893,66 @@ def _correct_costs(request, purchase, action):
         messages.warning(request, str(exc))
 
 
-def _save_header(request, purchase: Purchase, has_stock: bool) -> None:
-    """The purchase card can change at any time. A new invoice total on a purchase with stock spreads the
-    costs again (logged, with the reason asked for); before that it is just saved."""
+CURRENCIES = ["EUR", "USD", "GBP", "CHF", "DKK", "SEK", "NOK", "PLN", "CZK", "HUF", "CAD", "AUD", "JPY"]
+
+
+def _save_purchase(request, purchase: Purchase, has_stock: bool):
+    """Save the card, the lines not in stock and the extra costs, then work out the fair costs again.
+
+    When the person changed an amount (invoice, extra costs, currency, rate, key, price paid) and that changes costs
+    already in stock, nothing is saved yet: a preview shows old and new cost per lot and asks why (the reason is
+    logged on each correction). Other costs in stock that follow (a receipt joins the shipping) are logged without
+    asking. Returns the preview page, or None when saved."""
     data = request.POST
+    reason = data.get("change_reason", "").strip() or data.get("total_reason", "").strip()
+    try:
+        return _save_purchase_atomic(request, purchase, has_stock, reason)
+    except landed.NeedsReason as ask:  # rolled back: show the effect first
+        purchase.refresh_from_db()
+        return _preview(request, purchase, ask.changes)
+
+
+@transaction.atomic
+def _save_purchase_atomic(request, purchase, has_stock, reason):
+    data = request.POST
+    before = landed.money_state(purchase)
+    old_total = purchase.invoice_total
+    _save_header(data, purchase)
+    if purchase.is_open:
+        _save_lines(purchase, data)
+    _save_extras(purchase, data)
+    if has_stock and purchase.invoice_total != old_total and purchase.invoice_total is not None:
+        purchase.lines.filter(included=True).update(price_paid=None)  # a new invoice: spread it again over all
+    plan = landed.compute(purchase)
+    changes = plan.changes()
+    asked = landed.money_state(purchase) != before
+    if changes and asked and not reason:
+        raise landed.NeedsReason(changes)
+    if purchase.status == Purchase.Status.IMPORTED and not asked:
+        return None
+    if changes and plan.problems:
+        raise ValueError(" ".join(plan.problems))
+    n = landed.apply(plan, reason=reason if asked else landed.AUTO_REASON, user=request.user)
+    if n and asked:
+        messages.info(request, f"Costs in stock changed for {n} batch{'es' if n != 1 else ''}, logged with your reason.")
+    return None
+
+
+def _preview(request, purchase, changes):
+    """Costs in stock would change: show the effect per lot first, with the form sent again on Confirm."""
+    keep = [(k, v) for k, values in request.POST.lists() if k not in ("csrfmiddlewaretoken", "change_reason")
+            for v in values]
+    return render(request, "inventory/purchase_preview.html", {
+        "purchase": purchase, "changes": changes, "keep": keep, "drafts": _drafts(),
+        "old_total": sum((c["old"] * c["batch"].quantity_received for c in changes), Decimal(0)),
+        "new_total": sum((c["new"] * c["batch"].quantity_received for c in changes), Decimal(0)),
+        "profit": sum((c["profit"] for c in changes), Decimal(0)),
+        "sold": sum(c["sold"] for c in changes),
+    })
+
+
+def _save_header(data, purchase: Purchase) -> None:
+    """The purchase card can change at any time; costs follow in _save_purchase."""
     supplier = data.get("supplier", "").strip()
     purchase.supplier = Supplier.objects.get_or_create(name=supplier)[0] if supplier else None
     purchase.description = data.get("description", "").strip()[:300]
@@ -750,19 +960,16 @@ def _save_header(request, purchase: Purchase, has_stock: bool) -> None:
     purchase.supplier_order_no = data.get("supplier_order_no", "").strip()[:100]
     purchase.invoice_no = data.get("invoice_no", "").strip()[:100]
     purchase.notes = data.get("notes", "").strip()
-    total = _money(data.get("invoice_total"))
-    changed_total = total != purchase.invoice_total
-    if not has_stock or total is None:
-        purchase.invoice_total = total
+    purchase.invoice_total = _money(data.get("invoice_total"))
+    if "currency" in data:
+        currency = data.get("currency", "EUR").upper()
+        purchase.currency = currency if currency in CURRENCIES else "EUR"
+        rate = _money(data.get("fx_rate"))
+        purchase.fx_rate = None if purchase.currency == "EUR" or not rate else rate
+    if "cost_spread" in data:
+        key = data.get("cost_spread", "")
+        purchase.cost_spread = key if key in InventorySettings.CostSpread.values else ""
     purchase.save()
-    if has_stock and changed_total and total is not None:
-        reason = data.get("total_reason", "").strip()
-        if not reason:
-            raise ValueError("The rest is saved. The invoice total did not change: part of the purchase is in stock, "
-                             "so say why it changes (the costs are spread again and logged).")
-        n = respread_purchase(purchase, total, reason=reason, user=request.user)
-        messages.info(request, f"New invoice total €{total:.2f}: costs spread again by selling price, "
-                               f"{n} batch{'es' if n != 1 else ''} in stock changed.")
 
 
 def _save_lines(purchase: Purchase, data) -> None:
@@ -773,7 +980,7 @@ def _save_lines(purchase: Purchase, data) -> None:
         if line is None:
             continue
         new = {
-            "unit_cost": _money(data.get(f"c{line.pk}")),
+            "price_paid": _money(data.get(f"c{line.pk}")),
             "sell_price": _money(data.get(f"p{line.pk}")),
             "location_code": ", ".join(rules.codes(data.get(f"l{line.pk}", "")))[:100],
             "included": data.get(f"i{line.pk}") == "1",
@@ -783,6 +990,36 @@ def _save_lines(purchase: Purchase, data) -> None:
                 setattr(line, k, v)
             line.save(update_fields=list(new) + ["updated_at"])
 
+
+def _save_extras(purchase: Purchase, data) -> None:
+    """Extra cost rows: x<id>_amount etc. for the existing ones (empty amount or x<id>_del removes it), xnew_* adds."""
+    receipts = set(purchase.lines.values_list("receipt_no", flat=True))
+
+    def read(prefix):
+        amount = _money(data.get(f"{prefix}_amount"))
+        kind = data.get(f"{prefix}_kind", "")
+        raw = data.get(f"{prefix}_receipt", "")
+        receipt = int(raw) if raw.isdigit() else None
+        if receipt is not None and receipt not in receipts:
+            raise ValueError(f"There is no receipt {receipt}")
+        return {"amount": amount, "kind": kind if kind in PurchaseCost.Kind.values else PurchaseCost.Kind.OTHER,
+                "description": data.get(f"{prefix}_description", "").strip()[:200], "receipt_no": receipt}
+
+    for cost in purchase.extra_costs.all():
+        if f"x{cost.pk}_amount" not in data:
+            continue
+        new = read(f"x{cost.pk}")
+        if new["amount"] is None or data.get(f"x{cost.pk}_del") == "1":
+            cost.delete()
+            continue
+        if any(getattr(cost, k) != v for k, v in new.items()):
+            for k, v in new.items():
+                setattr(cost, k, v)
+            cost.save()
+    if "xnew_amount" in data:
+        new = read("xnew")
+        if new["amount"] is not None:
+            PurchaseCost.objects.create(purchase=purchase, **new)
 
 
 PRICING_TABS = [("changes", "Changes"), ("up", "Goes up"), ("down", "Goes down"), ("skipped", "No suggestion")]

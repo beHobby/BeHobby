@@ -1,0 +1,42 @@
+{% extends "sales/base.html" %}
+{% load sales_tags %}
+{% block title %}Check the cost change · Purchase #{{ purchase.number }}{% endblock %}
+{% block header %}{% endblock %}
+{% block head %}{% include "inventory/_style.html" %}<style>
+  .up { color:var(--bad); } .down { color:var(--ok); }
+  .bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; background:var(--card); border:2px solid var(--ink); border-radius:12px; padding:12px 16px; margin-top:14px; }
+</style>{% endblock %}
+{% block content %}
+<div class="phead"><div class="t"><h2>Purchase #{{ purchase.number }}: check the cost change</h2>
+  <p class="muted">Part of this purchase is in stock. Your change moves the cost of {{ changes|length }} batch{{ changes|length|pluralize:"es" }}. Nothing is saved yet.</p></div></div>
+{% include "inventory/_subnav.html" %}
+
+<div class="stats">
+  <div class="card"><span class="muted small">Cost of these batches <span class="vat">excl. VAT</span></span><b>{{ new_total|money }}</b><span class="small muted">was {{ old_total|money }}</span></div>
+  <div class="card"><span class="muted small">Pieces already sold</span><b>{{ sold }}</b><span class="small muted">their cost is corrected too</span></div>
+  <div class="card"><span class="muted small">Profit on what was sold <span class="vat">excl. VAT</span></span><b class="{% if profit < 0 %}up{% elif profit > 0 %}down{% endif %}">{% if profit > 0 %}+{% endif %}{{ profit|money }}</b></div>
+</div>
+
+<div class="tablecard"><table class="grid">
+  <tr><th>Receipt</th><th>Item</th><th>Colour</th><th>Cond.</th><th class="num">Received</th><th class="num">Sold</th><th class="num">Cost per piece now <span class="vat">€ excl. VAT</span></th><th class="num">New <span class="vat">€ excl. VAT</span></th><th class="num">Change</th><th>Lot</th></tr>
+  {% for c in changes %}<tr>
+    <td>{{ c.line.receipt_no }}</td>
+    <td><b>{{ c.line.item.item_type }} {{ c.line.item.number }}</b> <span class="small muted">{{ c.line.item.name|truncatechars:40 }}</span></td>
+    <td class="small">{% if c.line.color_id %}<span class="sw" style="background:#{{ c.line.color.rgb|default:'ccc' }}"></span>{{ c.line.color.name }}{% endif %}</td>
+    <td>{{ c.line.condition|cond }}</td>
+    <td class="num">{{ c.batch.quantity_received }}</td>
+    <td class="num">{{ c.sold }}</td>
+    <td class="num">{{ c.old|unit_money }}</td>
+    <td class="num"><b>{{ c.new|unit_money }}</b></td>
+    <td class="num {% if c.diff > 0 %}up{% else %}down{% endif %}">{% if c.diff > 0 %}+{% endif %}{{ c.diff|unit_money }}</td>
+    <td class="small"><a href="{% url 'inventory:lot' c.batch.lot_id %}">lot {{ c.batch.lot_id }}</a></td>
+  </tr>{% endfor %}
+</table></div>
+
+<form method="post" class="bar">{% csrf_token %}
+  {% for k, v in keep %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <input class="field" name="change_reason" placeholder="Why does the cost change? (logged on each batch)" required style="flex:1;min-width:240px" autofocus>
+  <a class="btn" href="{% url 'inventory:purchase' purchase.pk %}">Cancel</a>
+  <button class="btn primary">Confirm and save</button>
+</form>
+{% endblock %}

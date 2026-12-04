@@ -22,7 +22,7 @@ class BrickStoreUploadForm(forms.Form):
 
 class PurchaseLineInline(admin.TabularInline):
     model = PurchaseLine
-    fields = ("item", "color", "condition", "completeness", "quantity", "unit_cost", "sell_price",
+    fields = ("item", "color", "condition", "completeness", "quantity", "price_paid", "extra_cost", "unit_cost", "sell_price",
               "location_code", "included", "note")
     raw_id_fields = ("item",)
     autocomplete_fields = ()

@@ -1,0 +1,38 @@
+{% extends "sales/base.html" %}
+{% load sales_tags %}
+{% block title %}Check the sheet · Purchase #{{ purchase.number }}{% endblock %}
+{% block header %}{% endblock %}
+{% block head %}{% include "inventory/_style.html" %}<style>
+  table.grid tr.bad td { background:color-mix(in srgb, var(--warn) 10%, var(--card)); }
+  table.grid input.fix { font:inherit; font-size:14px; padding:6px 8px; border:2px solid var(--warn); border-radius:6px; background:var(--card); width:150px; }
+  .prob { color:var(--warn); font-size:13px; font-weight:600; display:block; }
+  .bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; background:var(--card); border:2px solid var(--ink); border-radius:12px; padding:12px 16px; margin-top:14px; position:sticky; bottom:0; }
+  .bar .sum { flex:1; min-width:220px; }
+</style>{% endblock %}
+{% block content %}
+<div class="phead"><div class="t"><h2>Purchase #{{ purchase.number }}: check the sheet</h2>
+  <p class="muted">{{ rows|length }} row{{ rows|length|pluralize }} read, <b>{{ bad }}</b> need{{ bad|pluralize:"s," }} a fix. Nothing is added yet. Fix them in orange or skip them; BeSync remembers your fixes for the next import.</p></div></div>
+{% include "inventory/_subnav.html" %}
+
+<form method="post" action="{% url 'inventory:purchase' purchase.pk %}">{% csrf_token %}
+<input type="hidden" name="action" value="sheetfix"><input type="hidden" name="rows" value="{{ rows_json }}"><input type="hidden" name="default_condition" value="{{ default_condition }}">
+<datalist id="colours">{% for c in colors %}<option value="{{ c }}">{% endfor %}</datalist>
+<div class="tablecard"><table class="grid">
+  <tr><th>Row</th><th>Type / item no.</th><th>Colour</th><th>Cond.</th><th class="num">Qty</th><th class="num">Paid per piece <span class="vat">{{ purchase.currency }} excl. VAT</span></th><th class="num">Price <span class="vat">€ incl. VAT</span></th><th>Location</th><th>Skip</th></tr>
+  {% for r in rows %}<tr {% if r.problems %}class="bad"{% endif %}>
+    <td class="small muted">{{ r.line }}</td>
+    <td>{% if r.item_problem %}<input class="fix" name="item{{ forloop.counter0 }}" value="{{ r.values.type }} {{ r.values.number }}" aria-label="Item no."><span class="small muted" style="display:block">{% if r.values.name %}{{ r.values.name|truncatechars:60 }} · {% endif %}e.g. P 3001, S 75367-1</span>{% elif r.row %}<b>{{ r.row.item_type }} {{ r.row.number }}</b> <span class="small muted">{{ r.row.name|truncatechars:34 }}</span>{% else %}<b>{{ r.values.type }} {{ r.values.number }}</b>{% endif %}</td>
+    <td>{% if r.color_problem %}<input class="fix" name="color{{ forloop.counter0 }}" list="colours" value="{{ r.values.color }}" placeholder="Colour name or id" aria-label="Colour">{% elif r.row %}{% if r.row.color_id %}{{ r.row.color_name }}{% else %}–{% endif %}{% else %}{{ r.values.color|default:"–" }}{% endif %}</td>
+    <td>{% if r.condition %}{{ r.condition|cond }}{% else %}{{ r.values.condition }}{% endif %}</td>
+    <td class="num">{{ r.values.quantity }}</td>
+    <td class="num">{% if r.paid is not None %}{{ r.paid|unit_money:purchase.currency }}{% else %}{{ r.values.paid|default:"–" }}{% endif %}</td>
+    <td class="num">{% if r.price is not None %}{{ r.price|money }}{% else %}{{ r.values.price|default:"–" }}{% endif %}</td>
+    <td>{% if r.values.location %}<span class="loc">{{ r.values.location }}</span>{% endif %}</td>
+    <td>{% if r.problems %}<input type="checkbox" name="skip{{ forloop.counter0 }}" value="1" aria-label="Skip row {{ r.line }}">{% endif %}</td>
+  </tr>{% if r.problems %}<tr class="bad"><td></td><td colspan="8"><span class="prob">⚠ {{ r.problems|join:" · " }}</span></td></tr>{% endif %}{% endfor %}
+</table></div>
+<div class="bar"><div class="sum"><b style="display:block">{{ rows|length }} rows</b><span class="small muted">Rows that still don't match come back here; ticked rows are left out.</span></div>
+  <a class="btn" href="{% url 'inventory:purchase' purchase.pk %}">Cancel</a>
+  <button class="btn primary">Check again and add the receipt</button></div>
+</form>
+{% endblock %}

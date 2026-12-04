@@ -128,7 +128,7 @@ def add_receipt(purchase: Purchase, rows: list[BsxRow]) -> int:
             color = colors[r.color_id] = Color.objects.create(id=r.color_id, name=r.color_name or f"Colour {r.color_id}")
         PurchaseLine.objects.create(
             purchase=purchase, receipt_no=receipt, item=item, color=color, condition=r.condition, completeness=r.completeness,
-            quantity=r.quantity, unit_cost=r.cost, sell_price=r.price, location_code=r.location[:100],
+            quantity=r.quantity, price_paid=r.cost, sell_price=r.price, location_code=r.location[:100],
             comments=r.comments[:500],
         )
     return receipt

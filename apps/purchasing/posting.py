@@ -1,14 +1,14 @@
 """Posting a purchase: its lines become stock batches with their unit cost.
 
 A purchase arrives in receipts (deliveries): each receipt goes in stock on its own, and the
-purchase is Partly in stock until the last one is in. Lines not in stock change nothing in stock. Posting checks that every line has a cost (or
-spreads the invoice total by selling price), then gives each line a StockBatch in the lot
+purchase is Partly in stock until the last one is in. Lines not in stock change nothing in stock. Posting works out
+the fair cost of every line (landed.py: price paid or a share of the invoice, plus extra costs, in EUR), then gives
+each line a StockBatch in the lot
 for that item + colour + condition + completeness: the existing active lot if there is
 one (its price stays), else a new lot at the line's selling price. Sales then use the
 batches oldest first (FIFO), each at its own cost.
 """
 
-from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -23,7 +23,6 @@ from apps.inventory.models import (
     StockMovement,
 )
 
-from .allocation import allocate
 from .models import Purchase, PurchaseLine
 
 
@@ -37,61 +36,21 @@ def _existing_lot(line: PurchaseLine) -> Lot | None:
             .order_by("id").first())
 
 
-def _market_values(lines) -> dict:
-    """BrickLink 6-month sold average per (item, colour, condition): the price formula's market, else worldwide."""
-    from apps.channels.models import MarketInfo
-    from apps.inventory.models import PricingFormula
-
-    market = PricingFormula.current().market
-    out = {}
-    rows = (MarketInfo.objects.filter(kind="sold", market__in={market, ""}, item_id__in={l.item_id for l in lines})
-            .values("item_id", "color_id", "condition", "market", "data"))
-    for r in sorted(rows, key=lambda r: r["market"] != market):  # the formula's market first
-        key = (r["item_id"], r["color_id"], r["condition"])
-        avg = (r["data"] or {}).get("qty_avg_price")
-        if key not in out and avg not in (None, "", 0, "0"):
-            out[key] = Decimal(str(avg))
-    return out
-
-
-def _posted_cost(purchase: Purchase) -> Decimal:
-    return sum((b.unit_cost * b.quantity_received for b in
-                StockBatch.objects.filter(purchase_line__purchase=purchase, purchase_line__included=True)), Decimal(0))
-
-
 def allocate_by_price(purchase: Purchase) -> None:
-    """Spread the invoice total over the included lines not in stock yet, the way Settings › Inventory says: by
-    selling price (the default), by market value (BrickLink 6-month average, else the selling price) or equally
-    per piece. Receipts already in stock keep their cost: only what is left of the invoice is spread."""
+    """Spread the goods on the invoice again over the lines not in stock yet: their typed prices are dropped.
+    Receipts already in stock keep their cost: only what is left of the invoice is spread (see landed.py)."""
+    from .landed import apply_auto, compute
+
     if purchase.invoice_total is None:
         raise PostingError("Enter the invoice total first")
-    lines = list(purchase.lines.filter(included=True, stock_batch__isnull=True).select_related("item", "color"))
-    if not lines:
+    waiting = purchase.lines.filter(included=True, stock_batch__isnull=True)
+    if not waiting.exists():
         raise PostingError("Every line is in stock already")
-    left = purchase.invoice_total - _posted_cost(purchase)
-    if left < 0:
-        raise PostingError(f"The receipts in stock already cost €{purchase.invoice_total - left:.2f}, "
-                           f"more than the invoice (€{purchase.invoice_total:.2f})")
-    how = InventorySettings.current().cost_spread
-    market = _market_values(lines) if how == InventorySettings.CostSpread.GUIDE else {}
-    weights = []
-    for line in lines:
-        if how == InventorySettings.CostSpread.EQUAL:
-            weights.append(Decimal(1))
-            continue
-        price = market.get((line.item_id, line.color_id, line.condition))
-        if price is None:
-            price = line.sell_price
-        if price is None:
-            lot = _existing_lot(line)
-            price = lot.price if lot else None
-        if price is None:
-            raise PostingError(f"{line.item} {line.color}: no selling price to spread the invoice by")
-        weights.append(price)
-    costs = allocate(left, weights, [l.quantity for l in lines])
-    for line, cost in zip(lines, costs):
-        line.unit_cost = cost
-        line.save(update_fields=["unit_cost", "updated_at"])
+    waiting.update(price_paid=None)
+    plan = compute(purchase)
+    if plan.problems:
+        raise PostingError(" ".join(plan.problems))
+    apply_auto(purchase)
 
 
 def post_purchase(purchase: Purchase, user=None) -> list[Lot]:
@@ -115,23 +74,18 @@ def post_receipt(purchase: Purchase, receipt_no: int | None, user=None) -> list[
     if not lines:
         raise PostingError("Nothing to put in stock: no included lines waiting"
                            + (f" in receipt {receipt_no}" if receipt_no is not None else ""))
-    if any(l.unit_cost is None for l in lines):
-        if purchase.invoice_total is None:
-            missing = ", ".join(f"{l.item.item_type}{l.item.number}" for l in lines if l.unit_cost is None)[:300]
-            raise PostingError(f"No cost for: {missing}. Fill in the costs, or enter the invoice total.")
-        allocate_by_price(purchase)
-        lines = list(scope.select_related("item", "color"))
-    if purchase.invoice_total is not None:
-        waiting_lines = list(waiting)
-        costed = [l for l in waiting_lines if l.unit_cost is not None]
-        total = _posted_cost(purchase) + sum((l.unit_cost * l.quantity for l in costed), Decimal(0))
-        units = sum(l.quantity for l in purchase.lines.filter(included=True))
-        slack = Decimal("0.01") + Decimal("0.00005") * units
-        if len(costed) == len(waiting_lines):
-            if abs(purchase.invoice_total - total) > slack:
-                raise PostingError(f"The lines add up to {total:.2f}, the invoice says {purchase.invoice_total:.2f}")
-        elif total > purchase.invoice_total + slack:
-            raise PostingError(f"The lines already add up to {total:.2f}, more than the invoice ({purchase.invoice_total:.2f})")
+    from .landed import AUTO_REASON, apply, compute
+
+    plan = compute(purchase)
+    if plan.problems:
+        raise PostingError(" ".join(plan.problems))
+    costs = plan.by_line()
+    missing = [l for l in lines if costs[l.pk].cost is None]
+    if missing:
+        names = ", ".join(f"{l.item.item_type}{l.item.number}" for l in missing)[:300]
+        raise PostingError(f"No cost for: {names}. Fill in what you paid, or enter the goods total of the invoice.")
+    apply(plan, reason=AUTO_REASON, user=user, freeze={l.pk for l in lines})
+    lines = list(scope.select_related("item", "color"))
 
     now = timezone.now()
     reference = f"purchase:{purchase.number}"
