@@ -163,11 +163,33 @@ class BrickLinkAdapter(ChannelAdapter):
             rows += self._call("GET", "/orders", {"direction": "in", "filed": filed}) or []
         rows.sort(key=lambda s: _when(s.get("date_ordered")) or datetime.min.replace(tzinfo=UTC))
         self.list_statuses = {str(s["order_id"]): STATUS_MAP.get(s.get("status", "")) for s in rows}
+        self.list_rows = {str(s["order_id"]): s for s in rows}
         return list(dict.fromkeys(str(s["order_id"]) for s in rows))
 
     def fetch_history_order(self, ref: str) -> RemoteOrder:
-        """Order + items only (2 calls; no messages or feedback for old orders)."""
-        detail = self._call("GET", f"/orders/{ref}", label="/orders/{id}")
+        """Order + items only (2 calls; no messages or feedback for old orders).
+
+        A purged order has lost its details on BrickLink: it is then kept with what the order list still
+        gives (date, buyer, totals, status), without lines."""
+        from apps.channels.http import ChannelError, ChannelUnavailable
+
+        row = getattr(self, "list_rows", {}).get(ref)
+        try:
+            detail = self._call("GET", f"/orders/{ref}", label="/orders/{id}")
+        except ChannelUnavailable:
+            raise
+        except ChannelError:
+            if row and STATUS_MAP.get(row.get("status", "")) == SalesOrder.Status.PURGED:
+                return self._order(row, [])
+            raise
+        if row and STATUS_MAP.get(row.get("status", "")) == SalesOrder.Status.PURGED:
+            try:
+                batches = self._call("GET", f"/orders/{ref}/items", label="/orders/{id}/items") or []
+            except ChannelUnavailable:
+                raise
+            except ChannelError:
+                batches = []
+            return self._order(detail, _numbered(batches))
         batches = self._call("GET", f"/orders/{ref}/items", label="/orders/{id}/items") or []
         return self._order(detail, _numbered(batches))
 
