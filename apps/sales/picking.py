@@ -80,7 +80,7 @@ def pick_list(orders) -> list[Line]:
         if key not in merged:
             merged[key] = Line(quantity=0, **_describe(ol, bins))
         merged[key].quantity += ol.quantity
-        merged[key].orders.append((ol.order.number, ol.quantity))
+        merged[key].orders.append((ol.order.ref, ol.quantity))
     return sorted(merged.values(), key=lambda l: (l.sort_key, l.item))
 
 

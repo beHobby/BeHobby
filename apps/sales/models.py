@@ -115,6 +115,11 @@ class SalesOrder(TimeStamped):
         ]
 
     @property
+    def ref(self) -> str:
+        """The number buyers and the marketplace know: the platform's order number, else our own."""
+        return self.channel_order_ref or str(self.number)
+
+    @property
     def paid_on_platform(self) -> bool:
         """Paid according to the platform, but no payment recorded (e.g. imported before payments were kept)."""
         return bool(self.paid_at or self.status in (self.Status.TO_PICK, self.Status.PACKED, self.Status.SHIPPED,

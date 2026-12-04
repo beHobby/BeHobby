@@ -1,6 +1,6 @@
 {% extends "sales/base.html" %}
 {% load sales_tags %}
-{% block title %}Order #{{ order.number }}{% endblock %}
+{% block title %}{{ order.channel }} #{{ order.ref }}{% endblock %}
 {% block head %}<style>
   .ohead { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin-bottom:16px; }
   .ohead .mk { width:40px; height:40px; border-radius:10px; font-size:14px; }

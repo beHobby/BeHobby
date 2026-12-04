@@ -76,7 +76,7 @@
 
   <div class="hsec"><h2>Latest orders</h2><a href="{% url 'sales:orders' %}">All orders →</a></div>
   <div class="card">{% if recent %}<table class="ro">
-    {% for o in recent %}<tr><td><a href="{% url 'sales:order' o.pk %}"><b>#{{ o.number }}</b></a> <small>{{ o.channel.name }}</small></td>
+    {% for o in recent %}<tr><td><a href="{% url 'sales:order' o.pk %}"><b>#{{ o.ref }}</b></a> <small>{{ o.channel.name }}</small></td>
       <td>{{ o.buyer_name|default:"" }}</td><td><small>{{ o.get_status_display }}</small></td>
       <td style="text-align:right"><small>{{ o.ordered_at|date:"d/m H:i" }}</small></td></tr>{% endfor %}
   </table>{% else %}<p class="muted small" style="margin:4px">No orders yet.</p>{% endif %}</div>

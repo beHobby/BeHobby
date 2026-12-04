@@ -34,7 +34,7 @@ def test_pick_list_merges_lots_across_orders_and_walks_bins_in_order(orders):
     lines = picking.pick_list(picking.orders_for([o.pk for o in orders]))
     assert [(l.bins, l.item, l.quantity) for l in lines] == [("A01", "3001", 35), ("Z99", "75367-1", 1),
                                                              ("?", "", 1)]
-    assert lines[0].orders == [(1001, 30), (1002, 5)]
+    assert lines[0].orders == [("1001", 30), ("1002", 5)]  # no platform number: our own
     assert lines[0].color == "Black" and lines[0].condition == "Used"
     assert lines[0].image == "https://img.bricklink.com/ItemImage/PN/11/3001.png"
     assert lines[1].image == "https://img.bricklink.com/ItemImage/SN/0/75367-1.png"
@@ -67,3 +67,10 @@ def test_admin_actions_render_printable_pages(client, orders):
     assert page.content.count(b'class="page"') == 2 and b"Buyer 1002" in page.content and b"Belgium" in page.content
     client.post(url, {"action": "mark_packed", "_selected_action": ids})
     assert set(SalesOrder.objects.values_list("status", flat=True)) == {"packed"}
+
+
+def test_order_ref_prefers_the_marketplace_number(orders):
+    o = orders[0]
+    assert o.ref == str(o.number)
+    o.channel_order_ref = "BL-29384756"
+    assert o.ref == "BL-29384756"
