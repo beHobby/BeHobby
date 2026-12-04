@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Two stockrooms",
+     "Sets kept to part out now show as \"Part-out stock\" (purple) in the stock list, apart from the stockroom of "
+     "lots not published yet. Filter on either one; part-out stock shows \"not for sale\" instead of a price.",
+     "inventory:list", ()),
     (date(2026, 12, 4), "Part out sets, from one purchase or many",
      "Inventory › Part out: tick sets from any purchase (in stock or still waiting), for example 2 from Amazon.de, "
      "3 from Amazon.nl and 3 from Bol.com, choose the condition, minifigs whole or parted and spare pieces, and "

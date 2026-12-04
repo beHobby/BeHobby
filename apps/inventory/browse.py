@@ -35,7 +35,7 @@ class Filters:
     condition: str = ""
     location: str = ""
     stock: str = "in"
-    listed: str = ""  # "" all, "listed", "stockroom"
+    listed: str = ""  # "" all, "listed", "stockroom" (not published yet), "partout" (sets kept to part out)
     managed: str = ""  # "" all, "own", "bricqer"
     sort: str = "item"
     dir: str = ""  # "asc" / "desc"; empty = the column's usual direction
@@ -70,7 +70,7 @@ class Filters:
             condition=pick("condition", ("N", "U")),
             location=get.get("location", "").strip()[:40],
             stock=pick("stock", dict(STOCK_FILTERS), "in"),
-            listed=pick("listed", ("listed", "stockroom")),
+            listed=pick("listed", ("listed", "stockroom", "partout")),
             managed=pick("managed", ("own", "bricqer")),
             sort=pick("sort", dict(SORTS), "item"),
             dir=pick("dir", ("asc", "desc")),
@@ -168,8 +168,10 @@ def lots(f: Filters):
         qs = qs.filter(condition=f.condition)
     if f.location:
         qs = qs.filter(locations__code__istartswith=f.location)
-    if f.listed:
-        qs = qs.filter(is_listed=f.listed == "listed")
+    if f.listed == "partout":
+        qs = qs.filter(for_part_out=True)
+    elif f.listed:
+        qs = qs.filter(is_listed=f.listed == "listed", for_part_out=False)
     if f.managed:
         qs = qs.filter(managed_by=f.managed)
     if f.color is not None:
@@ -340,6 +342,8 @@ def page_extras(rows, needs: set[str]) -> None:
     for lot in rows:
         lot.stock_value = (lot.qty or 0) * lot.price
         lot.profit = excl_vat(lot.price) - lot.avg_cost if getattr(lot, "avg_cost", None) is not None else None
+        if lot.for_part_out:  # never for sale: no price, margin or price suggestion
+            lot.profit = lot.markup = lot.smart = None
 
 
 def type_counts(f: Filters) -> dict[str, int]:

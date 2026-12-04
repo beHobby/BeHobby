@@ -100,7 +100,7 @@ def inventory(request):
         lot.image = image_url(lot.item, lot.color_id)
         lot.codes = locs.get(lot.pk, [])
         lot.avg_cost = lot.cost_value / lot.qty if lot.qty and lot.cost_value is not None else None
-        lot.markup = markup_on_cost(lot.price, lot.avg_cost)
+        lot.markup = None if lot.for_part_out else markup_on_cost(lot.price, lot.avg_cost)
     prefs = settings_for(request.user)
     shown = columns.for_user(prefs)
     heads = _sort_heads(f, _without(request.GET, "page", "sort", "dir"))
@@ -325,7 +325,7 @@ def lot_detail(request, pk):
                 fields = {
                     "comments": request.POST.get("comments", "").strip()[:500],
                     "remarks": request.POST.get("remarks", "").strip()[:500],
-                    "is_listed": request.POST.get("is_listed") == "1",
+                    "is_listed": request.POST.get("is_listed") == "1" and not lot.for_part_out,
                     "price_locked": request.POST.get("price_locked") == "1",
                     "min_price": _money(request.POST.get("min_price")),
                     "bulk": max(_whole(request.POST.get("bulk"), "Bulk"), 1),
@@ -490,7 +490,9 @@ def _platforms(lot):
     rows = []
     for channel in Channel.objects.filter(kind__in=["bricklink", "brickowl", "woocommerce"]).order_by("name"):
         listing = listings.get(channel.pk)
-        if not lot.is_listed:
+        if lot.for_part_out:
+            status, tone = "Part-out stock", ""
+        elif not lot.is_listed:
             status, tone = "Stockroom", "warn"
         elif listing is None or not listing.external_id:
             status, tone = "Not listed", ""
