@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "What AI reading costs",
+     "Every invoice or order summary BeSync reads with Claude is now logged with its tokens and its cost. Status › "
+     "BeSync shows the reads and the cost per month, in US dollars and in euros, and the cost per read.",
+     "sales:status_besync", ()),
     (date(2026, 12, 4), "Supplier invoices read for you",
      "Upload a supplier invoice, order confirmation or order summary (PDF, photo or screenshot) in Add stock or on a purchase. BeSync reads the "
      "supplier, invoice no., date, currency, lines (set number, EAN), prices excl. VAT and shipping, and shows "

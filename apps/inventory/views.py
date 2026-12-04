@@ -22,6 +22,7 @@ from apps.core import vat
 from apps.core.vat import excl_vat
 from apps.purchasing.brickstore import BrickStoreError, add_receipt, draft_purchase_from_bsx, parse_bsx
 from apps.channels import market
+from apps.core.models import AiUsage
 from apps.purchasing import invoice_reader, landed, marketplace_orders, table_import
 from apps.purchasing.invoice_reader import InvoiceError
 from apps.purchasing.marketplace_orders import OrderImportError
@@ -531,7 +532,7 @@ def add_stock(request):
         if request.FILES.get("invoice"):
             upload = request.FILES["invoice"]
             try:
-                invoice = invoice_reader.read(upload.name, upload.read())
+                invoice = invoice_reader.read(upload.name, upload.read(), user=request.user)
                 if not invoice_reader.sheet_rows(invoice):
                     raise InvoiceError("No product lines found on this invoice")
             except InvoiceError as exc:
@@ -664,11 +665,13 @@ def _receive_invoice(request, purchase, *, new: bool, invoice=None, file_name=""
         if upload is None:
             raise ValueError("Choose the invoice (PDF or photo)")
         file_name = upload.name
-        invoice = invoice_reader.read(upload.name, upload.read())
+        invoice = invoice_reader.read(upload.name, upload.read(), user=request.user)
     rows = invoice_reader.sheet_rows(invoice)
     if not rows:
         raise InvoiceError("No product lines found on this invoice")
     invoice_reader.prepare(purchase, invoice, new=new, file_name=file_name)
+    if invoice.get("_usage_id"):
+        AiUsage.objects.filter(pk=invoice["_usage_id"], purchase=None).update(purchase=purchase)
     return _receive_sheet(request, purchase, rows)
 
 

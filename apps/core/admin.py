@@ -3,7 +3,7 @@ import csv
 from django.contrib import admin
 from django.http import HttpResponse
 
-from .models import AuditLog, Country, FxRate, JobRun
+from .models import AiUsage, AuditLog, Country, FxRate, JobRun
 
 
 DIFFERENCE_KINDS = {
@@ -63,3 +63,12 @@ class CountryAdmin(admin.ModelAdmin):
 @admin.register(AuditLog)
 class AuditLogAdmin(admin.ModelAdmin):
     list_display = ["at", "actor", "action", "object_type", "object_id"]
+
+
+@admin.register(AiUsage)
+class AiUsageAdmin(admin.ModelAdmin):
+    list_display = ("at", "shop", "feature", "model", "input_tokens", "output_tokens", "cost_usd", "cost_eur", "ok",
+                    "purchase", "note")
+    list_filter = ("feature", "ok", "model", "shop")
+    date_hierarchy = "at"
+    readonly_fields = [f.name for f in AiUsage._meta.fields]

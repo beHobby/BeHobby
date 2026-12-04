@@ -231,3 +231,32 @@ class Deploy(models.Model):
 
     class Meta:
         ordering = ["-seen_at"]
+
+
+class AiUsage(models.Model):
+    """Every call BeSync makes to the Claude API (e.g. reading an invoice), with its tokens and cost, per shop, so the
+    cost can later be charged on to the shop that used it. Kept with no end date (business history)."""
+
+    at = models.DateTimeField(auto_now_add=True)
+    shop = models.ForeignKey("core.ShopProfile", null=True, blank=True, on_delete=models.SET_NULL)
+    user = models.ForeignKey("auth.User", null=True, blank=True, on_delete=models.SET_NULL)
+    feature = models.CharField(max_length=30, help_text="e.g. invoice")
+    model = models.CharField(max_length=60, help_text="The model that answered")
+    input_tokens = models.PositiveIntegerField(default=0)
+    output_tokens = models.PositiveIntegerField(default=0)
+    cache_read_tokens = models.PositiveIntegerField(default=0)
+    cache_write_tokens = models.PositiveIntegerField(default=0)
+    cost_usd = models.DecimalField(max_digits=12, decimal_places=6, default=0, help_text="Anthropic list price")
+    cost_eur = models.DecimalField(max_digits=12, decimal_places=6, null=True, blank=True,
+                                   help_text="At the ECB rate of the day; empty when no rate was known")
+    ok = models.BooleanField(default=True)
+    note = models.CharField(max_length=300, blank=True, help_text="File name, or why it failed")
+    purchase = models.ForeignKey("purchasing.Purchase", null=True, blank=True, on_delete=models.SET_NULL)
+    request_id = models.CharField(max_length=100, blank=True)
+
+    class Meta:
+        ordering = ["-at"]
+        indexes = [models.Index(fields=["shop", "at"])]
+
+    def __str__(self):
+        return f"{self.at:%Y-%m-%d} {self.feature} {self.model} ${self.cost_usd}"
