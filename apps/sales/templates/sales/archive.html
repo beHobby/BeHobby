@@ -19,7 +19,7 @@
 </style>{% endblock %}
 {% block content %}
 {% include "sales/_orders_subnav.html" %}
-<p class="muted small">Orders that left the order lists: shipped, completed, cancelled, or purged on BrickLink (a sale whose details BrickLink removed).</p>
+<p class="muted small">Orders that left the order lists: shipped or completed, cancelled, or purged on BrickLink (a sale whose details BrickLink removed).</p>
 <nav class="atabs">{% for key, label, n in tabs %}<a href="?tab={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if channel %}&channel={{ channel }}{% endif %}" class="{% if key == tab %}on{% endif %}">{{ label }} <span class="count">{{ n }}</span></a>{% endfor %}</nav>
 <form method="get" class="af"><input type="hidden" name="tab" value="{{ tab }}">
   <input type="search" name="q" value="{{ q }}" placeholder="Order number, marketplace order no., buyer name or e-mail">

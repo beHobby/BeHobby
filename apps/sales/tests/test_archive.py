@@ -22,8 +22,7 @@ def test_archive_tabs_per_status(staff, bl_channel):
     mk(4, status=S.TO_PICK)  # still open: never in the archive
     mk(5, status=S.PURGED)
     page = staff.get(reverse("sales:archive")).content.decode()  # opens on Shipped
-    assert "#9002" in page and "#9001" not in page and "Archived" not in page
-    assert "#9001" in staff.get(reverse("sales:archive") + "?tab=completed").content.decode()
+    assert "#9002" in page and "#9001" in page and "#9003" not in page and "Archived" not in page
     assert "#9003" in staff.get(reverse("sales:archive") + "?tab=cancelled").content.decode()
     purged = staff.get(reverse("sales:archive") + "?tab=purged").content.decode()
     assert "#9005" in purged and "#9003" not in purged

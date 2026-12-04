@@ -48,8 +48,7 @@ def orders(request):
         "stats": _month_stats() if request.user.is_superuser else None})
 
 
-ARCHIVE_TABS = [("shipped", "Shipped"), ("completed", "Completed"), ("cancelled", "Cancelled"), ("purged", "Purged"),
-                ("all", "All")]
+ARCHIVE_TABS = [("shipped", "Shipped / completed"), ("cancelled", "Cancelled"), ("purged", "Purged"), ("all", "All")]
 
 
 @staff_member_required
@@ -62,7 +61,7 @@ def orders_archive(request):
     S = SalesOrder.Status
     done = Q(archived_at__isnull=False) | Q(status__in=[S.SHIPPED, S.COMPLETED, S.CANCELLED, S.PURGED])
     base = SalesOrder.objects.filter(done)
-    tabs = {"shipped": base.filter(status=S.SHIPPED), "completed": base.filter(status=S.COMPLETED),
+    tabs = {"shipped": base.filter(status__in=[S.SHIPPED, S.COMPLETED]),
             "cancelled": base.filter(status=S.CANCELLED), "purged": base.filter(status=S.PURGED), "all": base}
     tab = request.GET.get("tab") if request.GET.get("tab") in tabs else "shipped"
     qs = tabs[tab]
