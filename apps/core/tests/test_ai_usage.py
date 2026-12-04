@@ -38,6 +38,15 @@ def test_prices_come_from_the_admin_table(db):
     assert ai_usage.cost_usd("brand-new-model", 1_000_000, 0) == (Decimal("3"), False)  # default row
 
 
+def test_shops_pay_the_selling_price(db):
+    from apps.core.models import AiPrice
+
+    assert ai_usage.charge_eur("claude-opus-5-5", 1_000_000, 100_000) is None  # no selling price yet: not charged
+    AiPrice.objects.filter(model="claude-opus-5-5").update(sell_input_per_m=6, sell_output_per_m=30)
+    out = invoice_reader.read("inv.pdf", b"%PDF", client=FakeClient())
+    assert AiUsage.objects.get(pk=out["_usage_id"]).charge_eur == Decimal("0.117")  # 12k x 6 + 1.5k x 30
+
+
 def test_cost_uses_the_model_that_answered(db):
     assert ai_usage.cost_usd("claude-opus-5-5", 1_000_000, 100_000)[0] == Decimal("6")  # 4 + 20/10
     assert ai_usage.cost_usd("claude-opus-5", 1_000_000, 0)[0] == Decimal("5")  # not priced as Opus 5.5

@@ -249,6 +249,8 @@ class AiUsage(models.Model):
     cost_usd = models.DecimalField(max_digits=12, decimal_places=6, default=0, help_text="Anthropic list price")
     cost_eur = models.DecimalField(max_digits=12, decimal_places=6, null=True, blank=True,
                                    help_text="At the ECB rate of the day; empty when no rate was known")
+    charge_eur = models.DecimalField(max_digits=12, decimal_places=6, null=True, blank=True,
+                                     help_text="What the shop pays, excl. VAT (AI prices); empty = not charged")
     ok = models.BooleanField(default=True)
     note = models.CharField(max_length=300, blank=True, help_text="File name, or why it failed")
     purchase = models.ForeignKey("purchasing.Purchase", null=True, blank=True, on_delete=models.SET_NULL)
@@ -272,6 +274,12 @@ class AiPrice(models.Model):
     cache_read_per_m = models.DecimalField("Cache read $ per million tokens", max_digits=10, decimal_places=4, default=0)
     cache_write_per_m = models.DecimalField("Cache write $ per million tokens", max_digits=10, decimal_places=4,
                                             null=True, blank=True, help_text="Empty = 1.25 x input (5-minute cache)")
+    sell_input_per_m = models.DecimalField("Shop pays € per million input tokens", max_digits=10, decimal_places=4,
+                                           null=True, blank=True,
+                                           help_text="What a shop pays, excl. VAT. Cache tokens count as input. "
+                                                     "Empty = not charged")
+    sell_output_per_m = models.DecimalField("Shop pays € per million output tokens", max_digits=10,
+                                            decimal_places=4, null=True, blank=True)
     is_default = models.BooleanField(default=False, help_text="Used for a model that has no row here")
     updated = models.DateTimeField(auto_now=True)
 

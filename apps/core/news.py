@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Calmer purchase pages",
+     "Add stock first asks how the purchase comes in (order you bought, invoice or summary, file, pasted rows, or "
+     "empty) and only shows what that needs. A purchase now has three tabs: Receipts, Details and Costs, with the key "
+     "numbers on one line and one \"Add a receipt\" button for every way in.", "inventory:add", ()),
     (date(2026, 12, 4), "What AI reading costs",
      "Every invoice or order summary BeSync reads with Claude is now logged with its tokens and its cost. the new "
      "Settings › Billing page shows the reads and the cost per month, in US dollars and in euros, and every read "
