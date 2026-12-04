@@ -744,12 +744,26 @@ def _line_rows(purchase):
         bins.setdefault(lot_id, []).append(code)
     for line in lines:  # where the pieces go when the field stays empty: the lot's own bins
         line.bins = bins.get(line.lot.pk, []) if line.lot is not None and not line.has_batch else []
+        line.stock_tip = _stock_tip(line)
     if purchase.is_open and InventorySettings.current().suggest_old_location:
         for line in lines:  # Settings › Inventory: stock coming back goes to its old bin
             if not line.has_batch and not line.location_code and (line.lot is None or not getattr(line.lot, "has_bins", True)):
                 line.suggest = rules.old_bins(line.item_id, line.color_id, line.condition, line.completeness,
                                               line.lot)
     return lines
+
+
+def _stock_tip(line) -> str:
+    """Hover text: what you have in stock of this item, colour and condition before these pieces come in."""
+    if line.has_batch:
+        return ""
+    if line.lot is None:
+        return "Not in stock yet: these pieces start a new lot"
+    qty = line.lot.qty or 0
+    tip = f"In stock: {qty:,} piece{'s' if qty != 1 else ''} in lot {line.lot.pk} at €{(line.lot.price or 0):.2f} incl. VAT"
+    if line.bins:
+        tip += f", bin {', '.join(line.bins)}"
+    return tip + f". After this receipt: {qty + line.quantity:,}."
 
 
 def _receipts(purchase, lines):
@@ -1093,7 +1107,7 @@ def _save_lines(purchase: Purchase, data) -> None:
         if line is None:
             continue
         new = {
-            "price_paid": _money(data.get(f"c{line.pk}")),
+            "price_paid": _money(data.get(f"c{line.pk}")) if f"c{line.pk}" in data else line.price_paid,
             "sell_price": _money(data.get(f"p{line.pk}")),
             "location_code": ", ".join(rules.codes(data.get(f"l{line.pk}", "")))[:100],
             "included": data.get(f"i{line.pk}") == "1",
