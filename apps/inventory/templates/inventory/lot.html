@@ -102,7 +102,7 @@
       {{ lot.condition|cond }} {{ lot.get_condition_display }}
       {% if lot.color_id %}<span><span class="sw" style="background:#{{ lot.color.rgb|default:'ccc' }}"></span>{{ lot.color.name }} ({{ lot.color_id }})</span>{% endif %}
       {% if lot.completeness %}<span class="tag">{{ lot.get_completeness_display }}</span>{% endif %}
-      {% if not lot.is_listed %}<span class="tag warn">Stockroom</span>{% endif %}</div>
+      {% if lot.for_part_out %}<span class="tag po">Part-out stock</span>{% elif not lot.is_listed %}<span class="tag warn">Stockroom</span>{% endif %}</div>
     <div class="muted small" style="margin-top:6px">SKU {{ lot.variation_sku }} · lot {{ lot.pk }} · {% for c in location_list %}<span class="loc">{{ c }}</span>{% empty %}no location{% endfor %}</div>
     {% if category_chain or lot.item.theme %}<div class="muted small" style="margin-top:4px">{% if category_chain %}BrickLink: {% for c in category_chain %}{{ c.name }}{% if not forloop.last %} › {% endif %}{% endfor %}{% endif %}{% if category_chain and lot.item.theme %} · {% endif %}{% if lot.item.theme %}Brickset: {{ lot.item.theme }}{% if lot.item.subtheme %} › {{ lot.item.subtheme }}{% endif %}{% endif %}</div>{% endif %}
     <div class="links">{% for short, title, url in links %}<a class="{{ short }}" href="{{ url }}" target="_blank" rel="noopener" title="{{ title }}">{{ short }} ↗</a>{% endfor %}</div></div>
@@ -146,7 +146,7 @@
     <label>Location</label><div class="inl">{% for c in location_list %}<span class="loc">{{ c }}</span>{% empty %}<span class="muted small">none</span>{% endfor %}
       <button type="button" class="btn soft" style="min-height:34px;padding:4px 12px" id="movebtn">↪ Change location</button></div>
     <label for="ean">EAN</label><div class="inl"><input class="field" id="ean" name="ean" value="{{ lot.item.ean }}" maxlength="20" inputmode="numeric" placeholder="barcode (sets)"></div>
-    <label>Selling</label><label class="toggle" style="justify-self:start"><input type="checkbox" name="is_listed" value="1" {% if lot.is_listed %}checked{% endif %}> Listed for sale (off = stockroom)</label>
+    <label>Selling</label>{% if lot.for_part_out %}<span><span class="tag po">Part-out stock</span> <span class="small muted">never for sale; use "Back for sale" below to sell some</span></span>{% else %}<label class="toggle" style="justify-self:start"><input type="checkbox" name="is_listed" value="1" {% if lot.is_listed %}checked{% endif %}> Listed for sale (off = stockroom)</label>{% endif %}
   </div>
   <div style="margin-top:14px"><button class="btn primary">Save</button></div></form>
 

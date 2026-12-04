@@ -112,3 +112,16 @@ def test_the_page_lists_sets_and_preselects(setup, staff):
     page = staff.get(reverse("inventory:part_out") + f"?batch={batch.pk}")
     assert page.status_code == 200 and batch.pk in page.context["picked_batch"]
     assert len(page.context["batches"]) == 2 and len(page.context["lines"]) == 1
+
+
+def test_the_stock_list_tells_the_two_stockrooms_apart(setup, staff):
+    _, _, bol = setup
+    line = bol.lines.get()
+    line.for_part_out = True
+    line.save()
+    post_receipt(bol, None)
+    page = staff.get(reverse("inventory:list") + "?listed=partout")
+    assert [l.for_part_out for l in page.context["page"].object_list] == [True]
+    assert b"Part-out stock" in page.content and b"not for sale" in page.content
+    page = staff.get(reverse("inventory:list") + "?listed=stockroom")
+    assert not any(l.for_part_out for l in page.context["page"].object_list)
