@@ -737,6 +737,13 @@ def _line_rows(purchase):
         line.has_batch = batch is not None
         line.lot = batch.lot if batch else existing.get((line.item_id, line.color_id, line.condition, line.completeness))
         line.suggest = []
+    lot_ids = {l.lot.pk for l in lines if l.lot is not None and not l.has_batch}
+    bins = {}
+    for lot_id, code in (LotLocation.objects.filter(lot_id__in=lot_ids).order_by("location__sort_order", "location__code")
+                         .values_list("lot_id", "location__code")):
+        bins.setdefault(lot_id, []).append(code)
+    for line in lines:  # where the pieces go when the field stays empty: the lot's own bins
+        line.bins = bins.get(line.lot.pk, []) if line.lot is not None and not line.has_batch else []
     if purchase.is_open and InventorySettings.current().suggest_old_location:
         for line in lines:  # Settings › Inventory: stock coming back goes to its old bin
             if not line.has_batch and not line.location_code and (line.lot is None or not getattr(line.lot, "has_bins", True)):

@@ -5,6 +5,9 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Purchases show the lot's bin",
+     "On a purchase, the Location field of parts you already have now shows that lot's bin (e.g. A12) instead of "
+     "\"keep\": leave it empty and the pieces go there, or type another bin to move the lot.", "inventory:purchases", ()),
     (date(2026, 12, 4), "Part-out options and smart prices",
      "Part out: choose what to split (sub-sets and minifigs whole or parted), add counterparts, alternate items, "
      "the original instructions and box, and how new parts get a selling price: your smart price, BrickLink sales "
