@@ -6,7 +6,7 @@ from datetime import date
 
 NEWS = [
     (date(2026, 12, 4), "Archive per status, and purged BrickLink orders",
-     "Orders › Archive now has Shipped, Completed, Cancelled and Purged. Purged BrickLink orders (sales whose details "
+     "Orders › Archive now has Shipped / completed, Cancelled and Purged. Purged BrickLink orders (sales whose details "
      "BrickLink removed) are no longer counted as cancelled, and old orders never closed on the marketplace are "
      "completed.", "sales:archive", ()),
     (date(2026, 12, 4), "Marketplace order numbers everywhere",

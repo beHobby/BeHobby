@@ -366,3 +366,17 @@ def test_history_import_marks_purged_orders_and_closes_old_open_ones(bl_channel,
     assert result.purged == 1 and old.status == "purged"
     new = SalesOrder.objects.get(channel_order_ref="777")
     assert new.status == "completed" and new.archived_at is None  # still "paid" on BrickLink after 11 months
+
+
+def test_history_import_keeps_purged_orders_without_details(bl_channel, stock):
+    from apps.sales.order_import import import_history
+
+    session = FakeSession().add("GET", r"/orders$", lambda call: {"meta": {"code": 200}, "data": [
+        {"order_id": 444, "status": "PURGED", "date_ordered": "2024-03-02T10:00:00Z", "buyer_name": "oldfan",
+         "cost": {"currency_code": "EUR", "subtotal": "12.0000", "grand_total": "16.5000"}}]
+        if call["query"].get("filed") == "true" else []})
+    session.add("GET", r"/orders/444$", {"meta": {"code": 404, "message": "not found"}})
+    result = import_history(bl_channel, BrickLinkAdapter(bl_channel, session=session), limit=10)
+    assert result.imported == 1 and not result.failed
+    order = SalesOrder.objects.get(channel_order_ref="444")
+    assert order.status == "purged" and order.grand_total == Decimal("16.50") and not order.lines.exists()
