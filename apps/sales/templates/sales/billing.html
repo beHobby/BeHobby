@@ -1,0 +1,35 @@
+{% extends "sales/base.html" %}
+{% load sales_tags %}
+{% block title %}Billing · Settings{% endblock %}
+{% block header %}<h1>Settings</h1>{% endblock %}
+{% block head %}<style>
+  .hd { display:flex; align-items:center; gap:8px; margin:0 0 10px; } .hd h2 { margin:0; font-size:20px; flex:1; }
+  .hd h2 + .muted { flex:0 0 auto; }
+  table.ot { width:100%; border-collapse:collapse; font-size:14px; } .ot th { text-align:left; font-family:var(--title); font-weight:500; color:var(--muted); font-size:13px; padding:6px 8px; border-bottom:2px solid var(--ink); }
+  .ot td { padding:8px; border-bottom:1px solid var(--line); vertical-align:top; } .ot td.n { text-align:right; }
+  .soon { border-style:dashed; } .soon p { margin:0; }
+</style>{% endblock %}
+{% block content %}
+{% include "sales/_settings_tabs.html" with active="billing" %}
+<div class="phead"><div class="t"><h2>Billing</h2>
+  <p class="muted">What running your shop on BeSync costs: today the AI reading of invoices and order summaries.</p></div></div>
+
+<div class="card soon">
+  <div class="hd"><h2>BeSync fees</h2></div>
+  <p class="muted">Your BeSync subscription, fees and other costs will be shown here, with their invoices.</p>
+</div>
+
+<div class="card" id="ai">
+  <div class="hd"><h2>AI use</h2><span class="muted small">last 12 months</span><span class="info left" tabindex="0">i<span class="tip">BeSync uses AI (Claude) to read invoices and order summaries for you. Each read is priced by the amount of text it reads and writes (tokens). Failed reads count too.{% if user.is_superuser %} <b>Our cost</b> (only you see it): Anthropic's list price in US dollars, ≈ euros at the ECB rate of the day.{% endif %}</span></span></div>
+  <table class="ot"><tr><th>Month</th><th style="text-align:right">Reads</th><th style="text-align:right">Failed</th><th style="text-align:right">Tokens in / out</th><th style="text-align:right">Price <span class="vat">excl. VAT</span></th><th style="text-align:right">Per read</th>{% if user.is_superuser %}<th style="text-align:right">Our cost <span class="vat">excl. VAT</span></th>{% endif %}</tr>
+    {% for m in ai %}{% if m.reads or forloop.first %}<tr><td>{{ m.month|date:"F Y" }}</td><td class="n">{{ m.reads }}</td><td class="n">{% if m.failed %}<b class="bad">{{ m.failed }}</b>{% else %}0{% endif %}</td><td class="n">{{ m.tokens_in|floatformat:"0g" }} / {{ m.tokens_out|floatformat:"0g" }}</td><td class="n">{% if m.charge is not None %}{{ m.charge|unit_money:"EUR" }}{% elif m.reads %}<span class="muted">not charged</span>{% else %}{{ 0|money:"EUR" }}{% endif %}</td><td class="n">{% if m.avg_charge is not None %}{{ m.avg_charge|unit_money:"EUR" }}{% else %}–{% endif %}</td>{% if user.is_superuser %}<td class="n">{{ m.usd|unit_money:"USD" }}{% if m.eur is not None %} <span class="muted">≈ {{ m.eur|unit_money:"EUR" }}</span>{% endif %}</td>{% endif %}</tr>{% endif %}{% endfor %}</table>
+  <p class="muted small">Months without reads are left out.{% if user.is_superuser %} Prices per model are set in the admin under AI prices.{% endif %}</p>
+</div>
+
+<div class="card">
+  <div class="hd"><h2>Latest AI reads</h2></div>
+  {% if recent %}<table class="ot"><tr><th>When</th><th>What</th><th>By</th><th>Purchase</th><th style="text-align:right">Tokens in / out</th><th style="text-align:right">Price <span class="vat">excl. VAT</span></th>{% if user.is_superuser %}<th style="text-align:right">Our cost <span class="vat">excl. VAT</span></th>{% endif %}</tr>
+    {% for r in recent %}<tr><td>{{ r.at|date:"j M Y H:i" }}</td><td>{{ r.note|default:r.feature }}{% if not r.ok %} <b class="bad">failed</b>{% endif %}</td><td>{{ r.user.username|default:"–" }}</td><td>{% if r.purchase %}<a href="{% url 'inventory:purchase' r.purchase.pk %}">#{{ r.purchase.pk }}</a>{% else %}–{% endif %}</td><td class="n">{{ r.input_tokens|floatformat:"0g" }} / {{ r.output_tokens|floatformat:"0g" }}</td><td class="n">{% if r.charge_eur is not None %}{{ r.charge_eur|unit_money:"EUR" }}{% else %}<span class="muted">not charged</span>{% endif %}</td>{% if user.is_superuser %}<td class="n">{{ r.cost_usd|unit_money:"USD" }}{% if r.cost_eur is not None %} <span class="muted">≈ {{ r.cost_eur|unit_money:"EUR" }}</span>{% endif %}</td>{% endif %}</tr>{% endfor %}</table>
+  {% else %}<p class="muted small">No AI reads yet.</p>{% endif %}
+</div>
+{% endblock %}

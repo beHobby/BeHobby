@@ -249,6 +249,8 @@ class AiUsage(models.Model):
     cost_usd = models.DecimalField(max_digits=12, decimal_places=6, default=0, help_text="Anthropic list price")
     cost_eur = models.DecimalField(max_digits=12, decimal_places=6, null=True, blank=True,
                                    help_text="At the ECB rate of the day; empty when no rate was known")
+    charge_eur = models.DecimalField(max_digits=12, decimal_places=6, null=True, blank=True,
+                                     help_text="What the shop pays, excl. VAT (AI prices); empty = not charged")
     ok = models.BooleanField(default=True)
     note = models.CharField(max_length=300, blank=True, help_text="File name, or why it failed")
     purchase = models.ForeignKey("purchasing.Purchase", null=True, blank=True, on_delete=models.SET_NULL)
@@ -260,3 +262,30 @@ class AiUsage(models.Model):
 
     def __str__(self):
         return f"{self.at:%Y-%m-%d} {self.feature} {self.model} ${self.cost_usd}"
+
+
+class AiPrice(models.Model):
+    """What Anthropic charges per million tokens, per model. Edited in the admin when prices change; used to cost
+    every AI read (AiUsage). A model name matches its row by prefix, e.g. claude-opus-5-5-20261101 -> claude-opus-5-5."""
+
+    model = models.CharField(max_length=60, unique=True, help_text="Model id or its start, e.g. claude-opus-5-5")
+    input_per_m = models.DecimalField("Input $ per million tokens", max_digits=10, decimal_places=4)
+    output_per_m = models.DecimalField("Output $ per million tokens", max_digits=10, decimal_places=4)
+    cache_read_per_m = models.DecimalField("Cache read $ per million tokens", max_digits=10, decimal_places=4, default=0)
+    cache_write_per_m = models.DecimalField("Cache write $ per million tokens", max_digits=10, decimal_places=4,
+                                            null=True, blank=True, help_text="Empty = 1.25 x input (5-minute cache)")
+    sell_input_per_m = models.DecimalField("Shop pays € per million input tokens", max_digits=10, decimal_places=4,
+                                           null=True, blank=True,
+                                           help_text="What a shop pays, excl. VAT. Cache tokens count as input. "
+                                                     "Empty = not charged")
+    sell_output_per_m = models.DecimalField("Shop pays € per million output tokens", max_digits=10,
+                                            decimal_places=4, null=True, blank=True)
+    is_default = models.BooleanField(default=False, help_text="Used for a model that has no row here")
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["model"]
+        verbose_name = "AI price"
+
+    def __str__(self):
+        return f"{self.model}: ${self.input_per_m} / ${self.output_per_m}"

@@ -11,4 +11,5 @@
   <a href="{% url 'sales:settings' %}#vat" data-tab="vat"{% if active == "vat" %} class="on"{% endif %}>VAT</a>
   <a href="{% url 'sales:settings' %}#marketplace-pricing" data-tab="marketplace-pricing"{% if active == "marketplace-pricing" %} class="on"{% endif %}>Marketplace pricing</a>
   <a href="{% url 'inventory:pricing' %}" data-tab="formula"{% if active == "formula" %} class="on"{% endif %}>Price formula</a>
+  <a href="{% url 'sales:billing' %}" data-tab="billing"{% if active == "billing" %} class="on"{% endif %}>Billing</a>
 </nav>

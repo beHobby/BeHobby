@@ -73,12 +73,6 @@
 </div>
 </div>
 
-<div class="card" id="ai">
-  <div class="hd"><h2>AI use</h2><span class="info left" tabindex="0">i<span class="tip">BeSync asks Claude (Anthropic) to read invoices and order summaries. Every read is logged with its tokens and its cost at Anthropic's list price, in US dollars, and in euros at the ECB rate of the day. Anthropic bills without VAT. Failed reads count too: they are billed as well.</span></span></div>
-  <table class="ot"><tr><th>Month</th><th style="text-align:right">Reads</th><th style="text-align:right">Failed</th><th style="text-align:right">Tokens in / out</th><th style="text-align:right">Cost <span class="vat">excl. VAT</span></th><th style="text-align:right">Per read</th></tr>
-    {% for m in ai %}<tr><td>{{ m.month|date:"F Y" }}</td><td class="n">{{ m.reads }}</td><td class="n">{% if m.failed %}<b class="bad">{{ m.failed }}</b>{% else %}0{% endif %}</td><td class="n">{{ m.tokens_in|floatformat:"0g" }} / {{ m.tokens_out|floatformat:"0g" }}</td><td class="n">{{ m.usd|unit_money:"USD" }}{% if m.eur is not None %} <span class="muted">≈ {{ m.eur|unit_money:"EUR" }}</span>{% endif %}</td><td class="n">{% if m.avg_usd is not None %}{{ m.avg_usd|unit_money:"USD" }}{% else %}–{% endif %}</td></tr>{% endfor %}</table>
-</div>
-
 <div class="card" id="incidents">
   <div class="hd"><h2>Incidents and maintenance</h2><span class="info left" tabindex="0">i<span class="tip">Notes from the BeSync team. Open ones also show as a banner on the home page of every shop.</span></span></div>
   {% for i in incidents %}<div class="inc {{ i.kind }} {% if i.is_open %}open{% else %}closed{% endif %}"><b>{{ i.title }}</b><span class="st">{{ i.get_kind_display }} · {{ i.get_state_display }}</span>

@@ -23,87 +23,96 @@
   .rhead .sp { flex:1; } .rhead .btn { min-height:36px; padding:6px 14px; }
   .go { background:var(--ok); border-color:var(--ok); color:#fff; }
   .linkbtn { background:none; border:0; color:var(--bad); font:inherit; cursor:pointer; padding:6px; }
+  .ptabs { display:flex; gap:4px; margin:14px 0 12px; padding:5px; background:#fff; border:2px solid var(--ink); border-radius:var(--brick-sm); overflow-x:auto; box-shadow:3px 3px 0 rgba(26,26,34,.12); }
+  .ptabs a { flex:1; text-align:center; padding:8px 14px; border-radius:8px; color:var(--ink); font-family:var(--title); font-weight:500; font-size:16px; white-space:nowrap; }
+  .ptabs a:hover { background:var(--pale); text-decoration:none; } .ptabs a.on { background:var(--yellow); font-weight:700; box-shadow:inset 0 0 0 2px var(--ink); }
+  .ptabs .count { margin-left:4px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:0; padding:10px 6px; }
+  .kpis > div { padding:4px 12px; border-left:1px solid var(--line); display:flex; flex-direction:column; gap:1px; min-width:0; }
+  .kpis > div:first-child { border-left:0; } .kpis b { font-family:var(--title); font-size:20px; } .kpis .small { font-size:12px; }
+  .way[hidden], #costs[hidden] { display:none !important; }
+  .addbox { margin:0 0 12px; } .addbox > summary { list-style:none; cursor:pointer; display:inline-flex; } .addbox > summary::-webkit-details-marker { display:none; }
+  .ways { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin:10px 0; } @media (max-width:820px) { .ways { grid-template-columns:1fr 1fr; } }
+  .ways button { text-align:left; background:#fff; border:2px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; cursor:pointer; color:var(--text); }
+  .ways button b { display:block; font-family:var(--title); font-size:15px; color:var(--ink); } .ways button span { font-size:12px; color:var(--muted); }
+  .ways button:hover { border-color:var(--ink); } .ways button.on { border-color:var(--ink); background:var(--pale); box-shadow:inset 0 0 0 1px var(--ink); }
+  .way { display:flex; flex-wrap:wrap; gap:8px; align-items:center; } .way .grow { flex:1; min-width:200px; }
 </style>{% endblock %}
 {% block content %}
 <div class="phead"><div class="t"><h2>Purchase #{{ purchase.number }}</h2>
   <p class="muted">{% if is_draft %}<span class="tag warn">Open</span> nothing is in stock yet{% elif purchase.status == "partial" %}<span class="tag warn">Partly in stock</span> {{ waiting }} line{{ waiting|pluralize }} still waiting{% elif purchase.status == "posted" %}<span class="tag new">In stock</span> since {{ purchase.posted_at|date:"d/m/Y H:i" }}{% elif purchase.status == "imported" %}<span class="tag">From Bricqer{% if purchase.bricqer_purchase_no %} #{{ purchase.bricqer_purchase_no }}{% endif %}</span> costs as Bricqer had them{% else %}{{ purchase.get_status_display }}{% endif %}</p></div></div>
 {% include "inventory/_subnav.html" %}
 
-<form method="post" id="main">{% csrf_token %}
-<div class="card"><div class="row4">
-  <div><label class="f" for="description">Description</label><input class="field" id="description" name="description" value="{{ purchase.description }}"></div>
-  <div><label class="f" for="purchase_date">Date</label><input class="field" type="date" id="purchase_date" name="purchase_date" value="{{ purchase.purchase_date|date:'Y-m-d' }}"></div>
-  <div><label class="f" for="supplier">Supplier</label><input class="field" id="supplier" name="supplier" list="suppliers" value="{{ purchase.supplier.name|default:'' }}"><datalist id="suppliers">{% for s in suppliers %}<option value="{{ s }}">{% endfor %}</datalist></div>
-  <div><label class="f" for="invoice_total">Goods on the invoice <span class="vat">{{ purchase.currency }} excl. VAT</span></label><input class="field" id="invoice_total" name="invoice_total" inputmode="decimal" value="{{ purchase.invoice_total|amount }}" placeholder="Not known yet" title="Without shipping and fees: add those under Extra costs"></div>
-</div>
-<div class="row3b">
-  <div><label class="f" for="currency">Currency</label><select class="field" id="currency" name="currency">{% for c in currencies %}<option {% if c == purchase.currency %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
-  <div><label class="f" for="fx_rate">Exchange rate <span class="vat">€ for 1 {{ purchase.currency }}</span></label><input class="field" id="fx_rate" name="fx_rate" inputmode="decimal" value="{{ purchase.fx_rate|default_if_none:'' }}" {% if not foreign %}disabled placeholder="Not needed for EUR"{% else %}placeholder="{% if plan.rate %}{{ plan.rate|floatformat:4 }} ({{ plan.rate_note }}){% else %}No ECB rate: type it{% endif %}"{% endif %}></div>
-  <div><label class="f" for="cost_spread">Spread costs</label><select class="field" id="cost_spread" name="cost_spread"><option value="">Shop setting ({{ default_key }})</option>{% for k, label in spread_keys %}<option value="{{ k }}" {% if k == purchase.cost_spread %}selected{% endif %}>{{ label|capfirst }}</option>{% endfor %}</select></div>
-</div>
-<div class="row3">
-  <div><label class="f" for="supplier_order_no">Seller's order no.</label><input class="field" id="supplier_order_no" name="supplier_order_no" value="{{ purchase.supplier_order_no }}" placeholder="e.g. BrickLink order"></div>
-  <div><label class="f" for="invoice_no">Invoice no.</label><input class="field" id="invoice_no" name="invoice_no" value="{{ purchase.invoice_no }}"></div>
-  <div><label class="f" for="notes">Notes</label><textarea class="field" id="notes" name="notes" rows="1">{{ purchase.notes }}</textarea></div>
-</div>
-<p class="small muted" style="margin:10px 0 0">You can change these details at any time, also after the parts are in stock.{% if has_stock %} When a change moves the cost of pieces in stock, BeSync first shows the effect per lot and asks why.{% endif %}</p>
-</div>
-
-<div class="card"><h3 style="margin:0 0 4px;font-size:17px;font-weight:600">Extra costs</h3>
-  <p class="small muted" style="margin:0 0 8px">Shipping, payment fees, customs or import VAT you can't recover, travel for a pick-up. Each is spread {{ spread_label }} over the whole purchase or over one receipt, on top of what you paid for the goods, so every piece carries its fair part.</p>
-  <table class="extras"><tr><th>What</th><th>Note</th><th class="num">Amount <span class="vat">{{ purchase.currency }} excl. VAT</span></th><th>Spread over</th><th></th></tr>
-  {% for x in extras %}<tr>
-    <td><select class="field" name="x{{ x.pk }}_kind" aria-label="What">{% for k, label in extra_kinds %}<option value="{{ k }}" {% if k == x.kind %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
-    <td><input class="field" name="x{{ x.pk }}_description" value="{{ x.description }}" aria-label="Note"></td>
-    <td class="num"><input class="cell" name="x{{ x.pk }}_amount" inputmode="decimal" value="{{ x.amount|amount }}" aria-label="Amount"></td>
-    <td><select class="field" name="x{{ x.pk }}_receipt" aria-label="Spread over"><option value="">Whole purchase</option>{% for r in receipts %}<option value="{{ r.no }}" {% if r.no == x.receipt_no %}selected{% endif %}>Receipt {{ r.no }}</option>{% endfor %}</select></td>
-    <td><label class="small"><input type="checkbox" name="x{{ x.pk }}_del" value="1"> Remove</label></td></tr>{% endfor %}
-  <tr>
-    <td><select class="field" name="xnew_kind" aria-label="What">{% for k, label in extra_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></td>
-    <td><input class="field" name="xnew_description" placeholder="e.g. PostNL, PayPal" aria-label="Note"></td>
-    <td class="num"><input class="cell" name="xnew_amount" inputmode="decimal" placeholder="Add" aria-label="Amount"></td>
-    <td><select class="field" name="xnew_receipt" aria-label="Spread over"><option value="">Whole purchase</option>{% for r in receipts %}<option value="{{ r.no }}">Receipt {{ r.no }}</option>{% endfor %}</select></td><td></td></tr>
-  </table>
-  {% if extras %}<p class="small muted" style="margin:8px 0 0">Total {{ plan.extras_eur|money }} <span class="vat">excl. VAT</span>{% if foreign %}, at {{ plan.rate|floatformat:4 }} € per {{ purchase.currency }}{% endif %}.</p>{% endif %}
-</div>
-
-<div class="stats">
-  <div class="card"><span class="muted small">Receipts / pieces</span><b>{{ receipts|length }} / {{ units }}</b></div>
-  <div class="card"><span class="muted small">Goods paid <span class="vat">excl. VAT</span></span><b>{{ goods|money:purchase.currency }}</b>
+<form method="post" id="main">{% csrf_token %}</form>
+<div class="card kpis">
+  <div><span class="muted small">Receipts / pieces</span><b>{{ receipts|length }} / {{ units }}</b></div>
+  <div><span class="muted small">Goods paid <span class="vat">excl. VAT</span></span><b>{{ goods|money:purchase.currency }}</b>
     {% if difference is not None %}{% if difference > 0.01 or difference < -0.01 %}<span class="small warnc">{{ difference|money:purchase.currency }} {% if difference > 0 %}still to spread{% else %}over the invoice{% endif %}</span>{% else %}<span class="small ok">✓ matches the invoice</span>{% endif %}{% endif %}</div>
-  <div class="card"><span class="muted small">Extra costs <span class="vat">excl. VAT</span></span><b>{{ plan.extras_eur|money }}</b><span class="small muted">{{ extras|length }} cost{{ extras|length|pluralize }}, spread {{ spread_label }}</span></div>
-  <div class="card"><span class="muted small">Cost of the pieces <span class="vat">excl. VAT</span></span><b>{{ total_cost|money }}</b>{% if foreign %}<span class="small muted">in EUR at {{ plan.rate|floatformat:4 }}{% if plan.rate_note %} ({{ plan.rate_note }}){% endif %}</span>{% endif %}</div>
-  <div class="card"><span class="muted small">Selling value <span class="vat">incl. VAT</span></span><b>{{ sell_value|money }}</b>{% if markup is not None %}<span class="small muted">markup on cost {{ markup|floatformat:0 }}%</span>{% endif %}</div>
-  {% if waiting %}<div class="card"><span class="muted small">New lots</span><b>{{ new_lots }}</b><span class="small muted">the rest adds to lots you have</span></div>{% endif %}
+  <div><span class="muted small">Extra costs <span class="vat">excl. VAT</span></span><b>{{ plan.extras_eur|money }}</b><span class="small muted">{{ extras|length }} cost{{ extras|length|pluralize }}, spread {{ spread_label }}</span></div>
+  <div><span class="muted small">Cost of the pieces <span class="vat">excl. VAT</span></span><b>{{ total_cost|money }}</b>{% if foreign %}<span class="small muted">in EUR at {{ plan.rate|floatformat:4 }}{% if plan.rate_note %} ({{ plan.rate_note }}){% endif %}</span>{% endif %}</div>
+  <div><span class="muted small">Selling value <span class="vat">incl. VAT</span></span><b>{{ sell_value|money }}</b>{% if markup is not None %}<span class="small muted">markup on cost {{ markup|floatformat:0 }}%</span>{% endif %}</div>
+  {% if waiting %}<div><span class="muted small">New lots</span><b>{{ new_lots }}</b><span class="small muted">the rest adds to lots you have</span></div>{% endif %}
 </div>
 {% if plan.problems %}<div class="card small problems"><b>Fix this before putting stock away:</b><ul style="margin:4px 0 0;padding-left:18px">{% for p in plan.problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
 {% if no_cost or no_price %}<div class="card small" style="border-color:var(--warn)">
   {% if no_cost %}⚠ {{ no_cost }} line{{ no_cost|pluralize }} without a cost{% if purchase.invoice_total is not None %}{% else %}: enter what you paid per piece, or the goods total of the invoice (BeSync then spreads it {{ spread_label }}){% endif %}.<br>{% endif %}
   {% if no_price %}⚠ {{ no_price }} new lot{{ no_price|pluralize }} without a selling price: fill it in before putting in stock.{% endif %}</div>{% endif %}
-
+<nav class="ptabs" id="ptabs">
+  <a href="#receipts" data-pane="receipts">Receipts <span class="count">{{ receipts|length }}</span></a>
+  <a href="#details" data-pane="details">Details</a>
+  <a href="#costs-tab" data-pane="costs-tab">Costs{% if extras %} <span class="count">{{ extras|length }}</span>{% endif %}</a>
+</nav>
+<section id="pane-receipts">
+{% if can_add %}<details class="card addbox" id="add"{% if not receipts %} open{% endif %}><summary class="btn primary">+ Add a receipt</summary>
+  <p class="small muted" style="margin:10px 0 0">A new delivery for this purchase. It waits here until you put it in stock. How does it come in?</p>
+  <div class="ways" role="tablist">
+    <button type="button" data-way="order"><b>Order you bought</b><span>BrickLink or Brick Owl order no.</span></button>
+    <button type="button" data-way="invoice"><b>Invoice or summary</b><span>PDF, photo or screenshot, read for you</span></button>
+    <button type="button" data-way="file"><b>File</b><span>BrickStore, Excel or CSV</span></button>
+    <button type="button" data-way="paste"><b>Paste rows</b><span>from a sheet or an e-mail</span></button>
+  </div>
+  <form method="post" class="way" data-way="order">{% csrf_token %}
+    <select class="field" name="order_kind" style="width:auto" aria-label="Marketplace">{% for k, label in order_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+    <input class="field" name="order_ref" inputmode="numeric" placeholder="Order no." style="width:150px" aria-label="Order number" required>
+    <span class="grow small muted">Items become a receipt; shipping and charges extra costs on that receipt.</span>
+    <button class="btn" name="action" value="order">Add order</button></form>
+  <form method="post" enctype="multipart/form-data" class="way" data-way="invoice">{% csrf_token %}
+    <input type="file" name="invoice" accept=".pdf,.jpg,.jpeg,.png,.webp" required aria-label="Invoice">
+    <span class="grow small muted">BeSync reads lines, prices and shipping; you check every line before it becomes a receipt.</span>
+    <button class="btn" name="action" value="invoice">Read it</button></form>
+  <form method="post" enctype="multipart/form-data" class="way" data-way="file">{% csrf_token %}
+    <input type="file" name="file" accept=".bsx,.xml,.xlsx,.csv,.txt" required aria-label="File">
+    <span class="grow small muted">.bsx, Excel or CSV (<a href="{% url 'inventory:purchase_template' %}">download the template</a>)</span>
+    <label class="small">Condition when empty <select class="field" name="default_condition" style="display:inline-block;width:auto;min-height:32px;padding:4px 8px"><option value="U">Used</option><option value="N">New</option></select></label>
+    <button class="btn" name="action" value="receipt">Add receipt</button></form>
+  <form method="post" class="way" data-way="paste" style="align-items:flex-start">{% csrf_token %}
+    <textarea class="field" name="paste" rows="4" required style="flex:1 1 100%;font-family:ui-monospace,Menlo,monospace;font-size:13px" placeholder="Item no.&#9;Colour&#9;Condition&#9;Qty&#9;Paid per piece&#10;3001&#9;Black&#9;U&#9;50&#9;0.02"></textarea>
+    <label class="small grow">Condition when empty <select class="field" name="default_condition" style="display:inline-block;width:auto;min-height:32px;padding:4px 8px"><option value="U">Used</option><option value="N">New</option></select></label>
+    <button class="btn" name="action" value="receipt">Add receipt</button></form>
+</details>{% endif %}
 {% for r in receipts %}
 <div class="rhead" id="r{{ r.no }}"><h3>Receipt {{ r.no }}</h3>
   {% if r.in_stock %}<span class="tag new">In stock</span><span class="small muted">since {{ r.received_at|date:"d/m/Y H:i" }}</span>{% elif r.received_at %}<span class="tag warn">Partly in stock</span>{% else %}<span class="tag warn">Waiting</span>{% endif %}
   <span class="small muted">{{ r.lines|length }} line{{ r.lines|length|pluralize }}, {{ r.units }} piece{{ r.units|pluralize }}</span>
   <span class="sp"></span>
-  {% if r.stockroom %}<button class="btn soft" name="action" value="publish:{{ r.no }}" title="Put them on your marketplaces">Publish {{ r.stockroom }} lot{{ r.stockroom|pluralize }} from the stockroom</button>{% endif %}
-  {% if r.waiting and is_open %}{% if not r.received_at %}<button class="linkbtn" name="action" value="dropreceipt:{{ r.no }}" onclick="return confirm('Remove receipt {{ r.no }} and its lines?')">Remove</button>{% endif %}
-  <button class="btn go" name="action" value="post:{{ r.no }}">Put receipt {{ r.no }} in stock</button>{% endif %}
+  {% if r.stockroom %}<button form="main" class="btn soft" name="action" value="publish:{{ r.no }}" title="Put them on your marketplaces">Publish {{ r.stockroom }} lot{{ r.stockroom|pluralize }} from the stockroom</button>{% endif %}
+  {% if r.waiting and is_open %}{% if not r.received_at %}<button form="main" class="linkbtn" name="action" value="dropreceipt:{{ r.no }}" onclick="return confirm('Remove receipt {{ r.no }} and its lines?')">Remove</button>{% endif %}
+  <button form="main" class="btn go" name="action" value="post:{{ r.no }}">Put receipt {{ r.no }} in stock</button>{% endif %}
 </div>
 <div class="tablecard"><table class="grid">
   <tr>{% if is_open %}<th title="Include">✓</th>{% endif %}<th></th><th>Item</th><th>Colour</th><th>Cond.</th><th class="num">Qty</th><th class="num">Paid per piece <span class="vat">{{ purchase.currency }} excl. VAT</span></th><th class="num">Cost per piece <span class="vat">€ excl. VAT</span></th><th class="num">Price <span class="vat">€ incl. VAT</span></th><th>Location</th><th>Goes into</th></tr>
   {% for l in r.lines %}<tr {% if not l.included %}class="off"{% endif %}>
-    {% if is_open %}<td>{% if not l.has_batch %}<input type="hidden" name="line" value="{{ l.pk }}"><input type="checkbox" name="i{{ l.pk }}" value="1" {% if l.included %}checked{% endif %} aria-label="Include">{% endif %}</td>{% endif %}
+    {% if is_open %}<td>{% if not l.has_batch %}<input form="main" type="hidden" name="line" value="{{ l.pk }}"><input form="main" type="checkbox" name="i{{ l.pk }}" value="1" {% if l.included %}checked{% endif %} aria-label="Include">{% endif %}</td>{% endif %}
     <td>{% if l.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ l.image }}" alt="" loading="lazy">{% endif %}</td>
     <td class="it"><b>{{ l.item.item_type }} {{ l.item.number }}</b>{% if l.completeness %} <span class="tag" style="display:inline">{{ l.get_completeness_display }}</span>{% endif %}<span>{{ l.item.name|default:"–" }}</span></td>
     <td class="small">{% if l.color_id %}<span class="sw" style="background:#{{ l.color.rgb|default:'ccc' }}"></span>{{ l.color.name }}{% else %}–{% endif %}</td>
     <td>{{ l.condition|cond }}</td>
     <td class="num">{{ l.quantity }}</td>
     {% if is_open and not l.has_batch %}
-    <td class="num"><input class="cell{% if l.included and l.plan.paid is None %} missing{% endif %}" name="c{{ l.pk }}" inputmode="decimal" value="{{ l.price_paid|amount }}" placeholder="{% if l.plan.spread %}{{ l.plan.paid|amount }}{% else %}–{% endif %}" title="{% if l.plan.spread %}Empty: a share of the invoice ({{ l.plan.paid|unit_money:purchase.currency }}){% else %}What you paid per piece{% endif %}" aria-label="Paid per piece"></td>
+    <td class="num"><input form="main" class="cell{% if l.included and l.plan.paid is None %} missing{% endif %}" name="c{{ l.pk }}" inputmode="decimal" value="{{ l.price_paid|amount }}" placeholder="{% if l.plan.spread %}{{ l.plan.paid|amount }}{% else %}–{% endif %}" title="{% if l.plan.spread %}Empty: a share of the invoice ({{ l.plan.paid|unit_money:purchase.currency }}){% else %}What you paid per piece{% endif %}" aria-label="Paid per piece"></td>
     <td class="num">{% include "inventory/_line_cost.html" %}</td>
-    <td class="num"><input class="cell{% if l.sell_price is None and not l.lot %} missing{% endif %}" name="p{{ l.pk }}" inputmode="decimal" value="{{ l.sell_price|amount }}" placeholder="{% if l.lot %}{{ l.lot.price|floatformat:2 }}{% else %}–{% endif %}" aria-label="Selling price"></td>
-    <td><input class="cell loc" name="l{{ l.pk }}" value="{{ l.location_code }}" placeholder="{% if l.suggest %}{{ l.suggest|join:', ' }} (old bin){% elif l.lot %}keep{% endif %}" aria-label="Location"></td>
+    <td class="num"><input form="main" class="cell{% if l.sell_price is None and not l.lot %} missing{% endif %}" name="p{{ l.pk }}" inputmode="decimal" value="{{ l.sell_price|amount }}" placeholder="{% if l.lot %}{{ l.lot.price|floatformat:2 }}{% else %}–{% endif %}" aria-label="Selling price"></td>
+    <td><input form="main" class="cell loc" name="l{{ l.pk }}" value="{{ l.location_code }}" placeholder="{% if l.suggest %}{{ l.suggest|join:', ' }} (old bin){% elif l.lot %}keep{% endif %}" aria-label="Location"></td>
     {% else %}
     <td class="num">{{ l.price_paid|default_if_none:l.plan.paid|unit_money:purchase.currency }}</td>
     <td class="num">{% if l.has_batch %}<input class="cell" form="costs" name="c{{ l.pk }}" inputmode="decimal" value="{{ l.stock_batch.unit_cost|amount }}" placeholder="–" aria-label="Cost per piece" title="{% if l.extra_cost %}incl. {{ l.extra_cost|unit_money }} extra costs{% endif %}">{% else %}{% include "inventory/_line_cost.html" %}{% endif %}</td>
@@ -112,39 +121,90 @@
     <td class="small">{% if l.lot %}<a href="{% url 'inventory:lot' l.lot.pk %}">lot {{ l.lot.pk }}</a>{% if not l.has_batch %} <span class="muted">has {{ l.lot.qty|default:0 }} at €{{ l.lot.price|floatformat:2 }}</span>{% elif not l.lot.is_listed %} <span class="tag">Stockroom</span>{% endif %}{% elif is_open and not l.has_batch %}<span class="tag new">New lot</span>{% else %}–{% endif %}</td>
   </tr>{% endfor %}
 </table></div>
-{% empty %}<div class="card muted" style="text-align:center;padding:24px">No receipts yet. Add one below when the parts arrive.</div>{% endfor %}
-
-{% if purchase.status != "void" %}<div class="bar" style="margin-top:14px"><div class="sum"><b>{{ units }} pieces, {{ total_cost|money }} <span class="vat">excl. VAT</span></b><span class="small muted">{% if waiting %}Save keeps your changes; nothing goes in stock until you put a receipt in stock.{% if stockroom_first %} New lots then wait in the stockroom until you publish them.{% endif %}{% else %}Save keeps the purchase details.{% endif %}</span></div>
-  {% if is_open and not has_stock %}<button class="del" name="action" value="delete" formnovalidate onclick="return confirm('Delete this purchase?')">Delete purchase</button>{% endif %}
-  <button class="btn" name="action" value="save">Save</button>
-  {% if waiting and purchase.invoice_total is not None %}<button class="btn soft" name="action" value="spread" title="Clears what you typed per piece on the lines still waiting">Spread the invoice {{ spread_label }}</button>{% endif %}
-  {% if waiting_receipts > 1 %}<button class="btn primary go" name="action" value="post">Put all waiting receipts in stock</button>{% endif %}</div>{% endif %}
-</form>
-
-{% if can_add %}<form method="post" enctype="multipart/form-data" class="card" style="margin-top:12px">{% csrf_token %}
-  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
-  <span style="flex:1;min-width:200px"><b>Add a receipt</b><br><span class="small muted">A new delivery for this purchase: a BrickStore file (.bsx), an Excel or CSV sheet (<a href="{% url 'inventory:purchase_template' %}">download the template</a>), or rows pasted below. It waits until you put it in stock.</span></span>
-  <input type="file" name="file" accept=".bsx,.xml,.xlsx,.csv,.txt">
-  <label class="small">Condition when empty <select class="field" name="default_condition" style="display:inline-block;width:auto;min-height:32px;padding:4px 8px"><option value="U">Used</option><option value="N">New</option></select></label>
-  <button class="btn" name="action" value="receipt">Add receipt</button></div>
-  <textarea class="field" name="paste" rows="3" style="margin-top:10px;font-family:ui-monospace,Menlo,monospace;font-size:13px" placeholder="Or paste rows from a sheet or an e-mail, e.g.&#10;Item no.&#9;Colour&#9;Condition&#9;Qty&#9;Paid per piece&#10;3001&#9;Black&#9;U&#9;50&#9;0.02"></textarea></form>
-<form method="post" class="card" style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">{% csrf_token %}
-  <span style="flex:1;min-width:220px"><b>Add an order you bought</b><br><span class="small muted">Its items become a receipt; its shipping and charges extra costs on that receipt.</span></span>
-  <select class="field" name="order_kind" style="width:auto" aria-label="Marketplace">{% for k, label in order_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
-  <input class="field" name="order_ref" inputmode="numeric" placeholder="Order no." style="width:150px" aria-label="Order number" required>
-  <button class="btn" name="action" value="order">Add order</button></form>
-<form method="post" enctype="multipart/form-data" class="card" style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">{% csrf_token %}
-  <span style="flex:1;min-width:220px"><b>Add from an invoice or order summary</b><br><span class="small muted">PDF, photo or screenshot. BeSync reads the lines, prices and shipping; you check every line before it becomes a receipt.</span></span>
-  <input type="file" name="invoice" accept=".pdf,.jpg,.jpeg,.png,.webp" required aria-label="Invoice">
-  <button class="btn" name="action" value="invoice">Read it</button></form>{% endif %}
-
-{% if can_correct %}<div class="card" style="margin-top:12px"><h3 style="margin:0 0 6px;font-size:17px;font-weight:600">Correct costs</h3>
-  <p class="small muted" style="margin-top:0">Bricqer gives every piece of a part-out the same cost. Spread the goods total again {{ spread_label }} (extra costs come on top), or type the right cost per piece above. Each change is logged with your reason, and pieces already sold from these batches get the corrected cost too. Quantities don't change.</p>
+{% empty %}<div class="card muted" style="text-align:center;padding:24px">No receipts yet. Add one above when the parts arrive.</div>{% endfor %}
+{% if can_correct %}<form method="post" id="costs" class="card small" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px">{% csrf_token %}<input type="hidden" name="action" value="costs">
+  <span class="grow" style="flex:1 1 100%">Cost wrong on pieces already in stock? Type the right cost per piece in the table, then give the reason. Pieces already sold get the corrected cost too.</span>
+  <input class="field" name="reason" placeholder="Reason for the costs you changed (required)" style="flex:1;min-width:180px" required>
+  <button class="btn primary">Save line costs</button></form>{% endif %}
+</section>
+<section id="pane-details">
+<div class="card"><div class="row4">
+  <div><label class="f" for="description">Description</label><input form="main" class="field" id="description" name="description" value="{{ purchase.description }}"></div>
+  <div><label class="f" for="purchase_date">Date</label><input form="main" class="field" type="date" id="purchase_date" name="purchase_date" value="{{ purchase.purchase_date|date:'Y-m-d' }}"></div>
+  <div><label class="f" for="supplier">Supplier</label><input form="main" class="field" id="supplier" name="supplier" list="suppliers" value="{{ purchase.supplier.name|default:'' }}"><datalist id="suppliers">{% for s in suppliers %}<option value="{{ s }}">{% endfor %}</datalist></div>
+  <div><label class="f" for="invoice_total">Goods on the invoice <span class="vat">{{ purchase.currency }} excl. VAT</span></label><input form="main" class="field" id="invoice_total" name="invoice_total" inputmode="decimal" value="{{ purchase.invoice_total|amount }}" placeholder="Not known yet" title="Without shipping and fees: add those under Extra costs"></div>
+</div>
+<div class="row3b">
+  <div><label class="f" for="currency">Currency</label><select form="main" class="field" id="currency" name="currency">{% for c in currencies %}<option {% if c == purchase.currency %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+  <div><label class="f" for="fx_rate">Exchange rate <span class="vat">€ for 1 {{ purchase.currency }}</span></label><input form="main" class="field" id="fx_rate" name="fx_rate" inputmode="decimal" value="{{ purchase.fx_rate|default_if_none:'' }}" {% if not foreign %}disabled placeholder="Not needed for EUR"{% else %}placeholder="{% if plan.rate %}{{ plan.rate|floatformat:4 }} ({{ plan.rate_note }}){% else %}No ECB rate: type it{% endif %}"{% endif %}></div>
+  <div><label class="f" for="cost_spread">Spread costs</label><select form="main" class="field" id="cost_spread" name="cost_spread"><option value="">Shop setting ({{ default_key }})</option>{% for k, label in spread_keys %}<option value="{{ k }}" {% if k == purchase.cost_spread %}selected{% endif %}>{{ label|capfirst }}</option>{% endfor %}</select></div>
+</div>
+<div class="row3">
+  <div><label class="f" for="supplier_order_no">Seller's order no.</label><input form="main" class="field" id="supplier_order_no" name="supplier_order_no" value="{{ purchase.supplier_order_no }}" placeholder="e.g. BrickLink order"></div>
+  <div><label class="f" for="invoice_no">Invoice no.</label><input form="main" class="field" id="invoice_no" name="invoice_no" value="{{ purchase.invoice_no }}"></div>
+  <div><label class="f" for="notes">Notes</label><textarea form="main" class="field" id="notes" name="notes" rows="1">{{ purchase.notes }}</textarea></div>
+</div>
+<p class="small muted" style="margin:10px 0 0">You can change these details at any time, also after the parts are in stock.{% if has_stock %} When a change moves the cost of pieces in stock, BeSync first shows the effect per lot and asks why.{% endif %}</p>
+</div>
+</section>
+<section id="pane-costs-tab">
+<div class="card"><h3 style="margin:0 0 4px;font-size:17px;font-weight:600">Extra costs</h3>
+  <p class="small muted" style="margin:0 0 8px">Shipping, payment fees, customs or import VAT you can't recover, travel for a pick-up. Each is spread {{ spread_label }} over the whole purchase or over one receipt, on top of what you paid for the goods, so every piece carries its fair part.</p>
+  <table class="extras"><tr><th>What</th><th>Note</th><th class="num">Amount <span class="vat">{{ purchase.currency }} excl. VAT</span></th><th>Spread over</th><th></th></tr>
+  {% for x in extras %}<tr>
+    <td><select form="main" class="field" name="x{{ x.pk }}_kind" aria-label="What">{% for k, label in extra_kinds %}<option value="{{ k }}" {% if k == x.kind %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+    <td><input form="main" class="field" name="x{{ x.pk }}_description" value="{{ x.description }}" aria-label="Note"></td>
+    <td class="num"><input form="main" class="cell" name="x{{ x.pk }}_amount" inputmode="decimal" value="{{ x.amount|amount }}" aria-label="Amount"></td>
+    <td><select form="main" class="field" name="x{{ x.pk }}_receipt" aria-label="Spread over"><option value="">Whole purchase</option>{% for r in receipts %}<option value="{{ r.no }}" {% if r.no == x.receipt_no %}selected{% endif %}>Receipt {{ r.no }}</option>{% endfor %}</select></td>
+    <td><label class="small"><input form="main" type="checkbox" name="x{{ x.pk }}_del" value="1"> Remove</label></td></tr>{% endfor %}
+  <tr>
+    <td><select form="main" class="field" name="xnew_kind" aria-label="What">{% for k, label in extra_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></td>
+    <td><input form="main" class="field" name="xnew_description" placeholder="e.g. PostNL, PayPal" aria-label="Note"></td>
+    <td class="num"><input form="main" class="cell" name="xnew_amount" inputmode="decimal" placeholder="Add" aria-label="Amount"></td>
+    <td><select form="main" class="field" name="xnew_receipt" aria-label="Spread over"><option value="">Whole purchase</option>{% for r in receipts %}<option value="{{ r.no }}">Receipt {{ r.no }}</option>{% endfor %}</select></td><td></td></tr>
+  </table>
+  {% if extras %}<p class="small muted" style="margin:8px 0 0">Total {{ plan.extras_eur|money }} <span class="vat">excl. VAT</span>{% if foreign %}, at {{ plan.rate|floatformat:4 }} € per {{ purchase.currency }}{% endif %}.</p>{% endif %}
+</div>
+{% if can_correct %}<div class="card"><h3 style="margin:0 0 6px;font-size:17px;font-weight:600">Spread the goods total again</h3>
+  <p class="small muted" style="margin-top:0">Bricqer gives every piece of a part-out the same cost. Spread the goods total again {{ spread_label }} (extra costs come on top). The change is logged with your reason, and pieces already sold get the corrected cost too. Quantities don't change.</p>
   <form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">{% csrf_token %}
     <div class="pre" style="display:flex"><span style="display:flex;align-items:center;padding:0 10px;background:var(--line);border-radius:8px 0 0 8px">{{ purchase.currency }}</span><input class="field" name="total" inputmode="decimal" value="{% if purchase.invoice_total is not None %}{{ purchase.invoice_total|amount }}{% else %}{{ goods|amount }}{% endif %}" style="width:130px;border-radius:0 8px 8px 0" aria-label="Goods total excl. VAT"></div>
     <input class="field" name="reason" placeholder="Reason (required)" style="flex:1;min-width:180px" required>
-    <button class="btn soft" name="action" value="respread">Spread goods total {{ spread_label }}</button></form>
-  <form method="post" id="costs" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">{% csrf_token %}<input type="hidden" name="action" value="costs">
-    <input class="field" name="reason" placeholder="Reason for the line costs you changed above (required)" style="flex:1;min-width:180px" required>
-    <button class="btn primary">Save line costs</button></form></div>{% endif %}
+    <button class="btn soft" name="action" value="respread">Spread goods total {{ spread_label }}</button></form></div>{% endif %}
+</section>
+
+{% if purchase.status != "void" %}<div class="bar" style="margin-top:14px"><div class="sum"><b>{{ units }} pieces, {{ total_cost|money }} <span class="vat">excl. VAT</span></b><span class="small muted">{% if waiting %}Save keeps your changes; nothing goes in stock until you put a receipt in stock.{% if stockroom_first %} New lots then wait in the stockroom until you publish them.{% endif %}{% else %}Save keeps the purchase details.{% endif %}</span></div>
+  {% if is_open and not has_stock %}<button form="main" class="del" name="action" value="delete" formnovalidate onclick="return confirm('Delete this purchase?')">Delete purchase</button>{% endif %}
+  <button form="main" class="btn" name="action" value="save">Save</button>
+  {% if waiting and purchase.invoice_total is not None %}<button form="main" class="btn soft" name="action" value="spread" title="Clears what you typed per piece on the lines still waiting">Spread the invoice {{ spread_label }}</button>{% endif %}
+  {% if waiting_receipts > 1 %}<button form="main" class="btn primary go" name="action" value="post">Put all waiting receipts in stock</button>{% endif %}</div>{% endif %}
+
+<script>
+(function () {
+  const panes = ["receipts", "details", "costs-tab"];
+  function show(name) {
+    if (!panes.includes(name)) name = "receipts";
+    panes.forEach(p => { document.getElementById("pane-" + p).hidden = p !== name;
+      document.querySelector('#ptabs [data-pane="' + p + '"]').classList.toggle("on", p === name); });
+  }
+  document.querySelectorAll("#ptabs a").forEach(a => a.addEventListener("click", e => {
+    e.preventDefault(); history.replaceState(null, "", "#" + a.dataset.pane); show(a.dataset.pane); }));
+  show(location.hash.slice(1));
+  const box = document.getElementById("add");
+  if (box) {
+    function way(name) {
+      box.querySelectorAll(".ways button").forEach(b => b.classList.toggle("on", b.dataset.way === name));
+      box.querySelectorAll("form.way").forEach(f => f.hidden = f.dataset.way !== name);
+    }
+    box.querySelectorAll(".ways button").forEach(b => b.addEventListener("click", () => way(b.dataset.way)));
+    way(null);
+  }
+  const costs = document.getElementById("costs");
+  if (costs) {
+    const inputs = document.querySelectorAll('input[form="costs"]');
+    costs.hidden = true;
+    inputs.forEach(i => i.addEventListener("input", () => costs.hidden = false));
+  }
+})();
+</script>
 {% endblock %}
