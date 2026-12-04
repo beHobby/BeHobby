@@ -48,23 +48,23 @@ def orders(request):
         "stats": _month_stats() if request.user.is_superuser else None})
 
 
-ARCHIVE_TABS = [("archived", "Archived"), ("shipped", "Shipped"), ("cancelled", "Cancelled"), ("all", "All")]
+ARCHIVE_TABS = [("shipped", "Shipped"), ("completed", "Completed"), ("cancelled", "Cancelled"), ("purged", "Purged"),
+                ("all", "All")]
 
 
 @staff_member_required
 def orders_archive(request):
-    """Orders that left the order lists: archived by hand, shipped or completed, or cancelled. Searchable."""
+    """Orders that left the order lists, per status: shipped, completed, cancelled or purged. Searchable."""
     from django.core.paginator import Paginator
 
     from apps.channels.models import Channel
 
     S = SalesOrder.Status
-    done = Q(archived_at__isnull=False) | Q(status__in=[S.SHIPPED, S.COMPLETED, S.CANCELLED])
+    done = Q(archived_at__isnull=False) | Q(status__in=[S.SHIPPED, S.COMPLETED, S.CANCELLED, S.PURGED])
     base = SalesOrder.objects.filter(done)
-    tabs = {"archived": base.filter(archived_at__isnull=False),
-            "shipped": base.filter(archived_at__isnull=True, status__in=[S.SHIPPED, S.COMPLETED]),
-            "cancelled": base.filter(archived_at__isnull=True, status=S.CANCELLED), "all": base}
-    tab = request.GET.get("tab") if request.GET.get("tab") in tabs else "archived"
+    tabs = {"shipped": base.filter(status=S.SHIPPED), "completed": base.filter(status=S.COMPLETED),
+            "cancelled": base.filter(status=S.CANCELLED), "purged": base.filter(status=S.PURGED), "all": base}
+    tab = request.GET.get("tab") if request.GET.get("tab") in tabs else "shipped"
     qs = tabs[tab]
     q = request.GET.get("q", "").strip()
     if q:

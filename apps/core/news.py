@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Archive per status, and purged BrickLink orders",
+     "Orders › Archive now has Shipped, Completed, Cancelled and Purged. Purged BrickLink orders (sales whose details "
+     "BrickLink removed) are no longer counted as cancelled, and old orders never closed on the marketplace are "
+     "completed.", "sales:archive", ()),
     (date(2026, 12, 4), "Marketplace order numbers everywhere",
      "Home, pick lists, packing lists, labels and messages now show the order number from BrickLink, "
      "Brick Owl or your shop, the one your buyer knows. Our own number stays on the order page.", "sales:orders", ()),

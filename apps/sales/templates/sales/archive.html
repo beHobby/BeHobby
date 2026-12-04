@@ -19,24 +19,23 @@
 </style>{% endblock %}
 {% block content %}
 {% include "sales/_orders_subnav.html" %}
-<p class="muted small">Orders that left the order lists: archived by hand, shipped, or cancelled.</p>
+<p class="muted small">Orders that left the order lists: shipped, completed, cancelled, or purged on BrickLink (a sale whose details BrickLink removed).</p>
 <nav class="atabs">{% for key, label, n in tabs %}<a href="?tab={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if channel %}&channel={{ channel }}{% endif %}" class="{% if key == tab %}on{% endif %}">{{ label }} <span class="count">{{ n }}</span></a>{% endfor %}</nav>
 <form method="get" class="af"><input type="hidden" name="tab" value="{{ tab }}">
   <input type="search" name="q" value="{{ q }}" placeholder="Order number, marketplace order no., buyer name or e-mail">
   <select name="channel" onchange="this.form.submit()"><option value="">All marketplaces</option>{% for c in channels %}<option value="{{ c.pk }}" {% if channel == c.pk|stringformat:"d" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
   <button class="btn">Search</button></form>
 <div class="tablecard"><table class="arch">
-  <tr><th></th><th>Ordered</th><th>Order</th><th>Country</th><th>Status</th><th class="num">Lots</th><th class="num">Items</th><th class="num">Total</th><th>Archived</th></tr>
+  <tr><th></th><th>Ordered</th><th>Order</th><th>Country</th><th>Status</th><th class="num">Lots</th><th class="num">Items</th><th class="num">Total</th></tr>
   {% for o in page %}<tr class="row" onclick="location.href='{% url 'sales:order' o.pk %}'">
     <td><span class="mk {{ o.channel.kind|mk_class }}" title="{{ o.channel }}">{{ o.channel.kind|mk_label }}</span></td>
     <td title="{{ o.ordered_at|date:'d/m/Y H:i' }}">{{ o.ordered_at|date:"d/m/Y" }}</td>
     <td class="ref"><b><a href="{% url 'sales:order' o.pk %}" style="color:inherit">{{ o.channel }} #{{ o.channel_order_ref|default:o.number }}</a></b><span>{% if o.buyer_name %}{{ o.buyer_name }} · {% endif %}#{{ o.number }}</span></td>
     <td>{{ o.country_code|default:"–" }}</td>
-    <td>{% if o.status == "cancelled" %}<span class="pill bad">Cancelled</span>{% elif o.status == "shipped" or o.status == "completed" %}<span class="pill ok">{{ o.get_status_display }}</span>{% else %}<span class="pill muted">{{ o.get_status_display }}</span>{% endif %}</td>
+    <td>{% if o.status == "cancelled" %}<span class="pill bad">Cancelled</span>{% elif o.status == "shipped" or o.status == "completed" or o.status == "purged" %}<span class="pill ok">{{ o.get_status_display }}</span>{% else %}<span class="pill muted">{{ o.get_status_display }}</span>{% endif %}</td>
     <td class="num">{{ o.n_lines }}</td><td class="num">{{ o.n_items|default:0 }}</td>
-    <td class="num">{{ o.grand_total|money:o.currency }} {{ o|vat_label }}</td>
-    <td>{% if o.archived_at %}{{ o.archived_at|date:"d/m/Y" }}{% else %}–{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="9" class="muted" style="padding:24px;text-align:center">{% if q %}No order matches "{{ q }}" here.{% else %}No orders here yet.{% endif %}</td></tr>{% endfor %}
+    <td class="num">{{ o.grand_total|money:o.currency }} {{ o|vat_label }}</td></tr>
+  {% empty %}<tr><td colspan="8" class="muted" style="padding:24px;text-align:center">{% if q %}No order matches "{{ q }}" here.{% else %}No orders here yet.{% endif %}</td></tr>{% endfor %}
 </table></div>
 {% if page.paginator.num_pages > 1 %}<div class="pager">
   {% if page.has_previous %}<a class="btn" href="?tab={{ tab }}&q={{ q|urlencode }}&channel={{ channel }}&page={{ page.previous_page_number }}">← Newer</a>{% endif %}

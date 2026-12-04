@@ -58,6 +58,7 @@ class SalesOrder(TimeStamped):
         SHIPPED = "shipped"
         COMPLETED = "completed"
         CANCELLED = "cancelled"
+        PURGED = "purged"  # BrickLink: details removed from the platform after the sale (still a sale)
 
     class VatTreatment(models.TextChoices):
         STANDARD = "standard"  # Belgian VAT (also EU consumers while not OSS-registered)
