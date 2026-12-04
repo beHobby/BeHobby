@@ -48,6 +48,42 @@ def orders(request):
         "stats": _month_stats() if request.user.is_superuser else None})
 
 
+ARCHIVE_TABS = [("archived", "Archived"), ("shipped", "Shipped"), ("cancelled", "Cancelled"), ("all", "All")]
+
+
+@staff_member_required
+def orders_archive(request):
+    """Orders that left the order lists: archived by hand, shipped or completed, or cancelled. Searchable."""
+    from django.core.paginator import Paginator
+
+    from apps.channels.models import Channel
+
+    S = SalesOrder.Status
+    done = Q(archived_at__isnull=False) | Q(status__in=[S.SHIPPED, S.COMPLETED, S.CANCELLED])
+    base = SalesOrder.objects.filter(done)
+    tabs = {"archived": base.filter(archived_at__isnull=False),
+            "shipped": base.filter(archived_at__isnull=True, status__in=[S.SHIPPED, S.COMPLETED]),
+            "cancelled": base.filter(archived_at__isnull=True, status=S.CANCELLED), "all": base}
+    tab = request.GET.get("tab") if request.GET.get("tab") in tabs else "archived"
+    qs = tabs[tab]
+    q = request.GET.get("q", "").strip()
+    if q:
+        f = (Q(channel_order_ref__icontains=q) | Q(customer__email__icontains=q) | Q(customer__name__icontains=q)
+             | Q(shipping_address__name__icontains=q) | Q(billing_address__name__icontains=q))
+        if q.lstrip("#").isdigit():
+            f |= Q(number=int(q.lstrip("#"))) | Q(channel_order_ref=q.lstrip("#"))
+        qs = qs.filter(f)
+    channel = request.GET.get("channel", "")
+    if channel.isdigit():
+        qs = qs.filter(channel_id=int(channel))
+    qs = (qs.select_related("channel", "customer", "shipping_address__country", "billing_address__country")
+          .annotate(n_lines=Count("lines"), n_items=Sum("lines__quantity")).order_by("-ordered_at", "-pk"))
+    page = Paginator(qs, 50).get_page(request.GET.get("page"))
+    return render(request, "sales/archive.html", {
+        "page": page, "tab": tab, "tabs": [(k, label, tabs[k].count()) for k, label in ARCHIVE_TABS], "q": q,
+        "channel": channel, "channels": Channel.objects.filter(pk__in=base.values("channel_id")).order_by("name")})
+
+
 PICKER_SORTS = [("date", "Order date (oldest first)"), ("date_desc", "Order date (newest first)"),
                 ("lots", "Most lots first"), ("platform", "Marketplace"), ("country", "Country")]
 
@@ -593,8 +629,12 @@ def order_action(request, pk):
     elif action == "archive":
         order.archived_at = timezone.now()
         order.save(update_fields=["archived_at", "updated_at"])
-        messages.success(request, f"Order #{order.number} archived.")
+        messages.success(request, f"Order #{order.number} archived. You find it under Orders › Archive.")
         return redirect("sales:orders")
+    elif action == "unarchive":
+        order.archived_at = None
+        order.save(update_fields=["archived_at", "updated_at"])
+        messages.success(request, f"Order #{order.number} is back in the order lists.")
     elif action == "pack":
         if picking.mark_packed([order]):
             messages.success(request, f"Order #{order.number} packed.")

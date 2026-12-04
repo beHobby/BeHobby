@@ -31,6 +31,9 @@
          background-image:url("{% static 'besync/baseplate.webp' %}"); }
   a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
   b, strong { font-weight:800; }
+  /* Marketplace mark (sales_tags |mk_class / |mk_label): the same everywhere; pages may resize it. */
+  .mk { width:26px; height:26px; border-radius:7px; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:#fff; font-family:var(--title); }
+  .mk.bricklink { background:#f2b705; color:#1A1A22; } .mk.brickowl { background:#2f6fd1; } .mk.woocommerce { background:#7f54b3; } .mk.other { background:#6b7280; }
   /* Condition pictogram (sales_tags |cond): the same everywhere. */
   .cond { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:22px; padding:0 6px; border-radius:6px; font-size:12px; font-weight:800; color:#fff; background:var(--ink); font-family:var(--title); vertical-align:middle; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .cond.N { background:var(--ok); } .cond.U { background:#fff; color:var(--ink); box-shadow:inset 0 0 0 2px var(--ink); }
