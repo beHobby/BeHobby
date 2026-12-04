@@ -233,7 +233,7 @@ def match(rows: list[SheetRow], default_condition: str = "U") -> list[SheetRow]:
             problems.append(f"{v['number']} is not in the BrickLink catalogue" + (f" as {t}" if t else ""))
         color = None
         ctext = v.get("color", "")
-        if item is not None and item.item_type in NO_COLOUR and not ctext:
+        if item is not None and item.item_type in NO_COLOUR and ctext.strip() in ("", "0"):
             color = Color.objects.filter(pk=0).first() or Color.objects.create(id=0, name="(Not Applicable)")
         elif not ctext:
             r.color_problem = True

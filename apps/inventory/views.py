@@ -22,7 +22,8 @@ from apps.core import vat
 from apps.core.vat import excl_vat
 from apps.purchasing.brickstore import BrickStoreError, add_receipt, draft_purchase_from_bsx, parse_bsx
 from apps.channels import market
-from apps.purchasing import landed, table_import
+from apps.purchasing import landed, marketplace_orders, table_import
+from apps.purchasing.marketplace_orders import OrderImportError
 from apps.purchasing.table_import import SheetError
 from apps.purchasing.models import Completeness, Purchase, PurchaseCost, Supplier
 from apps.purchasing.costs import CostError, correct_batch_cost, respread_purchase
@@ -526,6 +527,14 @@ def add_stock(request):
     form = AddStockForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
         data, upload = form.cleaned_data, form.cleaned_data["file"]
+        if request.POST.get("order_ref", "").strip():
+            try:
+                order, seller = marketplace_orders.fetch(request.POST.get("order_kind", ""), request.POST["order_ref"])
+            except OrderImportError as exc:
+                form.add_error(None, str(exc))
+                return render(request, "inventory/add.html", _add_context(form))
+            purchase = draft_purchase_from_bsx([], description=data["description"] or "", invoice_no=data["invoice_no"] or "")
+            return _receive_order(request, purchase, new=True, fetched=(order, seller))
         try:
             sheet = _sheet_rows(request, required=False)
             rows = parse_bsx(upload.read()) if upload and sheet is None else []
@@ -547,11 +556,16 @@ def add_stock(request):
             else:
                 messages.success(request, f"Purchase #{purchase.number} started. Add a receipt when the parts arrive.")
             return redirect("inventory:purchase", pk=purchase.pk)
-    return render(request, "inventory/add.html", {
+    return render(request, "inventory/add.html", _add_context(form))
+
+
+def _add_context(form):
+    return {
         "form": form, "suppliers": Supplier.objects.values_list("name", flat=True), "drafts": _drafts(),
         "draft_list": Purchase.objects.filter(status__in=OPEN).annotate(
             n=Count("lines"), units=Sum("lines__quantity")).order_by("-number"),
-    })
+        "order_kinds": list(marketplace_orders.LABELS.items()),
+    }
 
 
 def _sheet_rows(request, required=True):
@@ -619,6 +633,16 @@ def _receive_sheet(request, purchase, rows):
     messages.success(request, f"Receipt {no} added from the sheet: {len(rows)} lines, {units:,} pieces. "
                               "Nothing is in stock yet.")
     return redirect(f"{reverse('inventory:purchase', args=[purchase.pk])}#r{no}")
+
+
+def _receive_order(request, purchase, *, new: bool, fetched=None):
+    """An order you bought on BrickLink / Brick Owl becomes a receipt (with its shipping and charges)."""
+    kind = request.POST.get("order_kind", "")
+    order, seller = fetched or marketplace_orders.fetch(kind, request.POST.get("order_ref", ""))
+    if not order.lines:
+        raise OrderImportError(f"{marketplace_orders.order_label(kind, order.ref)} has no items")
+    marketplace_orders.prepare(purchase, kind, order.ref, order, seller, new=new)
+    return _receive_sheet(request, purchase, marketplace_orders.sheet_rows(order))
 
 
 @staff_member_required
@@ -732,6 +756,8 @@ def purchase_detail(request, pk):
                 raise ValueError("This purchase came from Bricqer; start a new purchase for new stock")
             if action == "sheetfix":
                 return _receive_sheet(request, purchase, _fixed_rows(request))
+            if action == "order":
+                return _receive_order(request, purchase, new=False)
             if action == "receipt":
                 upload = request.FILES.get("file")
                 sheet = _sheet_rows(request)
@@ -776,7 +802,7 @@ def purchase_detail(request, pk):
                 messages.success(request, f"Receipt {no}: {n} lot{'s' if n != 1 else ''} out of the stockroom and on sale.")
             else:
                 messages.success(request, "Saved.")
-        except (ValueError, PostingError, CostError, BrickStoreError, SheetError) as exc:
+        except (ValueError, PostingError, CostError, BrickStoreError, SheetError, OrderImportError) as exc:
             messages.warning(request, str(exc))
         return redirect("inventory:purchase", pk=pk)
 
@@ -802,7 +828,7 @@ def purchase_detail(request, pk):
         "extras": purchase.extra_costs.all(), "extra_kinds": PurchaseCost.Kind.choices,
         "currencies": CURRENCIES, "spread_keys": InventorySettings.CostSpread.choices,
         "default_key": InventorySettings.current().get_cost_spread_display(),
-        "foreign": purchase.currency != "EUR",
+        "foreign": purchase.currency != "EUR", "order_kinds": list(marketplace_orders.LABELS.items()),
         "markup": ((excl_vat(sell) - total_cost) / total_cost * 100) if sell and total_cost else None,
         "stockroom_first": not InventorySettings.current().new_lots_listed,
         "batch_total": sum((l.stock_batch.quantity_received * (l.stock_batch.unit_cost or 0) for l in with_batch), Decimal(0)),

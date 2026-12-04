@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Purchases from orders you bought",
+     "Bought on BrickLink? Type the order number in Add stock (or on a purchase) and BeSync brings in the seller, "
+     "date, currency, items with the price you paid, and the shipping and charges as extra costs. Brick Owl works "
+     "the same way where Brick Owl allows it.", "inventory:add", ()),
     (date(2026, 12, 4), "Purchases from Excel, CSV or pasted rows",
      "Besides BrickStore files, a receipt can now come from BeSync's Excel template, any Excel or CSV sheet, or rows "
      "pasted from a sheet or an e-mail. Columns are recognised by their header. Rows BeSync can't match (an unknown "
