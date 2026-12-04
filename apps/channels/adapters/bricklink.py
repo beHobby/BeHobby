@@ -12,7 +12,7 @@ import hmac
 import html
 import secrets
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from urllib.parse import quote, urlencode
 
@@ -155,6 +155,20 @@ class BrickLinkAdapter(ChannelAdapter):
             order.messages = self._messages(order_id)
             orders.append(order)
         return orders
+
+    def order_refs(self) -> list[str]:
+        """Open and filed orders received (2 calls)."""
+        rows = []
+        for filed in ("false", "true"):
+            rows += self._call("GET", "/orders", {"direction": "in", "filed": filed}) or []
+        rows.sort(key=lambda s: _when(s.get("date_ordered")) or datetime.min.replace(tzinfo=UTC))
+        return list(dict.fromkeys(str(s["order_id"]) for s in rows))
+
+    def fetch_history_order(self, ref: str) -> RemoteOrder:
+        """Order + items only (2 calls; no messages or feedback for old orders)."""
+        detail = self._call("GET", f"/orders/{ref}", label="/orders/{id}")
+        batches = self._call("GET", f"/orders/{ref}/items", label="/orders/{id}/items") or []
+        return self._order(detail, _numbered(batches))
 
     def fetch_order(self, ref: str) -> RemoteOrder:
         detail = self._call("GET", f"/orders/{ref}", label="/orders/{id}")

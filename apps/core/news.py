@@ -5,6 +5,9 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Past orders in the archive",
+     "BeSync now brings in your orders from before BeSync (also filed BrickLink orders), oldest first, a few "
+     "hundred per night. They never touch stock and show under Orders › Archive.", "sales:archive", ()),
     (date(2026, 12, 4), "Order archive",
      "Orders › Archive lists the orders that left the order lists: archived by hand, shipped or cancelled, "
      "with search and a marketplace filter. An archived order can be taken out of the archive again.",

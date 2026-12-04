@@ -10,4 +10,5 @@ WorkingDirectory=/opt/behobby
 EnvironmentFile=/etc/behobby/behobby.env
 ExecStart=-/opt/behobby/.venv/bin/python manage.py stock_snapshot
 ExecStart=-/opt/behobby/.venv/bin/python manage.py archive_sold_out
+ExecStart=-/opt/behobby/.venv/bin/python manage.py import_order_history --max 400
 ExecStart=/opt/behobby/.venv/bin/python manage.py shadow_compare all

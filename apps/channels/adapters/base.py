@@ -106,6 +106,14 @@ class ChannelAdapter:
         """Orders created or changed since `since` (all recent orders when None)."""
         raise NotImplementedError
 
+    def order_refs(self) -> list[str]:
+        """Every order number the platform still has, oldest first, also finished and filed ones (history import)."""
+        raise NotImplementedError
+
+    def fetch_history_order(self, ref: str) -> RemoteOrder:
+        """One old order for the history import: as fetch_order, but skipping what history doesn't need."""
+        return self.fetch_order(ref)
+
     def push(self, lot, external_id: str, quantity: int, price: Decimal) -> str:
         """Set the absolute quantity and price of one lot on the platform.
 

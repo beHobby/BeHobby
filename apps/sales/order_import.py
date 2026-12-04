@@ -295,8 +295,13 @@ def _merged_status(local: str, remote: str) -> str:
     return max(local, remote, key=FLOW.index)
 
 
+HISTORY_OPEN_AFTER = timedelta(days=60)  # history import: older orders still "open" on the platform go to the archive
+
+
 @transaction.atomic
-def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: OrderImportResult):
+def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: OrderImportResult, history: bool = False):
+    """history: an old order from before BeSync (history import): recorded as it is, never takes stock, and
+    goes to the archive when it is still open on the platform after HISTORY_OPEN_AFTER."""
     remote_status = _remote_status(r)
     order = SalesOrder.objects.select_for_update().filter(channel=channel, channel_order_ref=r.ref).first()
     if order is not None:
@@ -387,10 +392,16 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
             batch=rl.batch,
             description=rl.description or f"{rl.item_type or ''}{rl.number or rl.sku}",
         )
-        if remote_status in TAKES_STOCK and _takes_stock(channel, line.lot) and _consume(order, line, flags):
+        if (not history and remote_status in TAKES_STOCK and _takes_stock(channel, line.lot)
+                and _consume(order, line, flags)):
             result.stock_taken_lines += 1
 
     _sync_payments(order, r)
+    if history and remote_status not in (SalesOrder.Status.SHIPPED, SalesOrder.Status.COMPLETED,
+                                         SalesOrder.Status.CANCELLED) \
+            and order.ordered_at < timezone.now() - HISTORY_OPEN_AFTER:
+        order.archived_at = timezone.now()
+        order.save(update_fields=["archived_at", "updated_at"])
     if flags:
         order.risk_flags = flags
         if "unmatched_lines" in flags and remote_status == SalesOrder.Status.TO_PICK and not order.hold_reason:
@@ -443,3 +454,51 @@ def cancel_order(order: SalesOrder) -> bool:
     order.save(update_fields=["status", "hold_reason", "hold_until", "updated_at"])
     order.lines.update(picked_quantity=0, short_picked=False)
     return returned
+
+
+@dataclass
+class HistoryResult:
+    channel: str
+    on_platform: int = 0
+    already_here: int = 0
+    imported: int = 0
+    left: int = 0
+    failed: list = field(default_factory=list)
+
+    def as_lines(self) -> list[str]:
+        out = [(f"{self.channel}: {self.on_platform:,} orders on the platform, {self.already_here:,} already in "
+                f"BeSync, {self.imported:,} imported now, {self.left:,} left for a next run")]
+        out += [f"  order {ref} not imported: {err}" for ref, err in self.failed[:20]]
+        return out
+
+
+def import_history(channel: Channel, adapter: ChannelAdapter, limit: int = 400) -> HistoryResult:
+    """Bring in the orders from before BeSync (history import), oldest first, at most `limit` per run so the
+    marketplace call budget holds; run it again (or let the nightly run do it) until nothing is left.
+
+    Old orders never take stock or costs and send no e-mails; finished ones show under Orders › Archive."""
+    from apps.channels.http import ChannelUnavailable
+
+    result = HistoryResult(channel=channel.name)
+    refs = adapter.order_refs()
+    known = set(SalesOrder.objects.filter(channel=channel, channel_order_ref__in=refs)
+                .values_list("channel_order_ref", flat=True))
+    todo = [ref for ref in refs if ref not in known]
+    result.on_platform, result.already_here = len(refs), len(known)
+    matcher, upserted = LotMatcher(channel), OrderImportResult(channel=channel.name)
+    job = JobRun.objects.create(name=f"order_history:{channel.name}")
+    for ref in todo[:limit]:
+        try:
+            r = adapter.fetch_history_order(ref)
+        except ChannelUnavailable:
+            raise
+        except Exception as exc:  # noqa: BLE001 - one bad old order never stops the others
+            result.failed.append((ref, str(exc)[:200]))
+            continue
+        _upsert(channel, r, matcher, upserted, history=True)
+        result.imported += 1
+    result.left = max(len(todo) - limit, 0)
+    job.status, job.finished_at = JobRun.Status.OK, timezone.now()
+    job.summary = {k: v for k, v in result.__dict__.items() if k != "channel"}
+    job.save()
+    return result
