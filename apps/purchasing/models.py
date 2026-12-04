@@ -116,6 +116,8 @@ class PurchaseLine(TimeStamped):
                              help_text="Paid per piece, purchase currency excl. VAT; empty: a share of the invoice")
     extra_cost = money_field(default=0, help_text="Share of the extra costs per piece, EUR excl. VAT")
     included = models.BooleanField(default=True)
+    for_part_out = models.BooleanField(default=False, help_text="A set bought to part out: in stock it waits in a "
+                                                                "part-out lot, never for sale")
     note = models.CharField(max_length=300, blank=True)
     sell_price = money_field(null=True, blank=True, help_text="Selling price for a new lot (EUR incl. VAT)")
     location_code = models.CharField(max_length=100, blank=True, help_text="Bin(s), e.g. A12 or A12, B3")
@@ -169,3 +171,18 @@ class ImportAlias(models.Model):
 
     def __str__(self):
         return f"{self.text} -> {self.color or self.item}"
+
+
+class PartOutSource(models.Model):
+    """A set taken apart in a part-out. The part-out is a purchase of its own: its goods total is what these sets
+    cost, spread over the parts. The sets left stock with a PART_OUT movement; deleting the part-out before any part
+    is in stock puts them back."""
+
+    purchase = models.ForeignKey(Purchase, on_delete=models.CASCADE, related_name="part_out_sources")
+    batch = models.ForeignKey("inventory.StockBatch", on_delete=models.PROTECT, related_name="parted_out")
+    quantity = models.PositiveIntegerField()
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True,
+                                    help_text="EUR excl. VAT per set, as the batch had it")
+
+    def __str__(self):
+        return f"{self.quantity} x {self.batch.lot.item} into purchase #{self.purchase.number}"

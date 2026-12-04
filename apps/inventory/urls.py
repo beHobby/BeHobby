@@ -19,6 +19,7 @@ urlpatterns = [
     path("columns/", views.save_columns, name="columns"),
     path("pricing/", views.pricing, name="pricing"),
     path("purchases/", views.purchases, name="purchases"),
+    path("part-out/", views.part_out_view, name="part_out"),
     path("purchases/<int:pk>/", views.purchase_detail, name="purchase"),
     path("purchases/template.xlsx", views.purchase_template, name="purchase_template"),
 ]

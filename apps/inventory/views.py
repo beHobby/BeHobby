@@ -23,11 +23,11 @@ from apps.core.vat import excl_vat
 from apps.purchasing.brickstore import BrickStoreError, add_receipt, draft_purchase_from_bsx, parse_bsx
 from apps.channels import market
 from apps.core.models import AiUsage
-from apps.purchasing import invoice_reader, landed, marketplace_orders, table_import
+from apps.purchasing import invoice_reader, landed, marketplace_orders, part_out, table_import
 from apps.purchasing.invoice_reader import InvoiceError
 from apps.purchasing.marketplace_orders import OrderImportError
 from apps.purchasing.table_import import SheetError
-from apps.purchasing.models import Completeness, Purchase, PurchaseCost, Supplier
+from apps.purchasing.models import Completeness, Purchase, PurchaseCost, PurchaseLine, Supplier
 from apps.purchasing.costs import CostError, correct_batch_cost, respread_purchase
 from apps.purchasing.posting import PostingError, allocate_by_price, post_receipt, publish_receipt, stockroom_lots
 from apps.sales.picker import settings_for
@@ -377,6 +377,15 @@ def lot_detail(request, pk):
                 done = ([f"quantity {total:+d}, now {lot.quantity}"] if total else []) + (
                     [f"{costs} cost{'s' if costs != 1 else ''} corrected"] if costs else [])
                 messages.success(request, ("Batches updated: " + ", ".join(done) + ".") if done else "Nothing changed.")
+            elif action in ("aside", "back"):
+                try:
+                    target = part_out.set_aside(lot, _whole(request.POST.get("quantity"), "Quantity"),
+                                                to_part_out=action == "aside", user=request.user)
+                except part_out.PartOutError as exc:
+                    raise ValueError(str(exc)) from None
+                messages.success(request, ("Put aside to part out: " if action == "aside" else "Back for sale: ")
+                                 + f"{request.POST.get('quantity')} in lot {target.pk}.")
+                return redirect("inventory:lot", pk=target.pk if action == "back" else lot.pk)
             elif action == "set_market":
                 choice = request.POST.get("market", "")
                 if choice in dict(market.MARKETS):
@@ -778,9 +787,17 @@ def purchase_detail(request, pk):
                 messages.warning(request, "Part of this purchase is in stock, so it can't be deleted.")
                 return redirect("inventory:purchase", pk=pk)
             number = purchase.number
+            back = part_out.undo(purchase, user=request.user) if part_out.is_part_out(purchase) else 0
             purchase.delete()
-            messages.success(request, f"Purchase #{number} deleted. Nothing was in stock yet.")
+            messages.success(request, f"Purchase #{number} deleted. Nothing was in stock yet."
+                             + (f" {back} set{'s' if back != 1 else ''} went back in stock." if back else ""))
             return redirect("inventory:add")
+        if action == "allpartout":
+            n = purchase.lines.filter(stock_batch__isnull=True, item__item_type="S").update(
+                for_part_out=True)
+            messages.success(request, f"{n} set line{'s' if n != 1 else ''} marked to part out: in stock they wait in "
+                                      "a part-out lot, never for sale.")
+            return redirect(reverse("inventory:purchase", args=[pk]) + "#receipts")
         try:
             if action in ("receipt", "sheetfix") and purchase.status == Purchase.Status.IMPORTED:
                 raise ValueError("This purchase came from Bricqer; start a new purchase for new stock")
@@ -868,9 +885,60 @@ def purchase_detail(request, pk):
         "units": sum(l.quantity for l in included), "total_cost": total_cost, "sell_value": sell,
         "new_lots": sum(1 for l in waiting if l.lot is None),
         "no_cost": sum(1 for l in waiting if l.plan.cost is None),
-        "no_price": sum(1 for l in waiting if l.lot is None and l.sell_price is None),
+        "no_price": sum(1 for l in waiting if l.lot is None and l.sell_price is None and not l.for_part_out),
         "difference": (purchase.invoice_total - plan.goods) if purchase.invoice_total is not None else None,
         "suppliers": Supplier.objects.values_list("name", flat=True), "drafts": _drafts(),
+        "sources": purchase.part_out_sources.select_related("batch__lot__item", "batch__purchase_line__purchase__supplier"),
+        "partable": set(part_out.PARTABLE),
+        "sets_waiting": 0 if purchase.part_out_sources.exists() else sum(1 for l in waiting if l.item.item_type == "S"),
+        "sets_marked": sum(1 for l in waiting if l.item.item_type == "S" and l.for_part_out),
+    })
+
+
+@staff_member_required
+def part_out_view(request):
+    """Inventory › Part out: tick sets (in stock or still waiting on a purchase, from any purchase), choose how, and
+    BeSync opens a part-out purchase with every part, its cost spread from what the sets cost."""
+    query = request.GET.get("q", "").strip()
+    if request.method == "POST":
+        picks = []
+        for key, value in request.POST.items():
+            if key[:1] in ("b", "l") and key[1:].isdigit() and value.strip():
+                try:
+                    qty = int(value)
+                except ValueError:
+                    continue
+                if qty <= 0:
+                    continue
+                if key[0] == "b":
+                    batch = StockBatch.objects.filter(pk=int(key[1:])).select_related("lot__item").first()
+                    if batch:
+                        picks.append(part_out.Pick(qty, batch=batch))
+                else:
+                    line = PurchaseLine.objects.filter(pk=int(key[1:])).select_related("item", "purchase").first()
+                    if line:
+                        picks.append(part_out.Pick(qty, line=line))
+        condition = request.POST.get("default_condition") if request.POST.get("default_condition") in ("N", "U") else "U"
+        try:
+            counts = {}
+            for p in picks:
+                counts[p.item] = counts.get(p.item, 0) + p.quantity
+            if not counts:
+                raise part_out.PartOutError("Tick at least one set and say how many to part out")
+            found = part_out.parts(counts, figs=request.POST.get("figs", "whole"),
+                                   extras=bool(request.POST.get("extras")))
+            purchase = part_out.start(picks, description=request.POST.get("description", "").strip(), user=request.user)
+        except part_out.PartOutError as exc:
+            messages.error(request, str(exc))
+            return redirect(reverse("inventory:part_out") + (f"?q={query}" if query else ""))
+        return _receive_sheet(request, purchase, part_out.sheet_rows(found, condition))
+    picked_batch = {int(x) for x in request.GET.getlist("batch") if x.isdigit()}
+    picked_line = {int(x) for x in request.GET.getlist("line") if x.isdigit()}
+    return render(request, "inventory/part_out.html", {
+        "q": query, "lines": part_out.waiting(query)[:300],
+        "batches": sorted(part_out.in_stock(query)[:300], key=lambda b: (not b.lot.for_part_out, b.lot.item.number)),
+        "picked_batch": picked_batch, "picked_line": picked_line, "drafts": _drafts(),
+        "open_part_outs": Purchase.objects.filter(part_out_sources__isnull=False, status__in=OPEN).distinct(),
     })
 
 
@@ -987,6 +1055,7 @@ def _save_lines(purchase: Purchase, data) -> None:
             "sell_price": _money(data.get(f"p{line.pk}")),
             "location_code": ", ".join(rules.codes(data.get(f"l{line.pk}", "")))[:100],
             "included": data.get(f"i{line.pk}") == "1",
+            "for_part_out": data.get(f"po{line.pk}") == "1" if line.item.item_type in part_out.PARTABLE else False,
         }
         if any(getattr(line, k) != v for k, v in new.items()):
             for k, v in new.items():
