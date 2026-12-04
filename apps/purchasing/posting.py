@@ -105,7 +105,8 @@ def post_receipt(purchase: Purchase, receipt_no: int | None, user=None) -> list[
             lot = Lot.objects.create(
                 item=line.item, color=line.color, condition=line.condition, completeness=line.completeness,
                 price=line.sell_price, comments=line.comments, managed_by=Lot.ManagedBy.OWN,
-                is_listed=settings.new_lots_listed and not line.for_part_out, for_part_out=line.for_part_out,
+                is_listed=(settings.new_lots_listed if purchase.new_lots_listed is None else purchase.new_lots_listed)
+                and not line.for_part_out, for_part_out=line.for_part_out,
                 price_locked=rules.lock_for_comment(line.comments, settings),
             )
             new_lots.append(lot)

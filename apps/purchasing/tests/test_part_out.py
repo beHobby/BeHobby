@@ -109,7 +109,7 @@ def test_sets_for_sale_can_be_put_aside_and_back(setup, staff):
 
 def test_the_page_lists_sets_and_preselects(setup, staff):
     batch = StockBatch.objects.filter(lot__item__number="10365-1").first()
-    page = staff.get(reverse("inventory:part_out") + f"?batch={batch.pk}")
+    page = staff.get(reverse("inventory:part_out") + f"?show=all&batch={batch.pk}")
     assert page.status_code == 200 and batch.pk in page.context["picked_batch"]
     assert len(page.context["batches"]) == 2 and len(page.context["lines"]) == 1
 
@@ -125,3 +125,115 @@ def test_the_stock_list_tells_the_two_stockrooms_apart(setup, staff):
     assert b"Part-out stock" in page.content and b"not for sale" in page.content
     page = staff.get(reverse("inventory:list") + "?listed=stockroom")
     assert not any(l.for_part_out for l in page.context["page"].object_list)
+
+
+# --- Part-out options and prices for new parts -----------------------------------------------------------------------
+
+FIG_SUBSETS = [{"match_no": 0, "entries": [{"item": {"no": "973", "type": "PART", "name": "Torso"}, "color_id": 11,
+                                            "quantity": 1, "extra_quantity": 0, "is_alternate": False,
+                                            "is_counterpart": False}]}]
+
+
+def _guide(item, market, *, times=20, sold=60, stock=120, avg="0.10", color=11, condition="N"):
+    from django.utils import timezone
+
+    from apps.channels.models import MarketInfo
+
+    now = timezone.now()
+    MarketInfo.objects.create(item=item, color_id=color, condition=condition, kind="sold", market=market, fetched_at=now,
+                              data={"unit_quantity": times, "total_quantity": sold, "qty_avg_price": avg,
+                                    "avg_price": avg})
+    MarketInfo.objects.create(item=item, color_id=color, condition=condition, kind="stock", market=market,
+                              fetched_at=now, data={"unit_quantity": 10, "total_quantity": stock, "qty_avg_price": avg,
+                                                    "avg_price": avg})
+
+
+def test_part_out_into_and_include_options(setup):
+    item = CatalogItem.objects.get(number="10365-1")
+    part_out.store(CatalogItem.objects.get(number="sw0001a"), FIG_SUBSETS)
+    whole = {(i.number, c) for (i, c) in part_out.parts({item: 2})}
+    assert ("sw0001a", 0) in whole and ("973", 11) not in whole
+    figs = {(i.number, c): q for (i, c), q in part_out.parts({item: 2}, figs="figs").items()}
+    assert figs[("973", 11)] == 2 and ("sw0001a", 0) not in figs
+    full = {(i.item_type, i.number, c): q for (i, c), q in part_out.parts(
+        {item: 2}, alternates=True, instructions=True, box=True).items()}
+    assert full[("P", "3024", 5)] == 4  # the alternate
+    assert full[("I", "10365-1", 0)] == 2 and full[("O", "10365-1", 0)] == 2
+
+
+def test_smart_price_steps_up_from_belgium_to_worldwide(setup):
+    from apps.inventory.models import PricingFormula
+
+    formula = PricingFormula.current()
+    formula.market = "BE"
+    formula.save()
+    part = CatalogItem.objects.get(item_type="P", number="3001")
+    assert part_out.price_for(part, 11, "N", "smart") is None  # nothing fetched: the shop fills it in
+    _guide(part, "", avg="0.30", times=50)
+    _guide(part, "eu", avg="0.20", times=8)
+    _guide(part, "BE", avg="0.50", times=1)  # too few sales in Belgium
+    eu = part_out.price_for(part, 11, "N", "smart")
+    assert eu is not None and Decimal("0.15") < eu < Decimal("0.30")  # from the EU average, not Belgium's
+    assert part_out.price_for(part, 11, "N", "stock_qty", decimals=3) == Decimal("0.500")
+    assert part_out.price_for(part, 11, "N", "own") is None
+
+
+def test_fallback_when_there_is_no_smart_price(setup):
+    part = CatalogItem.objects.get(item_type="P", number="3023")
+    _guide(part, "", color=5, avg="4.00", times=0, sold=0, stock=3)  # listed, never sold: no smart price
+    assert part_out.price_for(part, 5, "N", "smart") is None
+    assert part_out.price_for(part, 5, "N", "smart", fallback="stock_avg") == Decimal("4.00")
+
+
+class FakeBL:
+    def __init__(self, answers):
+        self.answers, self.calls = answers, []
+
+    def _call(self, method, path, params=None, label=None):
+        market = params.get("country_code") or params.get("region") or ""
+        self.calls.append((path, market, params["guide_type"]))
+        return self.answers.get(market, {})
+
+
+def test_fetch_prices_goes_up_only_as_far_as_needed(setup, staff):
+    from apps.inventory.models import PricingFormula
+
+    formula = PricingFormula.current()
+    formula.market = "BE"
+    formula.save()
+    po = draft_purchase_from_bsx([BsxRow(item_type="P", number="3001", name="Brick", color_id=11, color_name="Black",
+                                         quantity=10, price=None, cost=None, condition="U", completeness="",
+                                         location="", comments="")], supplier_name="Part-out")
+    po.price_source = "smart"
+    po.save()
+    data = {"unit_quantity": 30, "total_quantity": 90, "qty_avg_price": "0.12", "avg_price": "0.12"}
+    bl = FakeBL({"eu": data})
+    assert part_out.fetch_prices(po, adapter=bl) == (1, 0)
+    assert [m for _p, m, _k in bl.calls] == ["BE", "BE", "eu", "eu"]  # stopped at the EU
+    assert po.lines.get().sell_price is not None
+
+
+def test_part_out_page_saves_the_price_choices(setup, staff):
+    amazon_de = setup[0]
+    batch = StockBatch.objects.get(purchase_line__purchase=amazon_de)
+    part_out.store(CatalogItem.objects.get(number="sw0001a"), FIG_SUBSETS)
+    page = staff.post(reverse("inventory:part_out"), {
+        f"b{batch.pk}": "1", "default_condition": "U", "figs": "all", "box": "1", "price_source": "sold_qty",
+        "price_fallback": "stock_avg", "decimals": "3", "stockroom": "1", "lot_comments": "From 10365"}, follow=True)
+    assert page.templates[0].name != "inventory/part_out.html"
+    po = Purchase.objects.filter(part_out_sources__isnull=False).distinct().get()
+    assert (po.price_source, po.price_fallback, po.new_lots_listed) == ("sold_qty", "stock_avg", False)
+    lines = {l.item.item_type + l.item.number: l for l in po.lines.all()}
+    assert "O10365-1" in lines and lines["P3001"].comments == "From 10365"
+    page = staff.get(reverse("inventory:purchase", args=[po.pk]))
+    assert b"Fetch BrickLink prices" in page.content
+
+
+def test_sets_for_sale_only_show_with_the_switch(setup, staff):
+    page = staff.get(reverse("inventory:part_out"))
+    assert not page.context["batches"] and page.context["counts"]["all"] == 3  # 2 batches + the waiting Bol.com line
+    page = staff.get(reverse("inventory:part_out") + "?show=all")
+    assert len(page.context["batches"]) == 2
+    batch = StockBatch.objects.filter(lot__item__number="10365-1").first()
+    page = staff.get(reverse("inventory:part_out") + f"?batch={batch.pk}")  # picked from its lot page
+    assert [b.pk for b in page.context["batches"]] == [batch.pk]

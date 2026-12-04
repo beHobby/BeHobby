@@ -24,6 +24,21 @@ REGIONS = {"europe", "eu"}
 KINDS = ("sold", "stock", "supersets", "subsets")
 
 
+def ladder(market: str) -> list[str]:
+    """The market and the wider ones above it: Belgium -> European Union -> Europe -> worldwide."""
+    if market == "":
+        return [""]
+    if market == "europe":
+        return ["europe", ""]
+    if market == "eu":
+        return ["eu", "europe", ""]
+    from apps.core.models import Country
+
+    country = Country.objects.filter(code=market).first()
+    in_eu = country.is_eu if country else market in dict(MARKETS)
+    return [market] + (["eu"] if in_eu else []) + ["europe", ""]
+
+
 class MarketUnavailable(Exception):
     pass
 

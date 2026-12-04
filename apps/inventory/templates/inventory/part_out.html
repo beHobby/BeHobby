@@ -11,6 +11,8 @@
   .how fieldset { border:0; margin:0; padding:0; } .how legend { font-weight:700; margin-bottom:6px; } .how label { display:block; margin:4px 0; }
   .bar { position:sticky; bottom:0; display:flex; flex-wrap:wrap; align-items:center; gap:10px; background:var(--card); border:2px solid var(--ink); border-radius:12px; padding:12px 16px; box-shadow:0 -6px 20px rgba(0,0,0,.06); margin-top:14px; }
   .bar .sum { flex:1; min-width:200px; } .bar .sum b { display:block; }
+  .seg { display:inline-flex; border:2px solid var(--ink); border-radius:10px; overflow:hidden; margin:0 0 4px; background:var(--card); }
+  .seg a { padding:8px 16px; font-weight:600; color:var(--ink); text-decoration:none; } .seg a.on { background:var(--ink); color:#fff; }
   h3.sec { margin:18px 0 8px; font-size:18px; font-weight:600; }
 </style>{% endblock %}
 {% block content %}
@@ -19,41 +21,57 @@
 
 {% if open_part_outs %}<div class="card small"><b>Part-outs in progress:</b> {% for p in open_part_outs %}<a href="{% url 'inventory:purchase' p.pk %}">#{{ p.number }} {{ p.description }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
 
-<form method="get" class="search"><input class="field" name="q" value="{{ q }}" placeholder="Set number or name, e.g. 10365" aria-label="Search sets"><button class="btn">Search</button>{% if q %}<a class="btn soft" href="{% url 'inventory:part_out' %}">All sets</a>{% endif %}</form>
-
+<form method="get" class="search"><input class="field" name="q" value="{{ q }}" placeholder="Set number or name, e.g. 10365" aria-label="Search sets">{% if show_all %}<input type="hidden" name="show" value="all">{% endif %}<button class="btn">Search</button>{% if q %}<a class="btn soft" href="{% url 'inventory:part_out' %}{% if show_all %}?show=all{% endif %}">Clear</a>{% endif %}</form>
 <form method="post" id="po">{% csrf_token %}
 <h3 class="sec">1. Pick the sets</h3>
+<div class="seg" role="group" aria-label="Which sets">
+  <a href="?{% if q %}q={{ q|urlencode }}{% endif %}" {% if not show_all %}class="on"{% endif %}>Marked to part out <span class="count">{{ counts.marked }}</span></a>
+  <a href="?show=all{% if q %}&q={{ q|urlencode }}{% endif %}" {% if show_all %}class="on"{% endif %}>All sets, also for sale <span class="count">{{ counts.all }}</span></a></div>
 {% if batches or lines %}<div class="tablecard"><table class="grid">
   <tr><th>Set</th><th>Where</th><th>Bought</th><th class="num">Cost per set <span class="vat">excl. VAT</span></th><th class="num">Available</th><th class="num">Part out</th></tr>
   {% for b in batches %}<tr {% if b.pk in picked_batch %}class="picked"{% endif %}>
     <td class="it"><b>{{ b.lot.item.item_type }} {{ b.lot.item.number }}</b> {{ b.lot.condition|cond }}<span class="nm">{{ b.lot.item.name }}</span></td>
-    <td>{% if b.lot.for_part_out %}<span class="tag new">Part-out stock</span>{% elif b.lot.is_listed %}<span class="tag">For sale</span>{% else %}<span class="tag">Stockroom</span>{% endif %} <a class="small" href="{% url 'inventory:lot' b.lot.pk %}">lot {{ b.lot.pk }}</a></td>
+    <td>{% if b.lot.for_part_out %}<span class="tag po">Part-out stock</span>{% elif b.lot.is_listed %}<span class="tag">For sale</span>{% else %}<span class="tag">Stockroom</span>{% endif %} <a class="small" href="{% url 'inventory:lot' b.lot.pk %}">lot {{ b.lot.pk }}</a></td>
     <td class="small">{% if b.purchase_line %}<a href="{% url 'inventory:purchase' b.purchase_line.purchase_id %}">#{{ b.purchase_line.purchase.number }}</a> {{ b.purchase_line.purchase.supplier|default:"" }}{% else %}<span class="muted">{% if b.moved_from_id %}put aside{% else %}opening stock{% endif %}</span>{% endif %}<br><span class="muted">{{ b.received_at|date:"d/m/Y" }}</span></td>
     <td class="num">{% if b.unit_cost is not None %}{{ b.unit_cost|money }}{% else %}<span class="muted">no cost</span>{% endif %}</td>
     <td class="num">{{ b.quantity_remaining }}</td>
     <td class="num"><input class="qty" type="number" min="0" max="{{ b.quantity_remaining }}" name="b{{ b.pk }}" value="{% if b.pk in picked_batch %}{{ b.quantity_remaining }}{% endif %}" placeholder="0" data-cost="{{ b.unit_cost|default_if_none:'' }}" aria-label="How many to part out"></td></tr>{% endfor %}
   {% for l in lines %}<tr {% if l.pk in picked_line %}class="picked"{% endif %}>
     <td class="it"><b>{{ l.item.item_type }} {{ l.item.number }}</b> {{ l.condition|cond }}<span class="nm">{{ l.item.name }}</span></td>
-    <td><span class="tag warn">Waiting</span>{% if l.for_part_out %} <span class="tag new">To part out</span>{% endif %}</td>
+    <td><span class="tag warn">Waiting</span>{% if l.for_part_out %} <span class="tag po">To part out</span>{% endif %}</td>
     <td class="small"><a href="{% url 'inventory:purchase' l.purchase_id %}#r{{ l.receipt_no }}">#{{ l.purchase.number }}</a> {{ l.purchase.supplier|default:"" }}<br><span class="muted">receipt {{ l.receipt_no }}</span></td>
     <td class="num">{% if l.price_paid is not None %}{{ l.price_paid|money:l.purchase.currency }}{% else %}<span class="muted">share of the invoice</span>{% endif %}</td>
     <td class="num">{{ l.quantity }}</td>
     <td class="num"><input class="qty" type="number" min="0" max="{{ l.quantity }}" name="l{{ l.pk }}" value="{% if l.pk in picked_line %}{{ l.quantity }}{% endif %}" placeholder="0" data-cost="{% if l.purchase.currency == 'EUR' and l.price_paid is not None %}{{ l.price_paid }}{% endif %}" aria-label="How many to part out"></td></tr>{% endfor %}
 </table></div>
 <p class="small muted">Sets still waiting on a purchase go in stock and straight out again, so their cost comes from that purchase.</p>
-{% else %}<div class="card muted" style="text-align:center;padding:24px">{% if q %}No set matches “{{ q }}”.{% else %}No sets in stock or waiting on a purchase.{% endif %}</div>{% endif %}
+{% else %}<div class="card muted" style="text-align:center;padding:24px">{% if q %}No set matches “{{ q }}”{% if not show_all %} in the sets marked to part out{% endif %}.{% elif show_all %}No sets in stock or waiting on a purchase.{% else %}No sets marked to part out. Mark them on their purchase or lot page, or <a href="?show=all">pick from all sets</a>.{% endif %}</div>{% endif %}
 
 <h3 class="sec">2. Choose how</h3>
 <div class="card how">
   <fieldset><legend>Condition of the parts</legend>
     <label><input type="radio" name="default_condition" value="U" checked> Used</label>
     <label><input type="radio" name="default_condition" value="N"> New (sealed sets)</label></fieldset>
-  <fieldset><legend>Minifigs</legend>
-    <label><input type="radio" name="figs" value="whole" checked> Keep them whole</label>
-    <label><input type="radio" name="figs" value="parts"> Part them out too</label></fieldset>
-  <fieldset><legend>Extra pieces</legend>
-    <label><input type="checkbox" name="extras" value="1" checked> Add the spare pieces LEGO puts in the set</label>
-    <label class="small muted" style="margin-top:8px">Description <input class="field" name="description" placeholder="e.g. Part-out 10365 Q4" style="margin-top:4px"></label></fieldset>
+  <fieldset><legend>Part out into</legend>
+    {% for v, label in splits %}<label><input type="radio" name="figs" value="{{ v }}"{% if forloop.first %} checked{% endif %}> {{ label }}</label>{% endfor %}</fieldset>
+  <fieldset><legend>Include</legend>
+    <label><input type="checkbox" name="extras" value="1" checked> Extra pieces (the spares LEGO adds)</label>
+    <label><input type="checkbox" name="counterparts" value="1"> Counterparts</label>
+    <label><input type="checkbox" name="alternates" value="1"> Alternate items</label>
+    <label><input type="checkbox" name="instructions" value="1"> Original instructions</label>
+    <label><input type="checkbox" name="box" value="1"> Original box</label></fieldset>
+</div>
+<div class="card how">
+  <fieldset><legend>Selling price of new parts</legend>
+    <select class="field" name="price_source">{% for v, label in price_sources %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select>
+    <span class="small muted" style="display:block;margin-top:4px">Parts you already stock keep their lot price. BeSync goes from your price guide market up to worldwide (e.g. Belgium → EU → Europe → worldwide).</span></fieldset>
+  <fieldset><legend>If there is still no price</legend>
+    <select class="field" name="price_fallback">{% for v, label in fallbacks %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select>
+    <label class="small" style="margin-top:8px">Round to <select name="decimals"><option value="2">2 decimals</option><option value="3">3 decimals</option></select></label></fieldset>
+  <fieldset><legend>New lots</legend>
+    <label><input type="checkbox" name="stockroom" value="1"{% if stockroom_first %} checked{% endif %}> Keep them in the stockroom until you publish</label>
+    <label class="small muted" style="margin-top:8px">Lot description <input class="field" name="lot_comments" maxlength="500" placeholder="e.g. From set 10365-1, washed" style="margin-top:4px"></label>
+    <label class="small muted" style="margin-top:8px">Purchase name <input class="field" name="description" placeholder="e.g. Part-out 10365 Q4" style="margin-top:4px"></label></fieldset>
 </div>
 
 <div class="bar"><div class="sum"><b id="total">No sets ticked</b><span class="small muted">BeSync gets each set's inventory from BrickLink (once per set, then kept) and shows every part to check. The sets leave stock; delete the part-out before any part is in stock and they come back.</span></div>
