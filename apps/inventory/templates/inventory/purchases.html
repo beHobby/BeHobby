@@ -18,12 +18,12 @@
   <div class="prow head"><span>#</span><span>Description</span><span>Supplier</span><span>Date</span><span class="num">Lines</span><span class="num">Pieces</span><span class="num">Invoice</span><span></span></div>
   {% for p in page %}<a class="prow" href="{% url 'inventory:purchase' p.pk %}">
     <b>#{{ p.number }}</b>
-    <span class="d">{{ p.description|default:"–" }}<span>{% if p.status == "draft" %}<span class="tag warn">Draft</span>{% elif p.status == "posted" %}<span class="tag new">In stock</span>{% elif p.status == "imported" %}<span class="tag">From Bricqer{% if p.bricqer_purchase_no %} #{{ p.bricqer_purchase_no }}{% endif %}</span>{% else %}<span class="tag">{{ p.get_status_display }}</span>{% endif %}{% if p.is_correction %} <span class="tag bad">Correction</span>{% endif %}</span></span>
+    <span class="d">{{ p.description|default:"–" }}<span>{% if p.status == "draft" %}<span class="tag warn">Open</span>{% elif p.status == "partial" %}<span class="tag warn">Partly in stock</span>{% elif p.status == "posted" %}<span class="tag new">In stock</span>{% elif p.status == "imported" %}<span class="tag">From Bricqer{% if p.bricqer_purchase_no %} #{{ p.bricqer_purchase_no }}{% endif %}</span>{% else %}<span class="tag">{{ p.get_status_display }}</span>{% endif %}{% if p.is_correction %} <span class="tag bad">Correction</span>{% endif %}</span></span>
     <span class="sup">{{ p.supplier|default:"–" }}</span>
     <span class="dt small">{{ p.purchase_date|date:"d/m/Y"|default:"–" }}</span>
     <span class="ln num">{{ p.n }}</span><span class="num">{{ p.units|default:0 }}</span>
     <span class="num">{% if p.invoice_total is not None %}€{{ p.invoice_total|floatformat:2 }}{% else %}<span class="muted">–</span>{% endif %}</span><span class="muted">›</span></a>
-  {% empty %}<p class="muted" style="padding:20px;text-align:center">None here.{% if tab == "draft" %} <a href="{% url 'inventory:add' %}">Add stock</a> to start one.{% endif %}</p>{% endfor %}
+  {% empty %}<p class="muted" style="padding:20px;text-align:center">None here.{% if tab == "draft" %} <a href="{% url 'inventory:add' %}">Start a purchase</a>.{% endif %}</p>{% endfor %}
 </div>
 {% if page.paginator.num_pages > 1 %}<div class="pager">
   {% if page.has_previous %}<a class="btn" href="?tab={{ tab }}&q={{ q|urlencode }}&page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}

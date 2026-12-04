@@ -1,0 +1,111 @@
+"""A purchase that arrives in receipts: details editable any time, each receipt in stock on its own."""
+
+from decimal import Decimal
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
+
+from apps.inventory.models import CostAdjustment, InventorySettings, Lot, StockBatch
+from apps.purchasing.models import Purchase
+from apps.purchasing.posting import post_receipt
+from apps.purchasing.tests.test_brickstore import BSX
+
+PART_ONLY = BSX.split(b"<Item><ItemID>10300-1")[0] + b"</Inventory></BrickStoreXML>"
+SET_ONLY = BSX.replace(BSX[BSX.index(b"<Item><ItemID>3001"):BSX.index(b"<Item><ItemID>10300-1")], b"")
+
+
+@pytest.fixture
+def staff(client, django_user_model):
+    user = django_user_model.objects.create_user("yves", password="x", is_staff=True, is_superuser=True)
+    client.force_login(user)
+    return client
+
+
+def _start(staff, **extra):
+    data = {"supplier": "Brick fair", "supplier_order_no": "BL-123", "invoice_no": "F-9", **extra}
+    staff.post(reverse("inventory:add"), data)
+    purchase = Purchase.objects.get()
+    return purchase, reverse("inventory:purchase", args=[purchase.pk])
+
+
+def test_start_empty_then_add_receipts_and_put_them_in_stock_one_by_one(staff, db):
+    purchase, url = _start(staff)
+    assert (purchase.supplier_order_no, purchase.invoice_no, purchase.lines.count()) == ("BL-123", "F-9", 0)
+    assert staff.get(url).status_code == 200
+    staff.post(url, {"action": "receipt", "file": SimpleUploadedFile("a.bsx", PART_ONLY)})
+    staff.post(url, {"action": "receipt", "file": SimpleUploadedFile("b.bsx", SET_ONLY)})
+    assert sorted(purchase.lines.values_list("receipt_no", flat=True)) == [1, 2]
+    page = staff.get(url)
+    assert [r["no"] for r in page.context["receipts"]] == [1, 2]
+
+    staff.post(url, {"action": "post:1", "description": "Fair", "line": []})
+    purchase.refresh_from_db()
+    assert purchase.status == Purchase.Status.PARTIAL and Lot.objects.count() == 1
+    assert purchase.description == "Fair"
+
+    staff.post(url, {"action": "post:2", "description": "Fair", "line": []})
+    purchase.refresh_from_db()
+    assert purchase.status == Purchase.Status.POSTED and Lot.objects.count() == 2
+
+
+def test_late_delivery_reopens_a_purchase_in_stock(staff, db):
+    purchase, url = _start(staff)
+    staff.post(url, {"action": "receipt", "file": SimpleUploadedFile("a.bsx", PART_ONLY)})
+    staff.post(url, {"action": "post:1"})
+    staff.post(url, {"action": "receipt", "file": SimpleUploadedFile("b.bsx", SET_ONLY)})
+    purchase.refresh_from_db()
+    assert purchase.status == Purchase.Status.PARTIAL
+    staff.post(url, {"action": "delete"})
+    assert Purchase.objects.exists()  # part is in stock: can't be deleted
+    staff.post(url, {"action": "dropreceipt:2"})
+    assert list(purchase.lines.values_list("receipt_no", flat=True)) == [1]
+
+
+def test_invoice_is_spread_over_what_is_left_for_later_receipts(db):
+    from apps.purchasing.brickstore import (
+        add_receipt,
+        draft_purchase_from_bsx,
+        parse_bsx,
+    )
+
+    no_cost = lambda data: data.replace(b"<Cost>0.02</Cost>", b"").replace(b"<Cost>120</Cost>", b"")
+    purchase = draft_purchase_from_bsx(parse_bsx(PART_ONLY), invoice_total=Decimal("250.00"))  # part costs 0.02
+    add_receipt(purchase, parse_bsx(no_cost(SET_ONLY)))
+    post_receipt(purchase, 1)
+    post_receipt(purchase, 2)  # the sets get what is left: 250 - 50 x 0.02 = 249
+    purchase.refresh_from_db()
+    assert purchase.status == Purchase.Status.POSTED
+    total = sum(b.unit_cost * b.quantity_received for b in StockBatch.objects.filter(purchase_line__purchase=purchase))
+    assert abs(total - Decimal(250)) < Decimal("0.01")
+    assert StockBatch.objects.get(lot__item__number="10300-1").unit_cost == Decimal("124.5")
+
+
+def test_new_invoice_total_after_stock_needs_a_reason_and_is_logged(staff, db):
+    purchase, url = _start(staff, invoice_total="")
+    staff.post(url, {"action": "receipt", "file": SimpleUploadedFile("a.bsx", BSX)})
+    staff.post(url, {"action": "post:1"})  # costs from the file: 50 x 0.02 + 2 x 120 = 241
+    base = {"action": "save", "supplier": "Brick fair", "invoice_no": "F-10", "invoice_total": "300"}
+    staff.post(url, base)
+    purchase.refresh_from_db()
+    assert purchase.invoice_no == "F-10" and purchase.invoice_total is None  # no reason: total unchanged
+    staff.post(url, {**base, "total_reason": "Shipping was on a second invoice"})
+    purchase.refresh_from_db()
+    assert purchase.invoice_total == Decimal(300)
+    assert CostAdjustment.objects.filter(reason="Shipping was on a second invoice").count() == 2
+    total = sum(b.unit_cost * b.quantity_received for b in StockBatch.objects.filter(purchase_line__purchase=purchase))
+    assert abs(total - Decimal(300)) < Decimal("0.01")
+
+
+def test_stockroom_until_publish(staff, db):
+    settings = InventorySettings.current()
+    settings.new_lots_listed = False
+    settings.save()
+    _, url = _start(staff)
+    staff.post(url, {"action": "receipt", "file": SimpleUploadedFile("a.bsx", BSX)})
+    staff.post(url, {"action": "post:1"})
+    assert not Lot.objects.filter(is_listed=True).exists()
+    assert staff.get(url).context["receipts"][0]["stockroom"] == 2
+    staff.post(url, {"action": "publish:1"})
+    assert Lot.objects.filter(is_listed=True).count() == 2
+    assert staff.get(url).context["receipts"][0]["stockroom"] == 0

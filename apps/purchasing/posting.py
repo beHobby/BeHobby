@@ -1,6 +1,7 @@
 """Posting a purchase: its lines become stock batches with their unit cost.
 
-A draft purchase changes nothing in stock. Posting checks that every line has a cost (or
+A purchase arrives in receipts (deliveries): each receipt goes in stock on its own, and the
+purchase is Partly in stock until the last one is in. Lines not in stock change nothing in stock. Posting checks that every line has a cost (or
 spreads the invoice total by selling price), then gives each line a StockBatch in the lot
 for that item + colour + condition + completeness: the existing active lot if there is
 one (its price stays), else a new lot at the line's selling price. Sales then use the
@@ -22,7 +23,7 @@ from apps.inventory.models import (
     StockMovement,
 )
 
-from .allocation import allocate, reconcile
+from .allocation import allocate
 from .models import Purchase, PurchaseLine
 
 
@@ -53,12 +54,24 @@ def _market_values(lines) -> dict:
     return out
 
 
+def _posted_cost(purchase: Purchase) -> Decimal:
+    return sum((b.unit_cost * b.quantity_received for b in
+                StockBatch.objects.filter(purchase_line__purchase=purchase, purchase_line__included=True)), Decimal(0))
+
+
 def allocate_by_price(purchase: Purchase) -> None:
-    """Spread the invoice total over the included lines, the way Settings › Inventory says: by selling price
-    (the default), by market value (BrickLink 6-month average, else the selling price) or equally per piece."""
+    """Spread the invoice total over the included lines not in stock yet, the way Settings › Inventory says: by
+    selling price (the default), by market value (BrickLink 6-month average, else the selling price) or equally
+    per piece. Receipts already in stock keep their cost: only what is left of the invoice is spread."""
     if purchase.invoice_total is None:
         raise PostingError("Enter the invoice total first")
-    lines = list(purchase.lines.filter(included=True).select_related("item", "color"))
+    lines = list(purchase.lines.filter(included=True, stock_batch__isnull=True).select_related("item", "color"))
+    if not lines:
+        raise PostingError("Every line is in stock already")
+    left = purchase.invoice_total - _posted_cost(purchase)
+    if left < 0:
+        raise PostingError(f"The receipts in stock already cost €{purchase.invoice_total - left:.2f}, "
+                           f"more than the invoice (€{purchase.invoice_total:.2f})")
     how = InventorySettings.current().cost_spread
     market = _market_values(lines) if how == InventorySettings.CostSpread.GUIDE else {}
     weights = []
@@ -75,32 +88,50 @@ def allocate_by_price(purchase: Purchase) -> None:
         if price is None:
             raise PostingError(f"{line.item} {line.color}: no selling price to spread the invoice by")
         weights.append(price)
-    costs = allocate(purchase.invoice_total, weights, [l.quantity for l in lines])
+    costs = allocate(left, weights, [l.quantity for l in lines])
     for line, cost in zip(lines, costs):
         line.unit_cost = cost
         line.save(update_fields=["unit_cost", "updated_at"])
 
 
-@transaction.atomic
 def post_purchase(purchase: Purchase, user=None) -> list[Lot]:
+    """Put every receipt not in stock yet in stock."""
+    return post_receipt(purchase, None, user=user)
+
+
+@transaction.atomic
+def post_receipt(purchase: Purchase, receipt_no: int | None, user=None) -> list[Lot]:
+    """Put one receipt in stock (None: every receipt not in stock yet).
+
+    Lines without a cost get their share of the invoice first (spread over all lines not in stock, so a later
+    receipt keeps its share). With an invoice total, the costs may never add up to more than the invoice, and
+    must match it once every line has a cost."""
     purchase = Purchase.objects.select_for_update().get(pk=purchase.pk)
-    if purchase.status != Purchase.Status.DRAFT:
-        raise PostingError(f"Purchase #{purchase.number} is {purchase.get_status_display()}, only drafts can be posted")
-    lines = list(purchase.lines.filter(included=True).select_related("item", "color"))
+    if not purchase.is_open:
+        raise PostingError(f"Purchase #{purchase.number} is {purchase.get_status_display()}: nothing left to put in stock")
+    waiting = purchase.lines.filter(included=True, stock_batch__isnull=True)
+    scope = waiting if receipt_no is None else waiting.filter(receipt_no=receipt_no)
+    lines = list(scope.select_related("item", "color"))
     if not lines:
-        raise PostingError("The purchase has no lines")
+        raise PostingError("Nothing to put in stock: no included lines waiting"
+                           + (f" in receipt {receipt_no}" if receipt_no is not None else ""))
     if any(l.unit_cost is None for l in lines):
         if purchase.invoice_total is None:
             missing = ", ".join(f"{l.item.item_type}{l.item.number}" for l in lines if l.unit_cost is None)[:300]
             raise PostingError(f"No cost for: {missing}. Fill in the costs, or enter the invoice total.")
         allocate_by_price(purchase)
-        lines = list(purchase.lines.filter(included=True).select_related("item", "color"))
+        lines = list(scope.select_related("item", "color"))
     if purchase.invoice_total is not None:
-        units = sum(l.quantity for l in lines)
-        diff = reconcile(purchase.invoice_total, [l.unit_cost for l in lines], [l.quantity for l in lines])
-        if abs(diff) > Decimal("0.01") + Decimal("0.00005") * units:
-            raise PostingError(f"The lines add up to {purchase.invoice_total - diff:.2f}, "
-                               f"the invoice says {purchase.invoice_total:.2f}")
+        waiting_lines = list(waiting)
+        costed = [l for l in waiting_lines if l.unit_cost is not None]
+        total = _posted_cost(purchase) + sum((l.unit_cost * l.quantity for l in costed), Decimal(0))
+        units = sum(l.quantity for l in purchase.lines.filter(included=True))
+        slack = Decimal("0.01") + Decimal("0.00005") * units
+        if len(costed) == len(waiting_lines):
+            if abs(purchase.invoice_total - total) > slack:
+                raise PostingError(f"The lines add up to {total:.2f}, the invoice says {purchase.invoice_total:.2f}")
+        elif total > purchase.invoice_total + slack:
+            raise PostingError(f"The lines already add up to {total:.2f}, more than the invoice ({purchase.invoice_total:.2f})")
 
     now = timezone.now()
     reference = f"purchase:{purchase.number}"
@@ -142,7 +173,9 @@ def post_purchase(purchase: Purchase, user=None) -> list[Lot]:
         )
         touched[lot.pk] = lot
 
-    purchase.status, purchase.posted_at = Purchase.Status.POSTED, now
+    done = not purchase.lines.filter(included=True, stock_batch__isnull=True).exists()
+    purchase.status = Purchase.Status.POSTED if done else Purchase.Status.PARTIAL
+    purchase.posted_at = purchase.posted_at or now
     purchase.save(update_fields=["status", "posted_at", "updated_at"])
 
     from apps.channels.outbox import (
@@ -161,3 +194,22 @@ def post_purchase(purchase: Purchase, user=None) -> list[Lot]:
     for lot in touched.values():
         queue_lot(lot)
     return list(touched.values())
+
+
+def stockroom_lots(purchase: Purchase, receipt_no: int):
+    """Lots that got stock from this receipt and are still in the stockroom (held back from every channel)."""
+    return Lot.objects.filter(batches__purchase_line__purchase=purchase, batches__purchase_line__receipt_no=receipt_no,
+                              is_listed=False, status=Lot.Status.ACTIVE).distinct()
+
+
+@transaction.atomic
+def publish_receipt(purchase: Purchase, receipt_no: int) -> int:
+    """Put the lots of a receipt that wait in the stockroom on sale. Returns how many lots."""
+    from apps.channels.outbox import queue_lot
+
+    lots = list(stockroom_lots(purchase, receipt_no))
+    for lot in lots:
+        lot.is_listed = True
+        lot.save(update_fields=["is_listed", "updated_at"])
+        queue_lot(lot)
+    return len(lots)
