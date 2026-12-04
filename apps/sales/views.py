@@ -1,5 +1,6 @@
 import json
 from datetime import datetime
+from decimal import Decimal
 from django.contrib import messages
 from django.db.models import Count, Q, Sum
 from django.contrib.admin.views.decorators import staff_member_required
@@ -178,6 +179,15 @@ def audit(request, pk, location_pk):
     return render(request, "sales/audit.html", {"session": session, "location": location, "rows": rows})
 
 
+def _vat_context() -> dict:
+    from apps.core import vat as vat_rules
+    from apps.core.models import Country
+
+    countries = sorted(Country.objects.all(), key=lambda c: (not c.is_eu, c.name))
+    return {"countries": countries, "eu_count": sum(1 for c in countries if c.is_eu), "oss": vat_rules.oss_sales(),
+            "own_rate": vat_rules.rate(), "home": vat_rules.home_country()}
+
+
 def _setting_number(raw, what, low, high, whole=False):
     from decimal import Decimal, InvalidOperation
 
@@ -228,6 +238,41 @@ def picker_settings(request):
             shop.save()
             messages.success(request, "Shop saved.")
         return redirect(reverse("sales:settings") + "#shop")
+    if request.method == "POST" and request.POST.get("action") == "oss":
+        from apps.core import vat as vat_rules
+
+        shop.oss_registered = request.POST.get("oss_registered") == "1"
+        shop.save(update_fields=["oss_registered", "updated_at"])
+        if request.POST.get("update_rates"):
+            n = vat_rules.update_rates(shop.oss_registered)
+            messages.success(request, f"Saved. Tax rates updated for {'OSS' if shop.oss_registered else 'no OSS'}: "
+                                      f"{n} countr{'y' if n == 1 else 'ies'} changed.")
+        else:
+            messages.success(request, "Saved.")
+        return redirect(reverse("sales:settings") + "#vat")
+    if request.method == "POST" and request.POST.get("action") == "vat_countries":
+        from apps.core.models import Country
+
+        errors, changed = [], 0
+        for c in Country.objects.all():
+            if f"rate_{c.code}" not in request.POST:
+                continue
+            raw = request.POST.get(f"rate_{c.code}", "").strip()
+            try:
+                rate = None if raw == "" else _setting_number(raw, f"{c.name} VAT", 0, 50)
+            except ValueError as exc:
+                errors.append(str(exc))
+                continue
+            new = (rate, request.POST.get(f"ms_{c.code}") == "1", request.POST.get(f"label_{c.code}", "").strip()[:100])
+            if (None if c.vat_rate is None else Decimal(c.vat_rate), c.margin_scheme, c.label_name) != new:
+                c.vat_rate, c.margin_scheme, c.label_name = new
+                c.save(update_fields=["vat_rate", "margin_scheme", "label_name"])
+                changed += 1
+        if errors:
+            messages.warning(request, "Not saved: " + "; ".join(errors))
+        messages.success(request, f"Country VAT rates saved: {changed} changed." if changed
+                         else "Country VAT rates: nothing changed.")
+        return redirect(reverse("sales:settings") + "#vat")
     if request.method == "POST" and request.POST.get("action") == "inventory":
         p = request.POST
         if p.get("location_strategy") in InventorySettings.LocationStrategy.values:
@@ -297,6 +342,7 @@ def picker_settings(request):
         "markets": MARKETS, "marketplaces": channel_pricing.percentages(), "shop": shop, "inv": inv,
         "location_strategies": InventorySettings.LocationStrategy.choices, "new_lot_prices": InventorySettings.NewLotPrice.choices,
         "cost_spreads": InventorySettings.CostSpread.choices, "formula": PricingFormula.current(),
+        **_vat_context(),
         "low_rules": [list(r) for r in low_stock_rules(inv)] + [[None, None, None, None]],
         "next": request.GET.get("next", "")})
 

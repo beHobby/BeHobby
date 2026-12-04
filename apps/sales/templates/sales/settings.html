@@ -20,6 +20,14 @@
   .opts { display:flex; flex-direction:column; gap:8px; }
   .opt { display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:2px solid var(--line); border-radius:var(--brick-sm); background:#fff; cursor:pointer; }
   .opt input { margin-top:4px; }
+  .ossbar .bar { height:14px; border:2px solid var(--ink); border-radius:8px; background:#fff; overflow:hidden; margin:8px 0 4px; }
+  .ossbar .bar span { display:block; height:100%; background:var(--ok, #2e9d5b); } .ossbar .bar span.warn { background:var(--yellow); } .ossbar .bar span.bad { background:var(--bad, #E63B2E); }
+  .tablewrap { overflow-x:auto; } table.vatt { width:100%; border-collapse:collapse; font-size:14px; }
+  table.vatt th { text-align:left; font-size:12px; color:var(--muted); font-weight:600; padding:6px 8px; border-bottom:2px solid var(--line); }
+  table.vatt td { padding:5px 8px; border-bottom:1px solid var(--line); } table.vatt .num { text-align:right; }
+  table.vatt tr.sep td { border-top:3px solid var(--line); } table.vatt .pct input { width:70px; margin:0; } table.vatt input.lbl { font:inherit; padding:6px 8px; border:2px solid #CFC9BA; border-radius:8px; width:100%; min-width:140px; }
+  .cc { display:inline-block; min-width:30px; text-align:center; font-family:var(--title); font-weight:700; font-size:12px; color:#fff; background:var(--ink); border-radius:6px; padding:3px 5px; margin-right:6px; }
+  .ms { display:flex; gap:6px; align-items:center; font-size:13px; }
   table.rules { border-collapse:collapse; margin:8px 0 4px; } table.rules th { font-size:12px; color:var(--muted); text-align:left; padding:2px 10px 4px 0; font-weight:600; }
   table.rules td { padding:3px 10px 3px 0; }
   .rmrule { border:0; background:none; font-size:22px; line-height:1; color:var(--muted); cursor:pointer; padding:4px 8px; border-radius:8px; } .rmrule:hover { background:#FDECEA; color:var(--bad, #c0392b); } table.rules .pct input { width:70px; margin:0; } .opt b { display:block; } .opt small { display:block; color:var(--muted); font-size:13px; margin-top:2px; }
@@ -140,6 +148,38 @@
   </div>
 </form>
 </section>
+<section class="tab" id="tab-vat" hidden>
+<div class="card two">
+  <div><h2>EU One-Stop Shop</h2><p class="small muted">Selling to consumers in other EU countries for more than €10,000 a year (all countries together) means charging their own VAT, declared through the One-Stop Shop (OSS).</p></div>
+  <div>
+    <div class="ossbar"><div class="t"><b>{{ oss.year }}: €{{ oss.total|floatformat:"0g" }}</b> of €10,000 to other EU countries <span class="muted small">excl. VAT</span></div>
+      <div class="bar"><span style="width:{% if oss.pct > 100 %}100{% else %}{{ oss.pct|floatformat:0 }}{% endif %}%" class="{% if oss.pct >= 100 %}bad{% elif oss.pct >= 80 %}warn{% endif %}"></span></div>
+      {% if oss.by_country %}<p class="small muted">{% for code, amount in oss.by_country|slice:":8" %}{{ code }} €{{ amount|floatformat:"0g" }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+      <p class="small muted">Status warns from 80%. Orders to business buyers with a VAT number would not count, but BeSync can't tell them apart yet, so this errs on the safe side.</p></div>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="oss">
+      <label class="opt"><input type="checkbox" name="oss_registered" value="1" {% if shop.oss_registered %}checked{% endif %}>
+        <span><b>My shop is registered for OSS</b><small>On: buyers in other EU countries pay their country's VAT. Off: everyone in the EU pays {{ own_rate|floatformat:"-2" }}% ({{ home }}).</small></span></label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><button class="btn primary">Save</button>
+        <button class="btn soft" name="update_rates" value="1" onclick="return confirm('Set the VAT % of every country below for {% if shop.oss_registered %}OSS (each EU country its own rate){% else %}no OSS (every EU country {{ own_rate|floatformat:'-2' }}%){% endif %}? Countries outside the EU get 0%.')">Update tax rates</button></div>
+      <p class="small muted">"Update tax rates" fills in the VAT % below for your choice: each EU country its own standard rate with OSS, or {{ own_rate|floatformat:"-2" }}% everywhere in the EU without; 0% outside the EU. <a href="https://vat-one-stop-shop.ec.europa.eu/index_en" target="_blank" rel="noopener">About the One-Stop Shop ↗</a></p>
+    </form>
+  </div>
+</div>
+<form method="post" class="card" id="vat-countries">{% csrf_token %}<input type="hidden" name="action" value="vat_countries">
+  <h2 style="margin-top:0">Country VAT rates</h2>
+  <p class="small muted">The VAT % buyers in each country pay, whether the margin scheme applies there (used goods), and the country name printed on address labels. Standard rate = the country's own rate, for reference. Postcodes outside the EU VAT area (Canary Islands, French overseas departments…) never pay EU VAT.</p>
+  <div class="tablewrap"><table class="vatt">
+    <tr><th>Country</th><th class="num">Standard</th><th>Margin scheme</th><th>VAT %</th><th>Name on labels</th></tr>
+    {% for c in countries %}<tr{% if not c.is_eu and forloop.counter0 == eu_count %} class="sep"{% endif %}><td><span class="cc">{{ c.code }}</span> {{ c.name }}{% if c.code == home %} <span class="muted small">(you)</span>{% endif %}</td>
+      <td class="num muted">{% if c.is_eu %}{{ c.standard_vat_rate|floatformat:"-1" }}%{% else %}–{% endif %}</td>
+      <td><label class="ms"><input type="checkbox" name="ms_{{ c.code }}" value="1" {% if c.margin_scheme %}checked{% endif %}> {% if c.margin_scheme %}On{% else %}Off{% endif %}</label></td>
+      <td><span class="pct"><input type="text" inputmode="decimal" name="rate_{{ c.code }}" value="{{ c.vat_rate|floatformat:'-2' }}" placeholder="{{ own_rate|floatformat:'-2' }}" aria-label="VAT % {{ c.name }}"><span>%</span></span></td>
+      <td><input type="text" class="lbl" name="label_{{ c.code }}" value="{{ c.label_name }}" placeholder="{{ c.name }}" maxlength="100" aria-label="Name on labels {{ c.name }}"></td></tr>{% endfor %}
+  </table></div>
+  <button class="btn primary" style="margin-top:10px">Save country VAT rates</button>
+  <p class="small muted">An empty VAT % = your own rate ({{ own_rate|floatformat:"-2" }}%). Profit and invoices still use {{ own_rate|floatformat:"-2" }}% for now; the per-country rate is used once invoices and OSS are switched on.</p>
+</form>
+</section>
 <section class="tab" id="tab-marketplace-pricing" hidden>
 
 <form method="post" class="card two" id="marketplace-pricing">{% csrf_token %}<input type="hidden" name="action" value="marketplace_pricing">
@@ -168,7 +208,7 @@
     add.addEventListener("click", () => { const r = blank.cloneNode(true); table.querySelector("tbody").appendChild(r); r.querySelector("input").focus(); });
   })();
   (function () {
-    const tabs = ["prefs", "shop", "inventory", "marketplace-pricing"];
+    const tabs = ["prefs", "shop", "inventory", "vat", "marketplace-pricing"];
     function show(name) {
       if (!tabs.includes(name)) name = "prefs";
       tabs.forEach(t => {
