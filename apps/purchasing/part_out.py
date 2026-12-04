@@ -1,0 +1,338 @@
+"""Part-outs: take sets apart, from one purchase or many, and bring their parts in as a purchase of their own.
+
+Sets can come from stock (any purchase, each with its own cost) or still wait on an open purchase (they go in stock
+and straight out again). The sets leave stock with a PART_OUT movement and are remembered as PartOutSource rows.
+The part-out purchase's goods total is what the sets cost, so the usual cost spread (by selling price by default)
+gives every part its fair share; pieces from several sets end up in the same bins, so they get one cost per part.
+The parts list comes from BrickLink's set inventory (subsets), kept in CatalogInventory so a set costs one call once.
+"""
+
+from __future__ import annotations
+
+from collections import OrderedDict
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+from django.db import transaction
+from django.db.models import Max, Q
+
+from apps.catalog.models import CatalogInventory, CatalogItem, Color, ItemType
+from apps.inventory.models import StockBatch, StockMovement
+
+from .models import PartOutSource, Purchase, PurchaseLine
+from .table_import import SheetRow
+
+PARTABLE = (ItemType.SET, ItemType.MINIFIG, ItemType.GEAR)
+
+
+class PartOutError(Exception):
+    pass
+
+
+@dataclass
+class Pick:
+    """A set to part out: `quantity` from a stock batch or from a line still waiting on a purchase."""
+
+    quantity: int
+    batch: StockBatch | None = None
+    line: PurchaseLine | None = None
+
+    @property
+    def item(self):
+        return self.batch.lot.item if self.batch else self.line.item
+
+
+# --- What can be parted out ----------------------------------------------------------------------------------------
+
+def in_stock(query: str = ""):
+    """Set batches with units left, oldest first, with their lot, item and purchase."""
+    qs = (StockBatch.objects.filter(quantity_remaining__gt=0, lot__item__item_type__in=PARTABLE)
+          .select_related("lot__item", "lot__color", "purchase_line__purchase__supplier")
+          .order_by("lot__item__number", "received_at", "id"))
+    return _search(qs, query, "lot__item")
+
+
+def waiting(query: str = ""):
+    """Set lines on open purchases that are not in stock yet."""
+    qs = (PurchaseLine.objects.filter(stock_batch__isnull=True, included=True, item__item_type__in=PARTABLE,
+                                      purchase__status__in=[Purchase.Status.DRAFT, Purchase.Status.PARTIAL])
+          .select_related("item", "purchase__supplier").order_by("item__number", "purchase__number", "id"))
+    return _search(qs, query, "item")
+
+
+def _search(qs, query, item):
+    for word in (query or "").split():
+        qs = qs.filter(Q(**{f"{item}__number__icontains": word}) | Q(**{f"{item}__name__icontains": word}))
+    return qs
+
+
+# --- Set inventories -----------------------------------------------------------------------------------------------
+
+def inventory(item: CatalogItem, adapter=None) -> list[CatalogInventory]:
+    """What the set (or minifig) contains, from the cache or BrickLink (one call, then kept)."""
+    rows = list(item.contents.select_related("child", "color"))
+    if rows:
+        return rows
+    from apps.channels import market
+
+    try:
+        info = market.refresh(item, 0, "", adapter=adapter, kinds=("subsets",))
+    except market.MarketUnavailable as exc:
+        raise PartOutError(str(exc)) from None
+    except Exception as exc:  # noqa: BLE001 - any API failure
+        raise PartOutError(f"BrickLink did not give the inventory of {item.item_type} {item.number}: {exc}") from None
+    store(item, info["subsets"].data if "subsets" in info else [])
+    rows = list(item.contents.select_related("child", "color"))
+    if not rows:
+        raise PartOutError(f"BrickLink has no inventory for {item.item_type} {item.number}")
+    return rows
+
+
+def store(item: CatalogItem, data) -> int:
+    """Keep a BrickLink subsets answer as CatalogInventory rows (alternates and counterparts are kept but marked)."""
+    from django.utils import timezone
+
+    from apps.channels.market import BL_TYPE_LETTER
+
+    totals: dict = OrderedDict()
+    for group in data or []:
+        for entry in group.get("entries", []):
+            info = entry.get("item") or {}
+            letter = BL_TYPE_LETTER.get(info.get("type", ""), "")
+            if not letter or not info.get("no"):
+                continue
+            color_id = int(entry.get("color_id") or 0) if letter == ItemType.PART else 0
+            flags = (bool(entry.get("is_counterpart")), bool(entry.get("is_alternate")))
+            for extra, qty in ((False, int(entry.get("quantity") or 0)), (True, int(entry.get("extra_quantity") or 0))):
+                if qty:
+                    key = (letter, info["no"], color_id, extra) + flags
+                    name = totals.get(key, (0, ""))[1] or info.get("name", "")
+                    totals[key] = (totals.get(key, (0, ""))[0] + qty, name)
+    now = timezone.now()
+    item.contents.all().delete()
+    colors = set(Color.objects.values_list("pk", flat=True))
+    for (letter, number, color_id, extra, counterpart, alternate), (qty, name) in totals.items():
+        import html
+
+        child = CatalogItem.objects.get_or_create(item_type=letter, number=number,
+                                                  defaults={"name": html.unescape(name)[:300]})[0]
+        if color_id not in colors:
+            Color.objects.create(id=color_id, name=f"Colour {color_id}")
+            colors.add(color_id)
+        CatalogInventory.objects.create(parent=item, child=child, color_id=color_id, quantity=qty, is_extra=extra,
+                                        is_counterpart=counterpart, is_alternate=alternate, fetched_at=now)
+    return len(totals)
+
+
+def parts(sets: dict, *, figs: str = "whole", extras: bool = True, adapter=None) -> "OrderedDict":
+    """{(item, color_id): quantity} for {set item: number of sets}. figs: 'whole' keeps minifigs as they are,
+    'parts' takes them apart too. Counterparts and alternates are left out."""
+    out: OrderedDict = OrderedDict()
+
+    def add(item, times, depth=0):
+        for row in inventory(item, adapter=adapter):
+            if row.is_counterpart or row.is_alternate or (row.is_extra and not extras):
+                continue
+            qty = row.quantity * times
+            if row.child.item_type == ItemType.MINIFIG and figs == "parts" and depth == 0:
+                add(row.child, qty, depth + 1)
+                continue
+            key = (row.child, row.color_id)
+            out[key] = out.get(key, 0) + qty
+
+    for item, times in sets.items():
+        add(item, times)
+    return out
+
+
+def known_prices(found: dict, condition: str) -> dict:
+    """{(item_id, color_id): price} for parts you have no lot of yet, from BrickLink sold averages already fetched
+    (no API calls). Parts you stock keep their lot price."""
+    from apps.channels.models import MarketInfo
+    from apps.inventory.models import Lot
+
+    items = {i.pk for (i, _c) in found}
+    have = set(Lot.objects.filter(item_id__in=items, condition=condition, status=Lot.Status.ACTIVE, for_part_out=False)
+               .values_list("item_id", "color_id"))
+    out = {}
+    for r in MarketInfo.objects.filter(kind="sold", item_id__in=items, condition=condition).values(
+            "item_id", "color_id", "data"):
+        key = (r["item_id"], r["color_id"])
+        avg = (r["data"] or {}).get("qty_avg_price")
+        if key not in have and key not in out and avg not in (None, "", 0, "0"):
+            out[key] = Decimal(str(avg)).quantize(Decimal("0.01"))
+    return out
+
+
+def sheet_rows(found: dict, condition: str) -> list[SheetRow]:
+    """The parts as sheet rows for the check page (no price paid: the goods total is spread over them). New parts
+    get BrickLink's sold average as selling price when it was fetched before."""
+    prices = known_prices(found, condition)
+    rows = []
+    ordered = sorted(found.items(), key=lambda kv: (kv[0][0].item_type != ItemType.MINIFIG, -kv[1], kv[0][0].number))
+    for n, ((item, color_id), qty) in enumerate(ordered, start=1):
+        rows.append(SheetRow(line=n, values={
+            "type": item.item_type, "number": item.number, "name": item.name or "",
+            "color": str(color_id) if item.item_type == ItemType.PART else "", "condition": condition,
+            "quantity": str(qty), "price": str(prices.get((item.pk, color_id), "")),
+        }))
+    return rows
+
+
+# --- Taking the sets out -------------------------------------------------------------------------------------------
+
+def _post_waiting(line: PurchaseLine, quantity: int, user=None) -> StockBatch:
+    """A set still waiting on its purchase goes in stock (as a receipt of its own) so it can leave again."""
+    from .posting import post_receipt
+
+    purchase = line.purchase
+    if quantity > line.quantity:
+        raise PartOutError(f"Purchase #{purchase.number} has {line.quantity} x {line.item.number}, not {quantity}")
+    receipt = (purchase.lines.aggregate(n=Max("receipt_no"))["n"] or 0) + 1
+    if quantity < line.quantity:  # the rest keeps waiting on its own receipt
+        line.quantity -= quantity
+        line.save(update_fields=["quantity"])
+        line.pk = None
+        line.quantity = quantity
+    line.receipt_no = receipt
+    if line.sell_price is None:
+        from apps.inventory.models import Lot
+
+        lot = Lot.objects.filter(item=line.item, color=line.color, condition=line.condition,
+                                 completeness=line.completeness).first()
+        line.sell_price = lot.price if lot else Decimal("0.01")  # goes straight out again; never sold at this price
+    line.save()
+    try:
+        post_receipt(purchase, receipt, user=user)
+    except Exception as exc:  # PostingError and friends: say which purchase blocks it
+        raise PartOutError(f"Purchase #{purchase.number}: {exc}") from None
+    return StockBatch.objects.get(purchase_line=line)
+
+
+@transaction.atomic
+def start(picks: list[Pick], *, description: str = "", user=None) -> Purchase:
+    """Take the picked sets out of stock and open the part-out purchase (no lines yet: the parts come as a receipt).
+    Its goods total is what the sets cost (EUR, excl. VAT)."""
+    picks = [p for p in picks if p.quantity > 0]
+    if not picks:
+        raise PartOutError("Tick at least one set to part out")
+    number = (Purchase.objects.select_for_update().aggregate(n=Max("number"))["n"] or 0) + 1
+    counts: OrderedDict = OrderedDict()
+    for p in picks:
+        counts[p.item] = counts.get(p.item, 0) + p.quantity
+    label = ", ".join(f"{n} x {i.number}" for i, n in counts.items())
+    purchase = Purchase.objects.create(
+        number=number, description=(description or f"Part-out {label}")[:300], purchase_date=date.today(),
+        currency="EUR", status=Purchase.Status.DRAFT, allocation_method=Purchase.AllocationMethod.MANUAL)
+    total, unknown = Decimal(0), []
+    for p in picks:
+        batch = p.batch if p.batch else _post_waiting(p.line, p.quantity, user=user)
+        batch = StockBatch.objects.select_for_update().select_related("lot__item").get(pk=batch.pk)
+        if p.quantity > batch.quantity_remaining:
+            raise PartOutError(f"{batch.lot.item.number}: {p.quantity} wanted, {batch.quantity_remaining} left in stock")
+        batch.quantity_remaining -= p.quantity
+        batch.save(update_fields=["quantity_remaining", "updated_at"])
+        StockMovement.objects.create(lot=batch.lot, batch=batch, kind=StockMovement.Kind.PART_OUT,
+                                     quantity=-p.quantity, unit_cost=batch.unit_cost,
+                                     reference=f"purchase:{number}", user=user, reason="Parted out")
+        PartOutSource.objects.create(purchase=purchase, batch=batch, quantity=p.quantity, unit_cost=batch.unit_cost)
+        if batch.unit_cost is None:
+            unknown.append(batch.lot.item.number)
+        else:
+            total += batch.unit_cost * p.quantity
+        _queue(batch.lot)
+    purchase.invoice_total = None if unknown else total.quantize(Decimal("0.01"))
+    purchase.notes = "Sets parted out:\n" + "\n".join(_source_note(s) for s in purchase.part_out_sources.all())
+    if unknown:
+        purchase.notes += "\nNo cost known for " + ", ".join(unknown) + ": enter the goods total yourself."
+    purchase.save(update_fields=["invoice_total", "notes", "updated_at"])
+    return purchase
+
+
+def origin_line(batch: StockBatch):
+    """The purchase line a batch came from, also through moves between lots."""
+    seen = 0
+    while batch is not None and batch.purchase_line_id is None and batch.moved_from_id and seen < 20:
+        batch, seen = batch.moved_from, seen + 1
+    return batch.purchase_line if batch is not None else None
+
+
+def _source_note(s: PartOutSource) -> str:
+    line = origin_line(s.batch)
+    where = f"purchase #{line.purchase.number}" + (f" ({line.purchase.supplier})" if line.purchase.supplier else "") \
+        if line else "opening stock"
+    cost = f"€{s.unit_cost:.2f}" if s.unit_cost is not None else "no cost"
+    return f"{s.quantity} x {s.batch.lot.item.number} from {where} at {cost} each"
+
+
+def _queue(lot):
+    from apps.channels.outbox import queue_lot
+
+    queue_lot(lot)
+
+
+def is_part_out(purchase: Purchase) -> bool:
+    return purchase.part_out_sources.exists()
+
+
+@transaction.atomic
+def undo(purchase: Purchase, user=None) -> int:
+    """Put the sets back in stock (before any part is in stock). Returns how many sets went back."""
+    if StockBatch.objects.filter(purchase_line__purchase=purchase).exists():
+        raise PartOutError("Parts of this part-out are in stock already: the sets can't go back")
+    n = 0
+    for s in purchase.part_out_sources.select_related("batch__lot"):
+        batch = StockBatch.objects.select_for_update().get(pk=s.batch_id)
+        batch.quantity_remaining += s.quantity
+        batch.save(update_fields=["quantity_remaining", "updated_at"])
+        StockMovement.objects.create(lot=batch.lot, batch=batch, kind=StockMovement.Kind.PART_OUT,
+                                     quantity=s.quantity, unit_cost=batch.unit_cost,
+                                     reference=f"purchase:{purchase.number}", user=user,
+                                     reason="Part-out deleted: set back in stock")
+        _queue(batch.lot)
+        n += s.quantity
+    purchase.part_out_sources.all().delete()
+    return n
+
+
+@transaction.atomic
+def set_aside(lot, quantity: int, *, to_part_out: bool = True, user=None):
+    """Move `quantity` sets from the sale lot to the part-out lot of the same set (or back, to_part_out=False),
+    oldest first. Each moved batch keeps its received date and cost. Returns the lot they went to."""
+    from apps.inventory.models import Lot
+
+    if lot.for_part_out == to_part_out:
+        raise PartOutError("These sets are there already")
+    if quantity <= 0:
+        raise PartOutError("Say how many sets")
+    target = Lot.objects.filter(item=lot.item, color=lot.color, condition=lot.condition,
+                                completeness=lot.completeness, status=Lot.Status.ACTIVE,
+                                for_part_out=to_part_out).order_by("id").first()
+    if target is None:
+        target = Lot.objects.create(item=lot.item, color=lot.color, condition=lot.condition,
+                                    completeness=lot.completeness, price=lot.price if not to_part_out else Decimal(0),
+                                    managed_by=Lot.ManagedBy.OWN, is_listed=not to_part_out,
+                                    for_part_out=to_part_out)
+    batches = list(StockBatch.objects.select_for_update().filter(lot=lot, quantity_remaining__gt=0)
+                   .order_by("received_at", "id"))
+    if sum(b.quantity_remaining for b in batches) < quantity:
+        raise PartOutError(f"Only {sum(b.quantity_remaining for b in batches)} in this lot")
+    left = quantity
+    why = "Put aside to part out" if to_part_out else "Back for sale from the part-out stock"
+    for b in batches:
+        if not left:
+            break
+        take = min(left, b.quantity_remaining)
+        b.quantity_remaining -= take
+        b.save(update_fields=["quantity_remaining", "updated_at"])
+        new = StockBatch.objects.create(lot=target, received_at=b.received_at, quantity_received=take,
+                                        quantity_remaining=take, unit_cost=b.unit_cost, moved_from=b)
+        StockMovement.objects.create(lot=lot, batch=b, kind=StockMovement.Kind.PART_OUT, quantity=-take,
+                                     unit_cost=b.unit_cost, reference=f"lot:{target.pk}", user=user, reason=why)
+        StockMovement.objects.create(lot=target, batch=new, kind=StockMovement.Kind.PART_OUT, quantity=take,
+                                     unit_cost=b.unit_cost, reference=f"lot:{lot.pk}", user=user, reason=why)
+        left -= take
+    _queue(lot)
+    _queue(target)
+    return target

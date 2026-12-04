@@ -10,6 +10,8 @@ batches oldest first (FIFO), each at its own cost.
 """
 
 
+from decimal import Decimal
+
 from django.db import transaction
 from django.utils import timezone
 
@@ -32,7 +34,8 @@ class PostingError(ValueError):
 
 def _existing_lot(line: PurchaseLine) -> Lot | None:
     return (Lot.objects.filter(item=line.item, color=line.color, condition=line.condition,
-                               completeness=line.completeness, status=Lot.Status.ACTIVE)
+                               completeness=line.completeness, status=Lot.Status.ACTIVE,
+                               for_part_out=line.for_part_out)
             .order_by("id").first())
 
 
@@ -95,12 +98,15 @@ def post_receipt(purchase: Purchase, receipt_no: int | None, user=None) -> list[
     for line in lines:
         lot = _existing_lot(line)
         if lot is None:
+            if line.sell_price is None and line.for_part_out:
+                line.sell_price = Decimal(0)  # never for sale
             if line.sell_price is None:
                 raise PostingError(f"{line.item} {line.color}: new in stock, so it needs a selling price")
             lot = Lot.objects.create(
                 item=line.item, color=line.color, condition=line.condition, completeness=line.completeness,
                 price=line.sell_price, comments=line.comments, managed_by=Lot.ManagedBy.OWN,
-                is_listed=settings.new_lots_listed, price_locked=rules.lock_for_comment(line.comments, settings),
+                is_listed=settings.new_lots_listed and not line.for_part_out, for_part_out=line.for_part_out,
+                price_locked=rules.lock_for_comment(line.comments, settings),
             )
             new_lots.append(lot)
         batch = StockBatch.objects.create(
@@ -153,7 +159,7 @@ def post_receipt(purchase: Purchase, receipt_no: int | None, user=None) -> list[
 def stockroom_lots(purchase: Purchase, receipt_no: int):
     """Lots that got stock from this receipt and are still in the stockroom (held back from every channel)."""
     return Lot.objects.filter(batches__purchase_line__purchase=purchase, batches__purchase_line__receipt_no=receipt_no,
-                              is_listed=False, status=Lot.Status.ACTIVE).distinct()
+                              is_listed=False, for_part_out=False, status=Lot.Status.ACTIVE).distinct()
 
 
 @transaction.atomic

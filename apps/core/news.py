@@ -5,6 +5,12 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Part out sets, from one purchase or many",
+     "Inventory › Part out: tick sets from any purchase (in stock or still waiting), for example 2 from Amazon.de, "
+     "3 from Amazon.nl and 3 from Bol.com, choose the condition, minifigs whole or parted and spare pieces, and "
+     "BeSync brings in every part from the BrickLink inventory. What each set cost is spread over the parts. Mark "
+     "sets bought to part out on a purchase, or move sets for sale to the part-out stock on their lot page: they "
+     "wait there, never for sale.", "inventory:part_out", ()),
     (date(2026, 12, 4), "Calmer purchase pages",
      "Add stock first asks how the purchase comes in (order you bought, invoice or summary, file, pasted rows, or "
      "empty) and only shows what that needs. A purchase now has three tabs: Receipts, Details and Costs, with the key "

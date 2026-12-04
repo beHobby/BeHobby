@@ -128,7 +128,8 @@ def _lot_prices(lines) -> dict:
     from apps.inventory.models import Lot
 
     out = {}
-    lots = Lot.objects.filter(item_id__in={l.item_id for l in lines}, status=Lot.Status.ACTIVE).order_by("id")
+    lots = Lot.objects.filter(item_id__in={l.item_id for l in lines}, status=Lot.Status.ACTIVE,
+                              for_part_out=False).order_by("id")
     for lot in lots.values("item_id", "color_id", "condition", "completeness", "price"):
         out.setdefault((lot["item_id"], lot["color_id"], lot["condition"], lot["completeness"]), lot["price"])
     return out
@@ -162,7 +163,8 @@ def weights(lines: list[PurchaseLine], key: str, cache: dict) -> list[Decimal]:
             missing.append(l)
         out.append(price)
     if missing:
-        raise ValueError("No selling price to spread by for " + _names(missing))
+        raise ValueError("No selling price to spread by for " + _names(missing)
+                         + ": fill in a selling price, or spread by weight or equally (Details tab)")
     return out
 
 

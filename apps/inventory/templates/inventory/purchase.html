@@ -36,11 +36,12 @@
   .ways button { text-align:left; background:#fff; border:2px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; cursor:pointer; color:var(--text); }
   .ways button b { display:block; font-family:var(--title); font-size:15px; color:var(--ink); } .ways button span { font-size:12px; color:var(--muted); }
   .ways button:hover { border-color:var(--ink); } .ways button.on { border-color:var(--ink); background:var(--pale); box-shadow:inset 0 0 0 1px var(--ink); }
+  .po { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; } .pol { white-space:nowrap; font-weight:600; }
   .way { display:flex; flex-wrap:wrap; gap:8px; align-items:center; } .way .grow { flex:1; min-width:200px; }
 </style>{% endblock %}
 {% block content %}
 <div class="phead"><div class="t"><h2>Purchase #{{ purchase.number }}</h2>
-  <p class="muted">{% if is_draft %}<span class="tag warn">Open</span> nothing is in stock yet{% elif purchase.status == "partial" %}<span class="tag warn">Partly in stock</span> {{ waiting }} line{{ waiting|pluralize }} still waiting{% elif purchase.status == "posted" %}<span class="tag new">In stock</span> since {{ purchase.posted_at|date:"d/m/Y H:i" }}{% elif purchase.status == "imported" %}<span class="tag">From Bricqer{% if purchase.bricqer_purchase_no %} #{{ purchase.bricqer_purchase_no }}{% endif %}</span> costs as Bricqer had them{% else %}{{ purchase.get_status_display }}{% endif %}</p></div></div>
+  <p class="muted">{% if sources %}<span class="tag new">Part-out</span> {% endif %}{% if is_draft %}<span class="tag warn">Open</span> nothing is in stock yet{% elif purchase.status == "partial" %}<span class="tag warn">Partly in stock</span> {{ waiting }} line{{ waiting|pluralize }} still waiting{% elif purchase.status == "posted" %}<span class="tag new">In stock</span> since {{ purchase.posted_at|date:"d/m/Y H:i" }}{% elif purchase.status == "imported" %}<span class="tag">From Bricqer{% if purchase.bricqer_purchase_no %} #{{ purchase.bricqer_purchase_no }}{% endif %}</span> costs as Bricqer had them{% else %}{{ purchase.get_status_display }}{% endif %}</p></div></div>
 {% include "inventory/_subnav.html" %}
 
 <form method="post" id="main">{% csrf_token %}</form>
@@ -118,7 +119,7 @@
     <td class="num">{% if l.has_batch %}<input class="cell" form="costs" name="c{{ l.pk }}" inputmode="decimal" value="{{ l.stock_batch.unit_cost|amount }}" placeholder="–" aria-label="Cost per piece" title="{% if l.extra_cost %}incl. {{ l.extra_cost|unit_money }} extra costs{% endif %}">{% else %}{% include "inventory/_line_cost.html" %}{% endif %}</td>
     <td class="num">{% if l.sell_price is not None %}{{ l.sell_price|money }}{% else %}–{% endif %}</td>
     <td>{% if l.location_code %}<span class="loc">{{ l.location_code }}</span>{% endif %}</td>{% endif %}
-    <td class="small">{% if l.lot %}<a href="{% url 'inventory:lot' l.lot.pk %}">lot {{ l.lot.pk }}</a>{% if not l.has_batch %} <span class="muted">has {{ l.lot.qty|default:0 }} at €{{ l.lot.price|floatformat:2 }}</span>{% elif not l.lot.is_listed %} <span class="tag">Stockroom</span>{% endif %}{% elif is_open and not l.has_batch %}<span class="tag new">New lot</span>{% else %}–{% endif %}</td>
+    <td class="small">{% if l.item.item_type == "S" and not l.has_batch and is_open and not sources %}<label class="po" title="Bought to part out: it waits in stock, never for sale, until you part it out"><input form="main" type="checkbox" name="po{{ l.pk }}" value="1" {% if l.for_part_out %}checked{% endif %}> To part out</label>{% if not l.for_part_out %} · {% endif %}{% endif %}{% if l.for_part_out and not l.has_batch %}{% elif l.has_batch and l.stock_batch.lot.for_part_out %}<span class="tag">To part out</span>{% elif l.lot %}<a href="{% url 'inventory:lot' l.lot.pk %}">lot {{ l.lot.pk }}</a>{% if not l.has_batch %} <span class="muted">has {{ l.lot.qty|default:0 }} at €{{ l.lot.price|floatformat:2 }}</span>{% elif not l.lot.is_listed %} <span class="tag">Stockroom</span>{% endif %}{% elif is_open and not l.has_batch %}<span class="tag new">New lot</span>{% else %}–{% endif %}{% if l.item.item_type in partable and not l.has_batch or l.item.item_type in partable and l.stock_batch.quantity_remaining %} <a class="pol" href="{% url 'inventory:part_out' %}?{% if l.has_batch %}batch={{ l.stock_batch.pk }}{% else %}line={{ l.pk }}{% endif %}">Part out →</a>{% endif %}</td>
   </tr>{% endfor %}
 </table></div>
 {% empty %}<div class="card muted" style="text-align:center;padding:24px">No receipts yet. Add one above when the parts arrive.</div>{% endfor %}
@@ -128,6 +129,11 @@
   <button class="btn primary">Save line costs</button></form>{% endif %}
 </section>
 <section id="pane-details">
+{% if sources %}<div class="card small"><b>Part-out of {{ sources|length }} set batch{{ sources|length|pluralize:"es" }}</b> <span class="muted">· their cost is the goods total, spread over the parts</span>
+  <ul style="margin:6px 0 0;padding-left:18px">{% for s in sources %}<li>{{ s.quantity }} × {{ s.batch.lot.item.item_type }} {{ s.batch.lot.item.number }} {{ s.batch.lot.item.name }} at {% if s.unit_cost is not None %}{{ s.unit_cost|money }} <span class="vat">excl. VAT</span>{% else %}no cost{% endif %} each, lot <a href="{% url 'inventory:lot' s.batch.lot_id %}">{{ s.batch.lot_id }}</a></li>{% endfor %}</ul>
+  {% if not has_stock %}<p class="muted" style="margin:6px 0 0">Delete this purchase to put the sets back in stock.</p>{% endif %}</div>{% endif %}
+{% if sets_waiting %}<div class="card small" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><span style="flex:1;min-width:220px"><b>Bought to part out?</b> {{ sets_waiting }} set line{{ sets_waiting|pluralize }} still waiting{% if sets_marked %}, {{ sets_marked }} marked{% endif %}. Marked sets go in stock in a part-out lot of their own: never for sale, ready on the Part out page.</span>
+  <button form="main" class="btn soft" name="action" value="allpartout">Mark every set to part out</button></div>{% endif %}
 <div class="card"><div class="row4">
   <div><label class="f" for="description">Description</label><input form="main" class="field" id="description" name="description" value="{{ purchase.description }}"></div>
   <div><label class="f" for="purchase_date">Date</label><input form="main" class="field" type="date" id="purchase_date" name="purchase_date" value="{{ purchase.purchase_date|date:'Y-m-d' }}"></div>

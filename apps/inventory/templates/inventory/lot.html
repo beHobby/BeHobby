@@ -165,6 +165,17 @@
   </table></div>
   {% if batches %}<div class="inl" style="display:flex;gap:8px"><input class="field" name="reason" placeholder="Reason (wrong invoice, counted, damaged…)" style="flex:1"><button class="btn">Update batches</button></div>{% endif %}</form>
 
+{% if lot.item.item_type == "S" or lot.item.item_type == "M" or lot.item.item_type == "G" %}<form method="post" class="card">{% csrf_token %}<input type="hidden" name="tab" value="stock">
+  {% if lot.for_part_out %}<h3>Part-out stock</h3>
+  <p class="small muted" style="margin-top:-4px">These sets are kept to be parted out: never for sale. Part them out on the <a href="{% url 'inventory:part_out' %}?q={{ lot.item.number }}">Part out page</a>, or put some back for sale (they keep their cost).</p>
+  <div style="display:flex;gap:8px"><input class="field" type="number" min="1" max="{{ lot.quantity }}" name="quantity" value="1" style="width:90px" aria-label="How many"><button class="btn" name="action" value="back">Back for sale</button>
+  <a class="btn primary" href="{% url 'inventory:part_out' %}?q={{ lot.item.number }}">Part out →</a></div>
+  {% else %}<h3>Part out</h3>
+  <p class="small muted" style="margin-top:-4px">Put sets aside in a part-out stock of their own (never for sale, they keep their cost), or part them out now.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="field" type="number" min="1" max="{{ lot.quantity }}" name="quantity" value="1" style="width:90px" aria-label="How many"><button class="btn" name="action" value="aside">Move to part-out stock</button>
+  <a class="btn primary" href="{% url 'inventory:part_out' %}?q={{ lot.item.number }}">Part out now →</a></div>{% endif %}
+</form>{% endif %}
+
 <div class="stats" style="grid-template-columns:repeat(2,1fr)">
   <div class="card"><span class="muted small">Profit per unit, excl. VAT</span><b class="{% if profit is not None and profit < 0 %}neg{% endif %}">{% if profit is not None %}€{{ profit|floatformat:2 }} <span style="font-size:16px">{{ markup|floatformat:0 }}% on cost</span>{% else %}–{% endif %}</b><span class="small muted">€{{ net_price|floatformat:2 }} excl. VAT − €{% if avg_cost is not None %}{{ avg_cost|floatformat:3 }}{% else %}?{% endif %} avg cost (FIFO)</span></div>
   <div class="card"><span class="muted small">Stock value <span class="vat">incl. VAT</span></span><b>€{{ sell_value|floatformat:2 }}</b><span class="small muted">cost €{{ cost_value|floatformat:2 }} excl. VAT{% if stock_profit is not None %} · profit €{{ stock_profit|floatformat:2 }} excl. VAT{% endif %}</span></div>

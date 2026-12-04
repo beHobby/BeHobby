@@ -57,6 +57,8 @@ class Lot(TimeStamped):
     bulk = models.PositiveIntegerField(default=1, help_text="BrickLink minimum buy quantity")
     reorder_point = models.PositiveIntegerField(null=True, blank=True)
     is_listed = models.BooleanField(default=True, help_text="False = stockroom, held back from every channel")
+    for_part_out = models.BooleanField(default=False, help_text="Sets kept to be parted out: never for sale, a lot of "
+                                                                "their own beside the set's sale lot")
     comments = models.CharField(max_length=500, blank=True, help_text="Public description shown to buyers")
     remarks = models.CharField(max_length=500, blank=True, help_text="Private note")
     image_override = models.URLField(blank=True)
@@ -112,6 +114,8 @@ class StockBatch(TimeStamped):
     quantity_received = models.PositiveIntegerField()
     quantity_remaining = models.PositiveIntegerField()
     unit_cost = money_field(null=True, blank=True, help_text="EUR excl. VAT; null = cost unknown")
+    moved_from = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                   help_text="Units moved from another lot (e.g. sets put aside to part out)")
 
     class Meta:
         ordering = ["received_at", "id"]
@@ -138,6 +142,7 @@ class StockMovement(models.Model):
         STOCKTAKE = "stocktake"
         CORRECTION = "correction"
         SHORT_PICK = "short_pick"
+        PART_OUT = "part_out"  # a set taken apart: it leaves stock, its parts come in through a part-out purchase
 
     at = models.DateTimeField(auto_now_add=True)
     lot = models.ForeignKey(Lot, on_delete=models.PROTECT, related_name="movements")
