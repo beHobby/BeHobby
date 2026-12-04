@@ -30,9 +30,9 @@
     <input class="field" name="order_ref" inputmode="numeric" placeholder="Order no." style="width:150px" aria-label="Order number">
     <button class="btn">Bring in the order</button></div>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line)">
-    <span style="flex:1;min-width:220px"><b>Got an invoice?</b><br><span class="small muted">Upload the supplier's invoice or order confirmation (PDF or photo). BeSync reads the supplier, invoice no., date, lines, prices and shipping; you check every line before it is added.</span></span>
+    <span style="flex:1;min-width:220px"><b>Got an invoice or order summary?</b><br><span class="small muted">Upload the supplier's invoice, order confirmation or order summary: a PDF, a photo or a screenshot. BeSync reads the supplier, invoice no., date, lines, prices and shipping; you check every line before it is added.</span></span>
     <input type="file" name="invoice" accept=".pdf,.jpg,.jpeg,.png,.webp" aria-label="Invoice">
-    <button class="btn">Read the invoice</button></div>
+    <button class="btn">Read it</button></div>
   <label class="drop" id="drop"><b>Choose a BrickStore file or a sheet</b><br><span class="small muted">.bsx, Excel or CSV (<a href="{% url 'inventory:purchase_template' %}">download the template</a>) · or drop it here · optional: you can add receipts later</span>
     <input type="file" name="file" accept=".bsx,.xml,.xlsx,.csv,.txt"></label>
   <details style="margin:-4px 0 12px"><summary class="small" style="cursor:pointer">Or paste rows from a sheet or an e-mail</summary>

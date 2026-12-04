@@ -6,7 +6,7 @@ from datetime import date
 
 NEWS = [
     (date(2026, 12, 4), "Supplier invoices read for you",
-     "Upload a supplier invoice or order confirmation (PDF or photo) in Add stock or on a purchase. BeSync reads the "
+     "Upload a supplier invoice, order confirmation or order summary (PDF, photo or screenshot) in Add stock or on a purchase. BeSync reads the "
      "supplier, invoice no., date, currency, lines (set number, EAN), prices excl. VAT and shipping, and shows "
      "every line to check before it becomes a receipt.", "inventory:add", ()),
     (date(2026, 12, 4), "Purchases from orders you bought",

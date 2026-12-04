@@ -17,7 +17,7 @@ MAX_BYTES = 30 * 1024 * 1024
 MEDIA = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
          ".webp": "image/webp", ".gif": "image/gif"}
 
-PROMPT = """This is a supplier invoice, order confirmation or receipt for LEGO products bought by a LEGO reseller \
+PROMPT = """This is a supplier invoice, order confirmation, order summary (possibly a screenshot of a web shop or e-mail) or receipt for LEGO products bought by a LEGO reseller \
 (BeHobby, Belgium). Read it and return the JSON described by the schema.
 
 - supplier: the seller's company or shop name, as printed.
