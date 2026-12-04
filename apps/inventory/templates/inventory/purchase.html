@@ -121,10 +121,13 @@
   {% if waiting_receipts > 1 %}<button class="btn primary go" name="action" value="post">Put all waiting receipts in stock</button>{% endif %}</div>{% endif %}
 </form>
 
-{% if can_add %}<form method="post" enctype="multipart/form-data" class="card" style="margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center">{% csrf_token %}
-  <span style="flex:1;min-width:200px"><b>Add a receipt</b><br><span class="small muted">A new delivery for this purchase, from a BrickStore file (.bsx). It waits until you put it in stock.</span></span>
-  <input type="file" name="file" accept=".bsx,.xml" required>
-  <button class="btn" name="action" value="receipt">Add receipt</button></form>{% endif %}
+{% if can_add %}<form method="post" enctype="multipart/form-data" class="card" style="margin-top:12px">{% csrf_token %}
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+  <span style="flex:1;min-width:200px"><b>Add a receipt</b><br><span class="small muted">A new delivery for this purchase: a BrickStore file (.bsx), an Excel or CSV sheet (<a href="{% url 'inventory:purchase_template' %}">download the template</a>), or rows pasted below. It waits until you put it in stock.</span></span>
+  <input type="file" name="file" accept=".bsx,.xml,.xlsx,.csv,.txt">
+  <label class="small">Condition when empty <select class="field" name="default_condition" style="display:inline-block;width:auto;min-height:32px;padding:4px 8px"><option value="U">Used</option><option value="N">New</option></select></label>
+  <button class="btn" name="action" value="receipt">Add receipt</button></div>
+  <textarea class="field" name="paste" rows="3" style="margin-top:10px;font-family:ui-monospace,Menlo,monospace;font-size:13px" placeholder="Or paste rows from a sheet or an e-mail, e.g.&#10;Item no.&#9;Colour&#9;Condition&#9;Qty&#9;Paid per piece&#10;3001&#9;Black&#9;U&#9;50&#9;0.02"></textarea></form>{% endif %}
 
 {% if can_correct %}<div class="card" style="margin-top:12px"><h3 style="margin:0 0 6px;font-size:17px;font-weight:600">Correct costs</h3>
   <p class="small muted" style="margin-top:0">Bricqer gives every piece of a part-out the same cost. Spread the goods total again {{ spread_label }} (extra costs come on top), or type the right cost per piece above. Each change is logged with your reason, and pieces already sold from these batches get the corrected cost too. Quantities don't change.</p>

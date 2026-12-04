@@ -7,3 +7,4 @@ pytest-django>=4.9
 defusedxml>=0.7
 Pillow>=11
 segno>=1.6
+openpyxl>=3.1

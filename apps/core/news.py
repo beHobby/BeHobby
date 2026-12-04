@@ -5,6 +5,11 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Purchases from Excel, CSV or pasted rows",
+     "Besides BrickStore files, a receipt can now come from BeSync's Excel template, any Excel or CSV sheet, or rows "
+     "pasted from a sheet or an e-mail. Columns are recognised by their header. Rows BeSync can't match (an unknown "
+     "item number or colour name) are shown in orange to fix or skip, and your fix is remembered next time.",
+     "inventory:add", ()),
     (date(2026, 12, 4), "Fair cost per piece on purchases",
      "Add shipping, payment fees, customs or travel as extra costs on a purchase, over the whole purchase or one "
      "receipt: each piece carries its fair part. Buy in USD, GBP or another currency at the ECB rate of the purchase "

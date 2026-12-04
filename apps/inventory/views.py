@@ -1,5 +1,6 @@
 """Inventory menu: browse lots, open one to change price, location or quantity, and add stock from BrickStore."""
 
+import json
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -7,7 +8,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.paginator import Paginator
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.views.decorators.http import require_POST
 from django.db import transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, Sum
@@ -21,7 +22,8 @@ from apps.core import vat
 from apps.core.vat import excl_vat
 from apps.purchasing.brickstore import BrickStoreError, add_receipt, draft_purchase_from_bsx, parse_bsx
 from apps.channels import market
-from apps.purchasing import landed
+from apps.purchasing import landed, table_import
+from apps.purchasing.table_import import SheetError
 from apps.purchasing.models import Completeness, Purchase, PurchaseCost, Supplier
 from apps.purchasing.costs import CostError, correct_batch_cost, respread_purchase
 from apps.purchasing.posting import PostingError, allocate_by_price, post_receipt, publish_receipt, stockroom_lots
@@ -525,16 +527,19 @@ def add_stock(request):
     if request.method == "POST" and form.is_valid():
         data, upload = form.cleaned_data, form.cleaned_data["file"]
         try:
-            rows = parse_bsx(upload.read()) if upload else []
+            sheet = _sheet_rows(request, required=False)
+            rows = parse_bsx(upload.read()) if upload and sheet is None else []
             purchase = draft_purchase_from_bsx(
                 rows, supplier_name=data["supplier"] or "", purchase_date=data["purchase_date"],
                 description=data["description"] or (upload.name if upload else ""),
                 invoice_total=data["invoice_total"], supplier_order_no=data["supplier_order_no"] or "",
                 invoice_no=data["invoice_no"] or "",
             )
-        except BrickStoreError as exc:
+        except (BrickStoreError, SheetError) as exc:
             form.add_error("file", str(exc))
         else:
+            if sheet is not None:
+                return _receive_sheet(request, purchase, sheet)
             if rows:
                 units = sum(r.quantity for r in rows)
                 messages.success(request, f"Purchase #{purchase.number}: receipt 1 with {len(rows)} lines, {units:,} "
@@ -547,6 +552,81 @@ def add_stock(request):
         "draft_list": Purchase.objects.filter(status__in=OPEN).annotate(
             n=Count("lines"), units=Sum("lines__quantity")).order_by("-number"),
     })
+
+
+def _sheet_rows(request, required=True):
+    """Rows from an Excel / CSV upload or pasted text, or None for a BrickStore file (or nothing, when optional)."""
+    upload, paste = request.FILES.get("file"), request.POST.get("paste", "")
+    if upload is not None and not upload.name.lower().endswith((".bsx", ".xml")):
+        return table_import.rows_from_table(table_import.read_table(upload.name, upload.read()))
+    if upload is None and paste.strip():
+        return table_import.rows_from_table(table_import.read_text(paste))
+    if upload is None and required:
+        raise ValueError("Choose a file, or paste rows from a sheet")
+    return None
+
+
+def _fixed_rows(request):
+    """The rows sent back from the check page, with the person's fixes (remembered for next time)."""
+    data = request.POST
+    try:
+        raw = json.loads(data.get("rows", "[]"))
+    except ValueError:
+        raise ValueError("The rows got lost: import the sheet again") from None
+    rows = []
+    for i, (line, values) in enumerate(raw):
+        if data.get(f"skip{i}") == "1":
+            continue
+        row = table_import.SheetRow(line=line, values={k: str(v) for k, v in values.items()})
+        fix = data.get(f"item{i}", "").strip()
+        if fix:
+            parts = fix.split(None, 1)
+            t, number = (parts[0].upper(), parts[1]) if len(parts) == 2 and len(parts[0]) == 1 else ("", fix)
+            item = table_import.find_item(t, number)
+            if item is None:
+                row.values["number"] = fix
+            else:
+                table_import.remember(row, item=item)
+                row.values.update(type=item.item_type, number=item.number)
+        fix = data.get(f"color{i}", "").strip()
+        if fix:
+            color = table_import.find_color(fix)
+            if color is None:
+                row.values["color"] = fix
+            else:
+                table_import.remember(row, color=color)
+                row.values["color"] = str(color.pk)
+        rows.append(row)
+    if not rows:
+        raise ValueError("Every row was skipped: nothing added")
+    return rows
+
+
+def _receive_sheet(request, purchase, rows):
+    """Matched rows become a new receipt; with a problem left, the check page shows every row first."""
+    condition = request.POST.get("default_condition", "U") if request.POST.get("default_condition") in ("N", "U") else "U"
+    table_import.match(rows, condition)
+    bad = [r for r in rows if r.problems]
+    if bad:
+        return render(request, "inventory/sheet_check.html", {
+            "purchase": purchase, "rows": rows, "bad": len(bad), "default_condition": condition,
+            "rows_json": json.dumps([[r.line, r.values] for r in rows]), "drafts": _drafts(),
+            "colors": Color.objects.exclude(pk=0).order_by("name").values_list("name", flat=True),
+        })
+    no = add_receipt(purchase, [r.row for r in rows])
+    landed.apply_auto(purchase, user=request.user)
+    units = sum(r.row.quantity for r in rows)
+    messages.success(request, f"Receipt {no} added from the sheet: {len(rows)} lines, {units:,} pieces. "
+                              "Nothing is in stock yet.")
+    return redirect(f"{reverse('inventory:purchase', args=[purchase.pk])}#r{no}")
+
+
+@staff_member_required
+def purchase_template(request):
+    response = HttpResponse(table_import.template_xlsx(),
+                            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    response["Content-Disposition"] = 'attachment; filename="besync-purchase-lines.xlsx"'
+    return response
 
 
 PURCHASE_TABS = [("draft", "Open"), ("posted", "In stock"), ("imported", "From Bricqer"), ("all", "All")]
@@ -648,12 +728,15 @@ def purchase_detail(request, pk):
             messages.success(request, f"Purchase #{number} deleted. Nothing was in stock yet.")
             return redirect("inventory:add")
         try:
+            if action in ("receipt", "sheetfix") and purchase.status == Purchase.Status.IMPORTED:
+                raise ValueError("This purchase came from Bricqer; start a new purchase for new stock")
+            if action == "sheetfix":
+                return _receive_sheet(request, purchase, _fixed_rows(request))
             if action == "receipt":
                 upload = request.FILES.get("file")
-                if purchase.status == Purchase.Status.IMPORTED:
-                    raise ValueError("This purchase came from Bricqer; start a new purchase for new stock")
-                if not upload:
-                    raise ValueError("Choose a BrickStore file")
+                sheet = _sheet_rows(request)
+                if sheet is not None:
+                    return _receive_sheet(request, purchase, sheet)
                 rows = parse_bsx(upload.read())
                 no = add_receipt(purchase, rows)
                 landed.apply_auto(purchase, user=request.user)
@@ -693,7 +776,7 @@ def purchase_detail(request, pk):
                 messages.success(request, f"Receipt {no}: {n} lot{'s' if n != 1 else ''} out of the stockroom and on sale.")
             else:
                 messages.success(request, "Saved.")
-        except (ValueError, PostingError, CostError, BrickStoreError) as exc:
+        except (ValueError, PostingError, CostError, BrickStoreError, SheetError) as exc:
             messages.warning(request, str(exc))
         return redirect("inventory:purchase", pk=pk)
 

@@ -150,3 +150,22 @@ class PurchaseCost(TimeStamped):
 
     def __str__(self):
         return f"{self.get_kind_display()} {self.amount} on {self.purchase}"
+
+
+class ImportAlias(models.Model):
+    """A fix made while importing a sheet, remembered for next time: "Lt Bluish Gray" means colour 86."""
+
+    class Kind(models.TextChoices):
+        COLOR = "color"
+        ITEM = "item"
+
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    text = models.CharField(max_length=200, help_text="As written in the sheet, lower case")
+    color = models.ForeignKey(Color, null=True, blank=True, on_delete=models.CASCADE)
+    item = models.ForeignKey(CatalogItem, null=True, blank=True, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["kind", "text"], name="import_alias_unique")]
+
+    def __str__(self):
+        return f"{self.text} -> {self.color or self.item}"
