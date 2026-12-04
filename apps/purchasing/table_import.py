@@ -23,6 +23,7 @@ HEADERS = {
     "number": ["itemno", "item", "itemid", "itemnumber", "number", "no", "partno", "part", "partnumber", "setno",
                "set", "setnumber", "blid", "bricklinkid", "blitemno", "nummer", "artikel", "reference", "ref"],
     "name": ["name", "itemname", "naam", "nom"],
+    "ean": ["ean", "gtin", "barcode", "ean13", "upc"],
     "color": ["colour", "color", "colourid", "colorid", "colourname", "colorname", "kleur", "couleur", "blcolor"],
     "condition": ["condition", "cond", "newused", "nu", "staat", "etat", "conditie"],
     "completeness": ["completeness", "subcondition", "complete", "volledigheid"],
@@ -227,7 +228,13 @@ def match(rows: list[SheetRow], default_condition: str = "U") -> list[SheetRow]:
         item_type = t.upper() if len(t) == 1 and t.upper() in ItemType.values else TYPE_WORDS.get(_norm(t), "")
         if t and not item_type:
             problems.append(f"Unknown type {t!r}")
-        item = find_item(item_type, v["number"])
+        item = None
+        ean = v.get("ean", "").strip() or (v["number"] if re.fullmatch(r"\d{12,14}", v["number"].strip()) else "")
+        if ean:
+            item = CatalogItem.objects.filter(ean=ean.lstrip("0") or ean).first() or \
+                CatalogItem.objects.filter(ean=ean).first()
+        if item is None:
+            item = find_item(item_type, v["number"])
         if item is None:
             r.item_problem = True
             problems.append(f"{v['number']} is not in the BrickLink catalogue" + (f" as {t}" if t else ""))

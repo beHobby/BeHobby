@@ -22,7 +22,8 @@ from apps.core import vat
 from apps.core.vat import excl_vat
 from apps.purchasing.brickstore import BrickStoreError, add_receipt, draft_purchase_from_bsx, parse_bsx
 from apps.channels import market
-from apps.purchasing import landed, marketplace_orders, table_import
+from apps.purchasing import invoice_reader, landed, marketplace_orders, table_import
+from apps.purchasing.invoice_reader import InvoiceError
 from apps.purchasing.marketplace_orders import OrderImportError
 from apps.purchasing.table_import import SheetError
 from apps.purchasing.models import Completeness, Purchase, PurchaseCost, Supplier
@@ -527,6 +528,17 @@ def add_stock(request):
     form = AddStockForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
         data, upload = form.cleaned_data, form.cleaned_data["file"]
+        if request.FILES.get("invoice"):
+            upload = request.FILES["invoice"]
+            try:
+                invoice = invoice_reader.read(upload.name, upload.read())
+                if not invoice_reader.sheet_rows(invoice):
+                    raise InvoiceError("No product lines found on this invoice")
+            except InvoiceError as exc:
+                form.add_error(None, str(exc))
+                return render(request, "inventory/add.html", _add_context(form))
+            purchase = draft_purchase_from_bsx([], description=data["description"] or "")
+            return _receive_invoice(request, purchase, new=True, invoice=invoice, file_name=upload.name)
         if request.POST.get("order_ref", "").strip():
             try:
                 order, seller = marketplace_orders.fetch(request.POST.get("order_kind", ""), request.POST["order_ref"])
@@ -645,6 +657,21 @@ def _receive_order(request, purchase, *, new: bool, fetched=None):
     return _receive_sheet(request, purchase, marketplace_orders.sheet_rows(order))
 
 
+def _receive_invoice(request, purchase, *, new: bool, invoice=None, file_name=""):
+    """A supplier invoice (PDF or photo) read with Claude becomes a receipt, checked line by line."""
+    if invoice is None:
+        upload = request.FILES.get("invoice")
+        if upload is None:
+            raise ValueError("Choose the invoice (PDF or photo)")
+        file_name = upload.name
+        invoice = invoice_reader.read(upload.name, upload.read())
+    rows = invoice_reader.sheet_rows(invoice)
+    if not rows:
+        raise InvoiceError("No product lines found on this invoice")
+    invoice_reader.prepare(purchase, invoice, new=new, file_name=file_name)
+    return _receive_sheet(request, purchase, rows)
+
+
 @staff_member_required
 def purchase_template(request):
     response = HttpResponse(table_import.template_xlsx(),
@@ -758,6 +785,8 @@ def purchase_detail(request, pk):
                 return _receive_sheet(request, purchase, _fixed_rows(request))
             if action == "order":
                 return _receive_order(request, purchase, new=False)
+            if action == "invoice":
+                return _receive_invoice(request, purchase, new=False)
             if action == "receipt":
                 upload = request.FILES.get("file")
                 sheet = _sheet_rows(request)
@@ -802,7 +831,8 @@ def purchase_detail(request, pk):
                 messages.success(request, f"Receipt {no}: {n} lot{'s' if n != 1 else ''} out of the stockroom and on sale.")
             else:
                 messages.success(request, "Saved.")
-        except (ValueError, PostingError, CostError, BrickStoreError, SheetError, OrderImportError) as exc:
+        except (ValueError, PostingError, CostError, BrickStoreError, SheetError, OrderImportError,
+                InvoiceError) as exc:
             messages.warning(request, str(exc))
         return redirect("inventory:purchase", pk=pk)
 

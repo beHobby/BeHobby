@@ -132,7 +132,11 @@
   <span style="flex:1;min-width:220px"><b>Add an order you bought</b><br><span class="small muted">Its items become a receipt; its shipping and charges extra costs on that receipt.</span></span>
   <select class="field" name="order_kind" style="width:auto" aria-label="Marketplace">{% for k, label in order_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
   <input class="field" name="order_ref" inputmode="numeric" placeholder="Order no." style="width:150px" aria-label="Order number" required>
-  <button class="btn" name="action" value="order">Add order</button></form>{% endif %}
+  <button class="btn" name="action" value="order">Add order</button></form>
+<form method="post" enctype="multipart/form-data" class="card" style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">{% csrf_token %}
+  <span style="flex:1;min-width:220px"><b>Add from a supplier invoice</b><br><span class="small muted">PDF or photo. BeSync reads the lines, prices and shipping; you check every line before it becomes a receipt.</span></span>
+  <input type="file" name="invoice" accept=".pdf,.jpg,.jpeg,.png,.webp" required aria-label="Invoice">
+  <button class="btn" name="action" value="invoice">Read the invoice</button></form>{% endif %}
 
 {% if can_correct %}<div class="card" style="margin-top:12px"><h3 style="margin:0 0 6px;font-size:17px;font-weight:600">Correct costs</h3>
   <p class="small muted" style="margin-top:0">Bricqer gives every piece of a part-out the same cost. Spread the goods total again {{ spread_label }} (extra costs come on top), or type the right cost per piece above. Each change is logged with your reason, and pieces already sold from these batches get the corrected cost too. Quantities don't change.</p>
