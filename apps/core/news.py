@@ -5,6 +5,11 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Purchases that arrive in parts",
+     "Start a purchase with or without a BrickStore file, and add receipts as deliveries come in. Each receipt goes "
+     "in stock on its own. The details (seller's order no., invoice no., notes, invoice total) can change at any "
+     "time; a new total after stock spreads the costs again and is logged. Lots waiting in the stockroom get a "
+     "Publish button per receipt.", "inventory:purchases", ()),
     (date(2026, 12, 4), "Order details kept after a BrickLink purge",
      "BrickLink removes an order's details about 6 months after the sale. BeSync keeps everything it already has "
      "(items, costs, address, payments, messages) and only marks the order as Purged.", "sales:archive", ()),

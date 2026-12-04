@@ -52,7 +52,8 @@ class Purchase(TimeStamped):
         PLANNED = "planned"
         ORDERED = "ordered"
         DRAFT = "draft"  # received, being entered; nothing is pushed to channels
-        POSTED = "posted"  # locked: costs only change through CostAdjustment
+        PARTIAL = "partial", "Partly in stock"  # some receipts are in stock, others still being entered
+        POSTED = "posted"  # every receipt in stock: costs only change through CostAdjustment
         VOID = "void"
         IMPORTED = "imported"  # came from Bricqer; costs as Bricqer had them
 
@@ -64,6 +65,9 @@ class Purchase(TimeStamped):
     number = models.PositiveIntegerField(unique=True)
     description = models.CharField(max_length=300, blank=True)
     supplier = models.ForeignKey(Supplier, null=True, blank=True, on_delete=models.PROTECT)
+    supplier_order_no = models.CharField(max_length=100, blank=True, help_text="The seller's order number")
+    invoice_no = models.CharField(max_length=100, blank=True)
+    notes = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
     purchase_date = models.DateField(null=True, blank=True)
     currency = models.CharField(max_length=3, default="EUR")
@@ -86,10 +90,15 @@ class Purchase(TimeStamped):
     def __str__(self):
         return f"Purchase #{self.number} {self.description}".strip()
 
+    @property
+    def is_open(self) -> bool:
+        """Lines can still be added and put in stock."""
+        return self.status in (self.Status.DRAFT, self.Status.PARTIAL)
+
 
 class PurchaseLine(TimeStamped):
     purchase = models.ForeignKey(Purchase, on_delete=models.CASCADE, related_name="lines")
-    receipt_no = models.PositiveIntegerField(default=1, help_text="Bricqer 'batch' within a purchase")
+    receipt_no = models.PositiveIntegerField(default=1, help_text="Receipt (delivery) within a purchase; Bricqer calls it a batch")
     item = models.ForeignKey(CatalogItem, on_delete=models.PROTECT)
     color = models.ForeignKey(Color, on_delete=models.PROTECT)
     condition = models.CharField(max_length=1, choices=Condition.choices)

@@ -92,17 +92,29 @@ def parse_bsx(data: bytes) -> list[BsxRow]:
 
 @transaction.atomic
 def draft_purchase_from_bsx(rows: list[BsxRow], *, supplier_name: str = "", purchase_date: date | None = None,
-                            description: str = "", invoice_total: Decimal | None = None) -> Purchase:
-    """A draft purchase with one line per row. Nothing is in stock until it is posted."""
+                            description: str = "", invoice_total: Decimal | None = None,
+                            supplier_order_no: str = "", invoice_no: str = "") -> Purchase:
+    """A draft purchase with one line per row (receipt 1; no rows: an empty purchase). Nothing is in stock yet."""
     supplier = Supplier.objects.get_or_create(name=supplier_name.strip())[0] if supplier_name.strip() else None
     number = (Purchase.objects.aggregate(n=Max("number"))["n"] or 0) + 1
     with_cost = all(r.cost is not None for r in rows)
     purchase = Purchase.objects.create(
         number=number, description=description, supplier=supplier, purchase_date=purchase_date,
         invoice_total=invoice_total, status=Purchase.Status.DRAFT,
+        supplier_order_no=supplier_order_no[:100], invoice_no=invoice_no[:100],
         allocation_method=Purchase.AllocationMethod.MANUAL if with_cost or invoice_total is None
         else Purchase.AllocationMethod.PRICE,
     )
+    add_receipt(purchase, rows)
+    return purchase
+
+
+def add_receipt(purchase: Purchase, rows: list[BsxRow]) -> int:
+    """Add the rows to the purchase as a new receipt (delivery); returns its number. Nothing goes in stock."""
+    receipt = (purchase.lines.aggregate(n=Max("receipt_no"))["n"] or 0) + 1
+    if purchase.status == Purchase.Status.POSTED and rows:  # a late delivery: the purchase is open again
+        purchase.status = Purchase.Status.PARTIAL
+        purchase.save(update_fields=["status", "updated_at"])
     colors = {c.pk: c for c in Color.objects.all()}
     for r in rows:
         item, created = CatalogItem.objects.get_or_create(
@@ -115,8 +127,8 @@ def draft_purchase_from_bsx(rows: list[BsxRow], *, supplier_name: str = "", purc
         if color is None:
             color = colors[r.color_id] = Color.objects.create(id=r.color_id, name=r.color_name or f"Colour {r.color_id}")
         PurchaseLine.objects.create(
-            purchase=purchase, item=item, color=color, condition=r.condition, completeness=r.completeness,
+            purchase=purchase, receipt_no=receipt, item=item, color=color, condition=r.condition, completeness=r.completeness,
             quantity=r.quantity, unit_cost=r.cost, sell_price=r.price, location_code=r.location[:100],
             comments=r.comments[:500],
         )
-    return purchase
+    return receipt

@@ -18,11 +18,11 @@ from apps.bricqer.importer import _split_locations
 from apps.catalog.models import Category, Color, ItemType
 from apps.core import vat
 from apps.core.vat import excl_vat
-from apps.purchasing.brickstore import BrickStoreError, draft_purchase_from_bsx, parse_bsx
+from apps.purchasing.brickstore import BrickStoreError, add_receipt, draft_purchase_from_bsx, parse_bsx
 from apps.channels import market
 from apps.purchasing.models import Completeness, Purchase, Supplier
 from apps.purchasing.costs import CostError, correct_batch_cost, respread_purchase
-from apps.purchasing.posting import PostingError, allocate_by_price, post_purchase
+from apps.purchasing.posting import PostingError, allocate_by_price, post_receipt, publish_receipt, stockroom_lots
 from apps.sales.picker import settings_for
 from apps.sales.picking import image_url
 
@@ -46,8 +46,11 @@ def _money(text) -> Decimal | None:
     return value
 
 
+OPEN = (Purchase.Status.DRAFT, Purchase.Status.PARTIAL)
+
+
 def _drafts() -> int:
-    return Purchase.objects.filter(status=Purchase.Status.DRAFT).count()
+    return Purchase.objects.filter(status__in=OPEN).count()
 
 
 def _whole(text, what) -> int:
@@ -505,8 +508,10 @@ def catalog_links(item, color_id) -> list[tuple[str, str, str]]:
 
 
 class AddStockForm(forms.Form):
-    file = forms.FileField(label="BrickStore file (.bsx)")
+    file = forms.FileField(label="BrickStore file (.bsx)", required=False)
     supplier = forms.CharField(max_length=200, required=False)
+    supplier_order_no = forms.CharField(max_length=100, required=False)
+    invoice_no = forms.CharField(max_length=100, required=False)
     purchase_date = forms.DateField(required=False, initial=date.today, widget=forms.DateInput(attrs={"type": "date"}))
     description = forms.CharField(max_length=300, required=False)
     invoice_total = forms.DecimalField(required=False, max_digits=14, decimal_places=2, min_value=0)
@@ -516,29 +521,33 @@ class AddStockForm(forms.Form):
 def add_stock(request):
     form = AddStockForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
+        data, upload = form.cleaned_data, form.cleaned_data["file"]
         try:
-            rows = parse_bsx(form.cleaned_data["file"].read())
+            rows = parse_bsx(upload.read()) if upload else []
             purchase = draft_purchase_from_bsx(
-                rows, supplier_name=form.cleaned_data["supplier"] or "",
-                purchase_date=form.cleaned_data["purchase_date"],
-                description=form.cleaned_data["description"] or form.cleaned_data["file"].name,
-                invoice_total=form.cleaned_data["invoice_total"],
+                rows, supplier_name=data["supplier"] or "", purchase_date=data["purchase_date"],
+                description=data["description"] or (upload.name if upload else ""),
+                invoice_total=data["invoice_total"], supplier_order_no=data["supplier_order_no"] or "",
+                invoice_no=data["invoice_no"] or "",
             )
         except BrickStoreError as exc:
             form.add_error("file", str(exc))
         else:
-            units = sum(r.quantity for r in rows)
-            messages.success(request, f"Draft purchase #{purchase.number}: {len(rows)} lines, {units:,} pieces. "
-                                      "Check it, then put it in stock.")
+            if rows:
+                units = sum(r.quantity for r in rows)
+                messages.success(request, f"Purchase #{purchase.number}: receipt 1 with {len(rows)} lines, {units:,} "
+                                          "pieces. Check it, then put it in stock.")
+            else:
+                messages.success(request, f"Purchase #{purchase.number} started. Add a receipt when the parts arrive.")
             return redirect("inventory:purchase", pk=purchase.pk)
     return render(request, "inventory/add.html", {
         "form": form, "suppliers": Supplier.objects.values_list("name", flat=True), "drafts": _drafts(),
-        "draft_list": Purchase.objects.filter(status=Purchase.Status.DRAFT).annotate(
+        "draft_list": Purchase.objects.filter(status__in=OPEN).annotate(
             n=Count("lines"), units=Sum("lines__quantity")).order_by("-number"),
     })
 
 
-PURCHASE_TABS = [("draft", "Drafts"), ("posted", "In stock"), ("imported", "From Bricqer"), ("all", "All")]
+PURCHASE_TABS = [("draft", "Open"), ("posted", "In stock"), ("imported", "From Bricqer"), ("all", "All")]
 
 
 @staff_member_required
@@ -546,7 +555,9 @@ def purchases(request):
     tab = request.GET.get("tab") if request.GET.get("tab") in dict(PURCHASE_TABS) else "draft"
     q = request.GET.get("q", "").strip()
     qs = Purchase.objects.select_related("supplier").annotate(n=Count("lines"), units=Sum("lines__quantity"))
-    if tab != "all":
+    if tab == "draft":
+        qs = qs.filter(status__in=OPEN)
+    elif tab != "all":
         qs = qs.filter(status=tab)
     if q:
         cond = Q(description__icontains=q) | Q(supplier__name__icontains=q)
@@ -554,6 +565,7 @@ def purchases(request):
             cond |= Q(number=int(q.lstrip("#"))) | Q(bricqer_purchase_no=int(q.lstrip("#")))
         qs = qs.filter(cond)
     counts = dict(Purchase.objects.values_list("status").annotate(n=Count("id")))
+    counts["draft"] = counts.get("draft", 0) + counts.pop("partial", 0)
     page = Paginator(qs.order_by("-number"), PER_PAGE).get_page(request.GET.get("page"))
     return render(request, "inventory/purchases.html", {
         "page": page, "tab": tab, "tabs": [(k, label, counts.get(k) if k != "all" else sum(counts.values()))
@@ -566,7 +578,7 @@ def _line_rows(purchase):
     lines = list(purchase.lines.select_related("item", "color", "stock_batch__lot").order_by("receipt_no", "id"))
     keys = {(l.item_id, l.color_id, l.condition, l.completeness) for l in lines}
     existing = {}
-    if keys and purchase.status == Purchase.Status.DRAFT:
+    if keys and purchase.is_open:
         candidates = (Lot.objects.filter(item_id__in={k[0] for k in keys}, status=Lot.Status.ACTIVE)
                       .annotate(qty=Sum("batches__quantity_remaining"),
                                 has_bins=Exists(LotLocation.objects.filter(lot=OuterRef("pk")))).order_by("id"))
@@ -578,41 +590,104 @@ def _line_rows(purchase):
         line.has_batch = batch is not None
         line.lot = batch.lot if batch else existing.get((line.item_id, line.color_id, line.condition, line.completeness))
         line.suggest = []
-    if purchase.status == Purchase.Status.DRAFT and InventorySettings.current().suggest_old_location:
+    if purchase.is_open and InventorySettings.current().suggest_old_location:
         for line in lines:  # Settings › Inventory: stock coming back goes to its old bin
-            if not line.location_code and (line.lot is None or not getattr(line.lot, "has_bins", True)):
+            if not line.has_batch and not line.location_code and (line.lot is None or not getattr(line.lot, "has_bins", True)):
                 line.suggest = rules.old_bins(line.item_id, line.color_id, line.condition, line.completeness,
                                               line.lot)
     return lines
 
 
+def _receipts(purchase, lines):
+    """The lines grouped per receipt (delivery), each with whether it is in stock and what waits in the stockroom."""
+    out = {}
+    for line in lines:
+        r = out.setdefault(line.receipt_no, {"no": line.receipt_no, "lines": [], "units": 0, "waiting": 0,
+                                             "received_at": None})
+        r["lines"].append(line)
+        if line.included:
+            r["units"] += line.quantity
+            if line.has_batch:
+                at = line.stock_batch.received_at
+                r["received_at"] = min(r["received_at"] or at, at)
+            else:
+                r["waiting"] += 1
+    for r in out.values():
+        r["in_stock"] = r["received_at"] is not None and not r["waiting"]
+        r["stockroom"] = stockroom_lots(purchase, r["no"]).count() if r["received_at"] else 0
+    return list(out.values())
+
+
+def _receipt_no(action: str) -> int:
+    try:
+        return int(action.split(":", 1)[1])
+    except (IndexError, ValueError):
+        raise ValueError("Which receipt?") from None
+
+
 @staff_member_required
 def purchase_detail(request, pk):
     purchase = get_object_or_404(Purchase.objects.select_related("supplier"), pk=pk)
-    is_draft = purchase.status == Purchase.Status.DRAFT
     if request.method == "POST":
-        action = request.POST.get("action")
-        if not is_draft:
+        action = request.POST.get("action", "save")
+        if action in ("respread", "costs"):
             _correct_costs(request, purchase, action)
             return redirect("inventory:purchase", pk=pk)
+        if purchase.status == Purchase.Status.VOID:
+            messages.warning(request, "This purchase is void.")
+            return redirect("inventory:purchase", pk=pk)
+        has_stock = StockBatch.objects.filter(purchase_line__purchase=purchase).exists()
         if action == "delete":
+            if has_stock or not purchase.is_open:
+                messages.warning(request, "Part of this purchase is in stock, so it can't be deleted.")
+                return redirect("inventory:purchase", pk=pk)
             number = purchase.number
             purchase.delete()
-            messages.success(request, f"Draft purchase #{number} deleted. Nothing was in stock yet.")
+            messages.success(request, f"Purchase #{number} deleted. Nothing was in stock yet.")
             return redirect("inventory:add")
         try:
-            _save_draft(purchase, request.POST)
+            if action == "receipt":
+                upload = request.FILES.get("file")
+                if purchase.status == Purchase.Status.IMPORTED:
+                    raise ValueError("This purchase came from Bricqer; start a new purchase for new stock")
+                if not upload:
+                    raise ValueError("Choose a BrickStore file")
+                rows = parse_bsx(upload.read())
+                no = add_receipt(purchase, rows)
+                messages.success(request, f"Receipt {no} added: {len(rows)} lines, "
+                                          f"{sum(r.quantity for r in rows):,} pieces. Nothing is in stock yet.")
+                return redirect(f"{reverse('inventory:purchase', args=[pk])}#r{no}")
+            _save_header(request, purchase, has_stock)
+            if purchase.is_open:
+                _save_lines(purchase, request.POST)
             if action == "spread":
                 allocate_by_price(purchase)
                 how = InventorySettings.current().get_cost_spread_display()
-                messages.success(request, f"Invoice total spread over the lines {how}.")
-            elif action == "post":
-                lots = post_purchase(purchase, user=request.user)
-                units = purchase.lines.filter(included=True).aggregate(n=Sum("quantity"))["n"] or 0
-                messages.success(request, f"Purchase #{purchase.number} is in stock: {units:,} pieces in {len(lots)} lots.")
+                messages.success(request, f"Invoice total spread over the lines not in stock yet {how}.")
+            elif action.startswith("dropreceipt:"):
+                no = _receipt_no(action)
+                lines = purchase.lines.filter(receipt_no=no)
+                if lines.filter(stock_batch__isnull=False).exists():
+                    raise ValueError(f"Receipt {no} is (partly) in stock, so it can't be removed")
+                n = lines.delete()[0]
+                messages.success(request, f"Receipt {no} removed ({n} lines).")
+            elif action.startswith("post:") or action == "post":
+                no = _receipt_no(action) if action != "post" else None
+                lots = post_receipt(purchase, no, user=request.user)
+                purchase.refresh_from_db()
+                done = purchase.status == Purchase.Status.POSTED
+                held = sum(1 for lot in lots if not lot.is_listed)
+                what = f"Receipt {no}" if no else f"Purchase #{purchase.number}"
+                messages.success(request, f"{what} is in stock: {len(lots)} lot{'s' if len(lots) != 1 else ''}."
+                                 + (f" {held} wait in the stockroom until you press Publish." if held else "")
+                                 + ("" if done else " The other receipts are still waiting."))
+            elif action.startswith("publish:"):
+                no = _receipt_no(action)
+                n = publish_receipt(purchase, no)
+                messages.success(request, f"Receipt {no}: {n} lot{'s' if n != 1 else ''} out of the stockroom and on sale.")
             else:
                 messages.success(request, "Saved.")
-        except (ValueError, PostingError) as exc:
+        except (ValueError, PostingError, CostError, BrickStoreError) as exc:
             messages.warning(request, str(exc))
         return redirect("inventory:purchase", pk=pk)
 
@@ -622,14 +697,21 @@ def purchase_detail(request, pk):
     sell = sum(((l.sell_price if l.sell_price is not None else (l.lot.price if l.lot else 0)) * l.quantity
                 for l in included), Decimal(0))
     with_batch = [l for l in lines if l.has_batch and l.included]
+    waiting = [l for l in included if not l.has_batch]
+    receipts = _receipts(purchase, lines)
     return render(request, "inventory/purchase.html", {
-        "purchase": purchase, "is_draft": is_draft, "lines": lines, "can_correct": bool(with_batch),
+        "waiting_receipts": sum(1 for r in receipts if r["waiting"]),
+        "purchase": purchase, "is_open": purchase.is_open, "is_draft": purchase.status == Purchase.Status.DRAFT,
+        "lines": lines, "receipts": receipts, "can_correct": bool(with_batch),
+        "has_stock": bool(with_batch), "waiting": len(waiting),
+        "can_add": purchase.status in (*OPEN, Purchase.Status.POSTED),
         "spread_label": InventorySettings.current().get_cost_spread_display(),
+        "stockroom_first": not InventorySettings.current().new_lots_listed,
         "batch_total": sum((l.stock_batch.quantity_received * (l.stock_batch.unit_cost or 0) for l in with_batch), Decimal(0)),
         "units": sum(l.quantity for l in included), "total_cost": total_cost, "sell_value": sell,
-        "new_lots": sum(1 for l in included if l.lot is None),
-        "no_cost": sum(1 for l in included if l.unit_cost is None),
-        "no_price": sum(1 for l in included if l.lot is None and l.sell_price is None),
+        "new_lots": sum(1 for l in waiting if l.lot is None),
+        "no_cost": sum(1 for l in waiting if l.unit_cost is None),
+        "no_price": sum(1 for l in waiting if l.lot is None and l.sell_price is None),
         "difference": (purchase.invoice_total - total_cost) if purchase.invoice_total is not None else None,
         "suppliers": Supplier.objects.values_list("name", flat=True), "drafts": _drafts(),
     })
@@ -657,14 +739,35 @@ def _correct_costs(request, purchase, action):
         messages.warning(request, str(exc))
 
 
-def _save_draft(purchase: Purchase, data) -> None:
+def _save_header(request, purchase: Purchase, has_stock: bool) -> None:
+    """The purchase card can change at any time. A new invoice total on a purchase with stock spreads the
+    costs again (logged, with the reason asked for); before that it is just saved."""
+    data = request.POST
     supplier = data.get("supplier", "").strip()
     purchase.supplier = Supplier.objects.get_or_create(name=supplier)[0] if supplier else None
     purchase.description = data.get("description", "").strip()[:300]
     purchase.purchase_date = date.fromisoformat(data["purchase_date"]) if data.get("purchase_date") else None
-    purchase.invoice_total = _money(data.get("invoice_total"))
+    purchase.supplier_order_no = data.get("supplier_order_no", "").strip()[:100]
+    purchase.invoice_no = data.get("invoice_no", "").strip()[:100]
+    purchase.notes = data.get("notes", "").strip()
+    total = _money(data.get("invoice_total"))
+    changed_total = total != purchase.invoice_total
+    if not has_stock or total is None:
+        purchase.invoice_total = total
     purchase.save()
-    by_id = {l.pk: l for l in purchase.lines.all()}
+    if has_stock and changed_total and total is not None:
+        reason = data.get("total_reason", "").strip()
+        if not reason:
+            raise ValueError("The rest is saved. The invoice total did not change: part of the purchase is in stock, "
+                             "so say why it changes (the costs are spread again and logged).")
+        n = respread_purchase(purchase, total, reason=reason, user=request.user)
+        messages.info(request, f"New invoice total €{total:.2f}: costs spread again by selling price, "
+                               f"{n} batch{'es' if n != 1 else ''} in stock changed.")
+
+
+def _save_lines(purchase: Purchase, data) -> None:
+    """The lines not in stock yet; lines in stock change only through Correct costs."""
+    by_id = {l.pk: l for l in purchase.lines.filter(stock_batch__isnull=True)}
     for raw in data.getlist("line"):
         line = by_id.get(int(raw)) if raw.isdigit() else None
         if line is None:
