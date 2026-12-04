@@ -169,13 +169,13 @@
   <h2 style="margin-top:0">Country VAT rates</h2>
   <p class="small muted">The VAT % buyers in each country pay, whether the margin scheme applies there (used goods), and the country name printed on address labels. Standard rate = the country's own rate, for reference. Postcodes outside the EU VAT area (Canary Islands, French overseas departments…) never pay EU VAT.</p>
   <div class="tablewrap"><table class="vatt">
-    <tr><th>Country</th><th class="num">Standard</th><th>Margin scheme</th><th>VAT %</th><th>Name on labels</th></tr>
-    {% for c in countries %}<tr{% if not c.is_eu and forloop.counter0 == eu_count %} class="sep"{% endif %}><td><span class="cc">{{ c.code }}</span> {{ c.name }}{% if c.code == home %} <span class="muted small">(you)</span>{% endif %}</td>
-      <td class="num muted">{% if c.is_eu %}{{ c.standard_vat_rate|floatformat:"-1" }}%{% else %}–{% endif %}</td>
-      <td><label class="ms"><input type="checkbox" name="ms_{{ c.code }}" value="1" {% if c.margin_scheme %}checked{% endif %}> {% if c.margin_scheme %}On{% else %}Off{% endif %}</label></td>
-      <td><span class="pct"><input type="text" inputmode="decimal" name="rate_{{ c.code }}" value="{{ c.vat_rate|floatformat:'-2' }}" placeholder="{{ own_rate|floatformat:'-2' }}" aria-label="VAT % {{ c.name }}"><span>%</span></span></td>
-      <td><input type="text" class="lbl" name="label_{{ c.code }}" value="{{ c.label_name }}" placeholder="{{ c.name }}" maxlength="100" aria-label="Name on labels {{ c.name }}"></td></tr>{% endfor %}
+    <thead><tr><th>Country</th><th class="num">Standard</th><th>Margin scheme</th><th>VAT %</th><th>Name on labels</th></tr></thead>
+    <tbody>{% for c in countries %}{% include "sales/_vat_row.html" %}{% endfor %}</tbody>
+    {% if more_countries %}<tbody id="morecountries" hidden>{% for c in more_countries %}{% include "sales/_vat_row.html" with more=1 %}{% endfor %}</tbody>{% endif %}
   </table></div>
+  {% if more_countries %}<p class="small"><a href="#vat" id="showcountries">Show all countries ({{ more_countries|length }} more)</a></p>
+  <script>document.getElementById("showcountries").addEventListener("click", e => { e.preventDefault();
+    document.getElementById("morecountries").hidden = false; e.target.parentNode.remove(); });</script>{% endif %}
   <button class="btn primary" style="margin-top:10px">Save country VAT rates</button>
   <p class="small muted">An empty VAT % = your own rate ({{ own_rate|floatformat:"-2" }}%). Profit and invoices still use {{ own_rate|floatformat:"-2" }}% for now; the per-country rate is used once invoices and OSS are switched on.</p>
 </form>

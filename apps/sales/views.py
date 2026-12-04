@@ -182,10 +182,18 @@ def audit(request, pk, location_pk):
 def _vat_context() -> dict:
     from apps.core import vat as vat_rules
     from apps.core.models import Country
+    from apps.sales.models import Address
 
+    used = set(Address.objects.values_list("country_id", flat=True).distinct())
+    home = vat_rules.home_country()
     countries = sorted(Country.objects.all(), key=lambda c: (not c.is_eu, c.name))
-    return {"countries": countries, "eu_count": sum(1 for c in countries if c.is_eu), "oss": vat_rules.oss_sales(),
-            "own_rate": vat_rules.rate(), "home": vat_rules.home_country()}
+    for c in countries:  # EU, countries buyers came from and countries set up by hand first; the rest behind a link
+        c.shown = (c.is_eu or c.code in used or c.code == home or bool(c.label_name) or c.margin_scheme
+                   or (c.vat_rate is not None and c.vat_rate != 0))
+    shown = [c for c in countries if c.shown]
+    return {"countries": shown, "more_countries": [c for c in countries if not c.shown],
+            "eu_count": sum(1 for c in countries if c.is_eu), "oss": vat_rules.oss_sales(),
+            "own_rate": vat_rules.rate(), "home": home}
 
 
 def _setting_number(raw, what, low, high, whole=False):
