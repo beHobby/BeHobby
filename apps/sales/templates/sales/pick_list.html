@@ -1,4 +1,5 @@
 {% extends "sales/print_base.html" %}
+{% load sales_tags %}
 {% block title %}Pick list{% endblock %}
 {% block content %}
 <h1>Pick list</h1>
@@ -12,7 +13,7 @@
     <td class="bin">{{ l.bins }}</td>
     <td class="img">{% if l.image %}<img src="{{ l.image }}" alt="" loading="eager">{% endif %}</td>
     <td><b>{{ l.item }}</b><br><span class="small">{{ l.name }}</span></td>
-    <td>{{ l.color }}<br><span class="small">{{ l.condition }}</span></td>
+    <td>{{ l.condition|cond }} {{ l.color }}</td>
     <td class="qty{% if l.quantity > 1 %} many{% endif %}">{{ l.quantity }}</td>
     <td class="small">{% for number, qty in l.orders %}#{{ number }}{% if l.orders|length > 1 %} ×{{ qty }}{% endif %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
   </tr>

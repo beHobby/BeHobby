@@ -3,7 +3,7 @@
 {% elif k == "number" %}<td class="nw"><a href="{% url 'inventory:lot' lot.pk %}"><span class="chip">{{ lot.item.item_type }} {{ lot.item.number }}</span></a></td>
 {% elif k == "name" %}<td class="it"><a class="nm" href="{% url 'inventory:lot' lot.pk %}">{{ lot.item.name|default:"–" }}</a>{% if not lot.is_listed %} <span class="tag warn">Stockroom</span>{% endif %}</td>
 {% elif k == "color" %}<td class="nw">{% if lot.color_id %}<span class="sw" style="background:#{{ lot.color.rgb|default:'ccc' }}"></span>{{ lot.color.name }}{% else %}<span class="muted">–</span>{% endif %}</td>
-{% elif k == "cond" %}<td><span class="cond {{ lot.condition }}">{{ lot.condition }}</span></td>
+{% elif k == "cond" %}<td>{{ lot.condition|cond }}</td>
 {% elif k == "location" %}<td class="nw">{% for code in lot.codes %}<span class="loc">{{ code }}</span>{% empty %}<span class="muted small">no location</span>{% endfor %}</td>
 {% elif k == "comment" %}<td class="txt">{{ lot.comments|default:"" }}</td>
 {% elif k == "remarks" %}<td class="txt">{{ lot.remarks|default:"" }}</td>

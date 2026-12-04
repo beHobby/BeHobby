@@ -1,4 +1,5 @@
 {% extends "sales/base.html" %}
+{% load sales_tags %}
 {% block title %}Pick{% endblock %}
 {% block head %}<style>
   .legend { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
@@ -73,7 +74,7 @@
     <div class="bin">{{ step.bins|default:"no location" }}</div>
     <div class="part">{% if step.image %}<img src="{{ step.image }}" alt="">{% endif %}
       <div><div class="nm">{{ step.name }}</div>
-        <div>{% if step.color %}<span class="badge">{{ step.color }}</span>{% endif %} <span class="badge">{{ step.condition }}</span></div>
+        <div>{{ step.condition|cond }} {% if step.color %}<span class="badge">{{ step.color }}</span>{% endif %}</div>
         <div class="muted">{{ step.item }} · {{ step.needed }} needed · {{ step.picked }} picked</div></div></div>
 
     <details class="opt"><summary>Options: stock, audit, log, links</summary><div class="opts">

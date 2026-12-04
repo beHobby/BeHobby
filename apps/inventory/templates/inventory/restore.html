@@ -1,4 +1,5 @@
 {% extends "sales/base.html" %}
+{% load sales_tags %}
 {% block title %}Restore · Backups · Inventory{% endblock %}
 {% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
@@ -41,6 +42,6 @@
 {% if sample %}<div class="tablecard"><table class="grid">
   <tr><th>Lot</th><th>Item</th><th>Colour</th><th>Cond.</th><th>Now → in the backup</th></tr>
   {% for lot, lines in sample %}<tr><td><a href="{% url 'inventory:lot' lot.pk %}">{{ lot.pk }}</a></td><td>{{ lot.item.number }} {{ lot.item.name|truncatechars:40 }}</td>
-    <td>{{ lot.color.name }}</td><td>{{ lot.get_condition_display }}</td><td class="chg">{% for l in lines %}<div>{{ l }}</div>{% endfor %}</td></tr>{% endfor %}
+    <td>{{ lot.color.name }}</td><td>{{ lot.condition|cond }}</td><td class="chg">{% for l in lines %}<div>{{ l }}</div>{% endfor %}</td></tr>{% endfor %}
 </table>{% if plan.lots > sample|length %}<p class="muted" style="padding:8px 12px;margin:0">And {{ plan.lots|add:"-25" }} more.</p>{% endif %}</div>{% endif %}
 {% endblock %}

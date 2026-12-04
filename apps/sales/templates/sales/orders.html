@@ -47,9 +47,9 @@
   <div class="card"><span class="muted small">Orders this month</span><b>{{ stats.orders }}</b></div>
   <div class="card"><span class="muted small">Items sold this month</span><b>{{ stats.items }}</b></div>
   <div class="card"><span class="muted small">Revenue this month <span class="vat">incl. VAT</span></span><b>€{{ stats.revenue|floatformat:2 }}</b></div>
-  <div class="card"><span class="muted small">Average per day</span><b>€{{ stats.per_day|floatformat:2 }}</b></div></div>{% endif %}
+  <div class="card"><span class="muted small">Average per day <span class="vat">incl. VAT</span></span><b>€{{ stats.per_day|floatformat:2 }}</b></div></div>{% endif %}
 {% if missing %}<details class="card alert"><summary>⚠ Not enough stock on the shelf for {{ missing|length }} lot{{ missing|length|pluralize }}</summary>
-  <ul class="small">{% for lot, need, shelf in missing %}<li>{{ lot.item.number }}{% if lot.color_id %} {{ lot.color.name }}{% endif %} ({{ lot.condition }}): {{ need }} to pick, {{ shelf }} on the shelf</li>{% endfor %}</ul></details>{% endif %}
+  <ul class="small">{% for lot, need, shelf in missing %}<li>{{ lot.condition|cond }} {{ lot.item.number }}{% if lot.color_id %} {{ lot.color.name }}{% endif %}: {{ need }} to pick, {{ shelf }} on the shelf</li>{% endfor %}</ul></details>{% endif %}
 <div class="filters"><input type="search" id="q" placeholder="Search order, buyer, country">
   <select id="ch"><option value="">All marketplaces</option>{% for c in channels %}<option>{{ c }}</option>{% endfor %}</select></div>
 {% if open_picks %}<div class="card"><b>Picks in progress:</b>
@@ -79,7 +79,7 @@
       {% elif key == "on_hold" %}<span class="pill warn">On hold</span>
       {% elif key == "to_pick" %}{% if c.missing %}<span class="pill bad">Stock short</span>{% elif c.incomplete %}<span class="pill warn">Incomplete</span>{% else %}<span class="pill ready">Ready</span>{% endif %}
       {% elif key == "to_pack" %}<span class="pill ok">Picked</span>{% else %}<span class="pill ok">Packed</span>{% endif %}</span>
-    <span class="amt">{% if c.order.currency == "EUR" %}€{{ c.value|floatformat:2 }}{% else %}{{ c.value|floatformat:2 }} {{ c.order.currency }}{% endif %}</span>
+    <span class="amt">{{ c.value|money:c.order.currency }} {{ c.order|vat_label }}</span>
     <span class="go">›</span>
   </{% if key == "to_pick" %}div{% else %}a{% endif %}>
   {% empty %}<p class="muted small empty">None.</p>{% endfor %}

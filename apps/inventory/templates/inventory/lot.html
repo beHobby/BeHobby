@@ -99,7 +99,7 @@
 <div class="card hero">{% if image %}<img src="{{ image }}" alt="" onerror="this.style.visibility='hidden'">{% endif %}
   <div class="hl"><h2>{{ lot.item.name|default:"(no name yet)" }}</h2>
     <div class="hchips"><span class="chip big">{{ lot.item.get_item_type_display }} {{ lot.item.number }}</span>
-      <span class="cond {{ lot.condition }}">{{ lot.condition }}</span> {{ lot.get_condition_display }}
+      {{ lot.condition|cond }} {{ lot.get_condition_display }}
       {% if lot.color_id %}<span><span class="sw" style="background:#{{ lot.color.rgb|default:'ccc' }}"></span>{{ lot.color.name }} ({{ lot.color_id }})</span>{% endif %}
       {% if lot.completeness %}<span class="tag">{{ lot.get_completeness_display }}</span>{% endif %}
       {% if not lot.is_listed %}<span class="tag warn">Stockroom</span>{% endif %}</div>

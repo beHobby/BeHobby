@@ -46,7 +46,7 @@
     <td>{% if l.image %}<img class="thumb" onerror="this.style.visibility='hidden'" src="{{ l.image }}" alt="" loading="lazy">{% endif %}</td>
     <td class="it"><b>{{ l.item.item_type }} {{ l.item.number }}</b>{% if l.completeness %} <span class="tag" style="display:inline">{{ l.get_completeness_display }}</span>{% endif %}<span>{{ l.item.name|default:"–" }}</span></td>
     <td class="small">{% if l.color_id %}<span class="sw" style="background:#{{ l.color.rgb|default:'ccc' }}"></span>{{ l.color.name }}{% else %}–{% endif %}</td>
-    <td><span class="cond {{ l.condition }}">{{ l.condition }}</span></td>
+    <td>{{ l.condition|cond }}</td>
     <td class="num">{{ l.quantity }}</td>
     {% if is_draft %}
     <td class="num"><input class="cell{% if l.unit_cost is None %} missing{% endif %}" name="c{{ l.pk }}" inputmode="decimal" value="{{ l.unit_cost|amount }}" placeholder="–" aria-label="Unit cost"></td>

@@ -364,16 +364,27 @@ def pick_print(request, pk):
         "orders": orders, "lines": lines, "total_qty": sum(l.quantity for l in lines), "now": timezone.now()})
 
 
-def _summary(lines) -> dict:
-    """Lots and items per condition: {"lots": (new, used, total), "items": (...)}."""
+def _summary(lines, per_lot=None) -> dict:
+    """Lots and items per condition: {"lots": (new, used, total), "items": (...)}, and the estimated picking
+    time in minutes (lots in our stock x the picker's average seconds per lot, learnt from earlier picks)."""
     stats = {"N": [0, 0], "U": [0, 0]}
     for l in lines:
         cond = l.lot.condition if l.lot_id else (l.remote or {}).get("condition")
         if cond in stats:
             stats[cond][0] += 1
             stats[cond][1] += l.quantity
-    return {"lots": (stats["N"][0], stats["U"][0], stats["N"][0] + stats["U"][0]),
-            "items": (stats["N"][1], stats["U"][1], stats["N"][1] + stats["U"][1])}
+    out = {"lots": (stats["N"][0], stats["U"][0], stats["N"][0] + stats["U"][0]),
+           "items": (stats["N"][1], stats["U"][1], stats["N"][1] + stats["U"][1])}
+    if per_lot:
+        def minutes(lots):
+            return max(round(per_lot * lots / 60), 1) if lots else 0
+
+        linked = {"N": 0, "U": 0}
+        for l in lines:
+            if l.lot_id and l.lot.condition in linked:
+                linked[l.lot.condition] += 1
+        out["pick_minutes"] = (minutes(linked["N"]), minutes(linked["U"]), minutes(linked["N"] + linked["U"]))
+    return out
 
 
 def _describe_line(line, bins) -> dict:
@@ -400,13 +411,14 @@ def order(request, pk):
     stock = dict(Lot.objects.filter(pk__in={l.lot_id for l in lines if l.lot_id}).annotate(
         q=Sum("batches__quantity_remaining")).values_list("pk", "q"))
     rows = [(l, _describe_line(l, bins), stock.get(l.lot_id)) for l in lines]
-    summary = _summary(lines)
+    per_lot = picker.seconds_per_lot(request.user)
+    summary = _summary(lines, per_lot)
     parts = order.batch_parts()
     part_of = {p["n"]: p for p in parts}
     batches = []
     for n in sorted({l.batch for l in lines}):
         brows = [row for row in rows if row[0].batch == n]
-        batches.append({"n": n, "rows": brows, "summary": _summary([r[0] for r in brows]),
+        batches.append({"n": n, "rows": brows, "summary": _summary([r[0] for r in brows], per_lot),
                         "part": part_of.get(n)})
     found = []
     find = request.GET.get("find", "").strip()
