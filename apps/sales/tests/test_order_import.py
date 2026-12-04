@@ -326,3 +326,23 @@ def test_woo_customer_note_is_kept(woo_channel, stock):
     order = SalesOrder.objects.get()
     assert order.buyer_note == "Separate bags please"
     assert order.notes_for_picking() == []  # only internal notes show while picking
+
+
+def test_history_import_brings_old_and_filed_orders_without_touching_stock(bl_channel, stock):
+    from apps.sales.order_import import import_history
+
+    bl_channel.mode = Channel.Mode.LIVE
+    bl_channel.save()
+    Listing.objects.create(lot=stock["part"], channel=bl_channel, external_id="502")
+    session = bl_orders(status="COMPLETED").add(
+        "GET", r"/orders$", lambda call: {"meta": {"code": 200}, "data": [
+            {"order_id": 777 if call["query"].get("filed") == "true" else 778, "date_ordered": "2026-01-02T10:00:00Z"}]})
+    session.add("GET", r"/orders/778$", {"meta": {"code": 500, "message": "gone"}})
+    result = import_history(bl_channel, BrickLinkAdapter(bl_channel, session=session), limit=10)
+    assert (result.on_platform, result.imported, result.left) == (2, 1, 0) and len(result.failed) == 1
+    order = SalesOrder.objects.get()
+    assert order.status == "completed" and order.lines.count() == 1
+    assert stock["part"].quantity == 100 and not OrderLineCost.objects.exists()  # history never takes stock
+    assert not any("/messages" in c["path"] or "/feedback" in c["path"] for c in session.calls)
+    again = import_history(bl_channel, BrickLinkAdapter(bl_channel, session=session), limit=10)
+    assert again.already_here == 1 and again.imported == 0  # only the missing ones, every run

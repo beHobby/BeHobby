@@ -237,6 +237,15 @@ class WooCommerceAdapter(ChannelAdapter):
             params["modified_after"] = since.isoformat()
         return [self._order(o) for o in self._get_all("/orders", "/orders", **params)]
 
+    def order_refs(self) -> list[str]:
+        """Every shop order (paged, 100 per call), oldest first."""
+        self._history = {str(o.get("id")): o for o in self._get_all("/orders", "/orders", orderby="date", order="asc")}
+        return list(self._history)
+
+    def fetch_history_order(self, ref: str) -> RemoteOrder:
+        cached = getattr(self, "_history", {}).get(ref)
+        return self._order(cached) if cached is not None else self.fetch_order(ref)
+
     def fetch_order(self, ref: str) -> RemoteOrder:
         response = self.transport.request("GET", f"{self.api}/orders/{ref}", auth=self.auth,
                                           endpoint_label="/orders/{id}")

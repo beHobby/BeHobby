@@ -283,6 +283,11 @@ class BrickOwlAdapter(ChannelAdapter):
             orders.append(self._order(detail, items))
         return orders
 
+    def order_refs(self) -> list[str]:
+        """All store orders in one call (BrickOwl lists up to 5,000), oldest first."""
+        rows = self._get("/order/list", list_type="store", limit=ORDER_LIST_LIMIT, sort_by="created") or []
+        return sorted((str(s["order_id"]) for s in rows), key=lambda r: int(r) if r.isdigit() else 0)
+
     def fetch_order(self, ref: str) -> RemoteOrder:
         return self._order(self._get("/order/view", order_id=ref), self._get("/order/items", order_id=ref) or [])
 
