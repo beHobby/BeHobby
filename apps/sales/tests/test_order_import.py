@@ -380,3 +380,19 @@ def test_history_import_keeps_purged_orders_without_details(bl_channel, stock):
     assert result.imported == 1 and not result.failed
     order = SalesOrder.objects.get(channel_order_ref="444")
     assert order.status == "purged" and order.grand_total == Decimal("16.50") and not order.lines.exists()
+
+
+def test_purge_on_bricklink_keeps_everything_we_have(bl_channel, stock):
+    import_orders(bl_channel, BrickLinkAdapter(bl_channel, session=bl_orders(status="COMPLETED")))
+    order = SalesOrder.objects.get()
+    lines, total = order.lines.count(), order.grand_total
+    assert lines and total
+    bl_channel.order_cursor = ""
+    purged = FakeSession().add("GET", r"/orders$", {"meta": {"code": 200}, "data": [
+        {"order_id": 777, "status": "PURGED", "date_ordered": "2026-11-20T10:00:00.000Z",
+         "date_status_changed": "2027-05-20T10:00:00.000Z", "cost": {"currency_code": "EUR", "grand_total": "0"}}]})
+    result = import_orders(bl_channel, BrickLinkAdapter(bl_channel, session=purged))
+    order.refresh_from_db()
+    assert result.updated == 1 and order.status == "purged"
+    assert order.lines.count() == lines and order.grand_total == total  # details kept
+    assert not any("/orders/777" in c["path"] for c in purged.calls)  # no calls for details that are gone

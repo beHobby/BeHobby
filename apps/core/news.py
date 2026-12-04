@@ -5,6 +5,9 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 4), "Order details kept after a BrickLink purge",
+     "BrickLink removes an order's details about 6 months after the sale. BeSync keeps everything it already has "
+     "(items, costs, address, payments, messages) and only marks the order as Purged.", "sales:archive", ()),
     (date(2026, 12, 4), "Archive per status, and purged BrickLink orders",
      "Orders › Archive now has Shipped / completed, Cancelled and Purged. Purged BrickLink orders (sales whose details "
      "BrickLink removed) are no longer counted as cancelled, and old orders never closed on the marketplace are "
