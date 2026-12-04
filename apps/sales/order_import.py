@@ -397,11 +397,9 @@ def _upsert(channel: Channel, r: RemoteOrder, matcher: LotMatcher, result: Order
             result.stock_taken_lines += 1
 
     _sync_payments(order, r)
-    if history and remote_status not in (SalesOrder.Status.SHIPPED, SalesOrder.Status.COMPLETED,
-                                         SalesOrder.Status.CANCELLED) \
-            and order.ordered_at < timezone.now() - HISTORY_OPEN_AFTER:
-        order.archived_at = timezone.now()
-        order.save(update_fields=["archived_at", "updated_at"])
+    if history and remote_status in FLOW[:3] and order.ordered_at < timezone.now() - HISTORY_OPEN_AFTER:
+        order.status = SalesOrder.Status.COMPLETED  # never closed on the platform, but long done
+        order.save(update_fields=["status", "updated_at"])
     if flags:
         order.risk_flags = flags
         if "unmatched_lines" in flags and remote_status == SalesOrder.Status.TO_PICK and not order.hold_reason:
@@ -462,12 +460,15 @@ class HistoryResult:
     on_platform: int = 0
     already_here: int = 0
     imported: int = 0
+    purged: int = 0
     left: int = 0
     failed: list = field(default_factory=list)
 
     def as_lines(self) -> list[str]:
         out = [(f"{self.channel}: {self.on_platform:,} orders on the platform, {self.already_here:,} already in "
                 f"BeSync, {self.imported:,} imported now, {self.left:,} left for a next run")]
+        if self.purged:
+            out.append(f"  {self.purged:,} orders set to purged (BrickLink removed their details)")
         out += [f"  order {ref} not imported: {err}" for ref, err in self.failed[:20]]
         return out
 
@@ -484,6 +485,12 @@ def import_history(channel: Channel, adapter: ChannelAdapter, limit: int = 400) 
     known = set(SalesOrder.objects.filter(channel=channel, channel_order_ref__in=refs)
                 .values_list("channel_order_ref", flat=True))
     todo = [ref for ref in refs if ref not in known]
+    # Orders that became "purged" on the platform after we imported them (earlier imports called them cancelled).
+    purged = [ref for ref, s in getattr(adapter, "list_statuses", {}).items() if s == SalesOrder.Status.PURGED]
+    if purged:
+        result.purged = SalesOrder.objects.filter(
+            channel=channel, channel_order_ref__in=purged,
+            status__in=[SalesOrder.Status.CANCELLED, *FLOW[2:]]).update(status=SalesOrder.Status.PURGED)
     result.on_platform, result.already_here = len(refs), len(known)
     matcher, upserted = LotMatcher(channel), OrderImportResult(channel=channel.name)
     job = JobRun.objects.create(name=f"order_history:{channel.name}")

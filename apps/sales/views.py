@@ -48,23 +48,23 @@ def orders(request):
         "stats": _month_stats() if request.user.is_superuser else None})
 
 
-ARCHIVE_TABS = [("archived", "Archived"), ("shipped", "Shipped"), ("cancelled", "Cancelled"), ("all", "All")]
+ARCHIVE_TABS = [("shipped", "Shipped"), ("completed", "Completed"), ("cancelled", "Cancelled"), ("purged", "Purged"),
+                ("all", "All")]
 
 
 @staff_member_required
 def orders_archive(request):
-    """Orders that left the order lists: archived by hand, shipped or completed, or cancelled. Searchable."""
+    """Orders that left the order lists, per status: shipped, completed, cancelled or purged. Searchable."""
     from django.core.paginator import Paginator
 
     from apps.channels.models import Channel
 
     S = SalesOrder.Status
-    done = Q(archived_at__isnull=False) | Q(status__in=[S.SHIPPED, S.COMPLETED, S.CANCELLED])
+    done = Q(archived_at__isnull=False) | Q(status__in=[S.SHIPPED, S.COMPLETED, S.CANCELLED, S.PURGED])
     base = SalesOrder.objects.filter(done)
-    tabs = {"archived": base.filter(archived_at__isnull=False),
-            "shipped": base.filter(archived_at__isnull=True, status__in=[S.SHIPPED, S.COMPLETED]),
-            "cancelled": base.filter(archived_at__isnull=True, status=S.CANCELLED), "all": base}
-    tab = request.GET.get("tab") if request.GET.get("tab") in tabs else "archived"
+    tabs = {"shipped": base.filter(status=S.SHIPPED), "completed": base.filter(status=S.COMPLETED),
+            "cancelled": base.filter(status=S.CANCELLED), "purged": base.filter(status=S.PURGED), "all": base}
+    tab = request.GET.get("tab") if request.GET.get("tab") in tabs else "shipped"
     qs = tabs[tab]
     q = request.GET.get("q", "").strip()
     if q:
@@ -534,7 +534,7 @@ def order_action(request, pk):
                 order.paid_at = when
                 fields.append("paid_at")
             order.save(update_fields=fields)
-            messages.success(request, f"Order #{order.number} marked as paid." if amount <= 0 else
+            messages.success(request, f"Order #{order.ref} marked as paid." if amount <= 0 else
                              f"Payment of {amount:.2f} {order.currency} ({method}) recorded"
                              + (f" for batch {batch}" if batch else "") + (
                 f"; {order.outstanding:.2f} still outstanding." if order.outstanding > 0 else ": fully paid."))
@@ -578,11 +578,11 @@ def order_action(request, pk):
         order.hold_reason = reason
         order.hold_until = request.POST.get("until") or None
         order.save(update_fields=["hold_reason", "hold_until", "updated_at"])
-        messages.success(request, f"Order #{order.number} is on hold: {reason}.")
+        messages.success(request, f"Order #{order.ref} is on hold: {reason}.")
     elif action == "release":
         order.hold_reason, order.hold_until = "", None
         order.save(update_fields=["hold_reason", "hold_until", "updated_at"])
-        messages.success(request, f"Order #{order.number} released: it can be picked.")
+        messages.success(request, f"Order #{order.ref} released: it can be picked.")
     elif action == "relink":
         from .order_import import relink_order
 
@@ -624,30 +624,30 @@ def order_action(request, pk):
         from .order_import import cancel_order
 
         returned = cancel_order(order)
-        messages.success(request, f"Order #{order.number} cancelled" + (", stock put back." if returned else
+        messages.success(request, f"Order #{order.ref} cancelled" + (", stock put back." if returned else
                          ". No stock had been taken for it (Bricqer still manages the stock)."))
     elif action == "archive":
         order.archived_at = timezone.now()
         order.save(update_fields=["archived_at", "updated_at"])
-        messages.success(request, f"Order #{order.number} archived. You find it under Orders › Archive.")
+        messages.success(request, f"Order #{order.ref} archived. You find it under Orders › Archive.")
         return redirect("sales:orders")
     elif action == "unarchive":
         order.archived_at = None
         order.save(update_fields=["archived_at", "updated_at"])
-        messages.success(request, f"Order #{order.number} is back in the order lists.")
+        messages.success(request, f"Order #{order.ref} is back in the order lists.")
     elif action == "pack":
         if picking.mark_packed([order]):
-            messages.success(request, f"Order #{order.number} packed.")
+            messages.success(request, f"Order #{order.ref} packed.")
     elif action == "ship":
         weight = request.POST.get("weight_g") or None
         if picking.mark_shipped([order], tracking_number=request.POST.get("tracking", "").strip(),
                                 carrier=request.POST.get("carrier", "").strip()):
             if weight:
                 Shipment.objects.filter(order=order).order_by("-id").update(weight_g=int(weight))
-            messages.success(request, f"Order #{order.number} shipped.")
+            messages.success(request, f"Order #{order.ref} shipped.")
     elif action == "unpick":
         picker.unpick(order)
-        messages.success(request, f"Order #{order.number} set back to nothing picked.")
+        messages.success(request, f"Order #{order.ref} set back to nothing picked.")
     return redirect("sales:order", pk=order.pk)
 
 

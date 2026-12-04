@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from django.utils import timezone
 
 from apps.channels.adapters.bricklink import BrickLinkAdapter
 from apps.channels.adapters.woocommerce import WooCommerceAdapter
@@ -107,7 +108,7 @@ def test_foreign_currency_order_gets_ecb_rate_of_payment_day(woo_channel, stock)
     import_orders(woo_channel, WooCommerceAdapter(woo_channel, session=FakeSession().add(
         "GET", r"/orders$", [WOO_ORDER])))
     order = SalesOrder.objects.get()
-    assert order.currency == "USD" and order.grand_total == Decimal("60")
+    assert order.currency == "USD" and order.grand_total == Decimal(60)
     assert order.fx_rate == Decimal("0.92")  # Friday's rate used, last published before payment
     assert order.risk_flags == []
     assert order.lines.get().lot == stock["set"]  # Woo SKU has no completeness: single used 75367-1 lot
@@ -245,7 +246,7 @@ def test_bricklink_second_batch_added_later_and_paid_in_two_parts(bl_channel, st
     order.refresh_from_db()
     assert sorted(order.lines.values_list("batch", "quantity")) == [(1, 30), (2, 20)]
     assert order.grand_total == Decimal("6.5")
-    assert sorted(p.amount for p in Payment.objects.filter(order=order)) == [Decimal("1"), Decimal("5.5")]
+    assert sorted(p.amount for p in Payment.objects.filter(order=order)) == [Decimal(1), Decimal("5.5")]
     assert order.payment_state == "paid"
 
 
@@ -346,3 +347,22 @@ def test_history_import_brings_old_and_filed_orders_without_touching_stock(bl_ch
     assert not any("/messages" in c["path"] or "/feedback" in c["path"] for c in session.calls)
     again = import_history(bl_channel, BrickLinkAdapter(bl_channel, session=session), limit=10)
     assert again.already_here == 1 and again.imported == 0  # only the missing ones, every run
+
+
+def test_history_import_marks_purged_orders_and_closes_old_open_ones(bl_channel, stock):
+    from apps.sales.order_import import import_history
+
+    old = SalesOrder.objects.create(number=1, channel=bl_channel, channel_order_ref="555", status="cancelled",
+                                    ordered_at=timezone.now())
+    session = bl_orders(status="PAID").add(
+        "GET", r"/orders$", lambda call: {"meta": {"code": 200}, "data": [
+            {"order_id": 555, "status": "PURGED", "date_ordered": "2025-01-02T10:00:00Z"},
+            {"order_id": 777, "status": "PAID", "date_ordered": "2026-01-02T10:00:00Z"}]})
+    session.add("GET", r"/orders/777$", {"meta": {"code": 200}, "data": {
+        "order_id": 777, "date_ordered": "2026-01-02T10:00:00.000Z", "status": "PAID", "buyer_name": "brickfan",
+        "cost": {"currency_code": "EUR", "subtotal": "1.5000", "grand_total": "1.5000"}}})
+    result = import_history(bl_channel, BrickLinkAdapter(bl_channel, session=session), limit=10)
+    old.refresh_from_db()
+    assert result.purged == 1 and old.status == "purged"
+    new = SalesOrder.objects.get(channel_order_ref="777")
+    assert new.status == "completed" and new.archived_at is None  # still "paid" on BrickLink after 11 months

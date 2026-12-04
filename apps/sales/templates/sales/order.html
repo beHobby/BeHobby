@@ -1,6 +1,6 @@
 {% extends "sales/base.html" %}
 {% load sales_tags %}
-{% block title %}Order #{{ order.number }}{% endblock %}
+{% block title %}{{ order.channel }} #{{ order.ref }}{% endblock %}
 {% block head %}<style>
   .ohead { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin-bottom:16px; }
   .ohead .mk { width:40px; height:40px; border-radius:10px; font-size:14px; }
@@ -136,7 +136,7 @@
         <div class="small muted" style="padding:6px 12px">OTHER</div>
         {% if order.archived_at %}<button name="action" value="unarchive">Take out of the archive</button>
         {% else %}<button name="action" value="archive" onclick="return confirm('Archive this order? It leaves the order lists (you find it under Orders › Archive).')">Move to archive</button>{% endif %}
-        {% if order.status != S.CANCELLED and order.status != S.SHIPPED and order.status != S.COMPLETED %}
+        {% if order.status != S.CANCELLED and order.status != S.SHIPPED and order.status != S.COMPLETED and order.status != S.PURGED %}
         <button name="action" value="cancel" style="color:var(--bad)" onclick="return confirm('Cancel this order here and put any stock taken for it back? This does not cancel it on {{ order.channel }}.')">Cancel order and restore stock</button>{% endif %}
       </form>
       {% if not order.hold_reason and order.status == S.AWAITING_PAYMENT or not order.hold_reason and order.status == S.TO_PICK %}

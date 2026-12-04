@@ -75,7 +75,7 @@
 <form method="post" id="pickform">{% csrf_token %}<input type="hidden" name="slots" id="slots"><input type="hidden" name="show" value="{{ show }}">
 {% for c in cards %}{% with held=c.order.hold_reason unpaid=c.order.payment_state %}
 <label class="pcard">
-  {% if c.to_pick %}<input type="checkbox" name="order" value="{{ c.order.pk }}" data-num="{{ c.order.number }}" data-lots="{{ c.route_lots }}" data-sec="{{ c.seconds }}" data-val="{{ c.route_value|floatformat:'2u' }}">{% endif %}
+  {% if c.to_pick %}<input type="checkbox" name="order" value="{{ c.order.pk }}" data-num="{{ c.order.ref }}" data-lots="{{ c.route_lots }}" data-sec="{{ c.seconds }}" data-val="{{ c.route_value|floatformat:'2u' }}">{% endif %}
   <span><span class="mk {{ c.order.channel.kind|mk_class }}" title="{{ c.order.channel }}">{{ c.order.channel.kind|mk_label }}</span><span class="lab" title="Label in this pick"></span></span>
   <span class="ref"><b><a href="{% url 'sales:order' c.order.pk %}" title="Open the order">{{ c.order.channel }} #{{ c.order.channel_order_ref|default:c.order.number }}</a></b>
     <span class="sub"> · {{ c.order.buyer_name|default:"–" }} · {{ c.order.country_code|default:"–" }}{% with nn=c.order.notes_for_picking %}{% if nn %} · <span title="{{ nn|join:" / " }}">📝 note</span>{% endif %}{% endwith %}</span><br>

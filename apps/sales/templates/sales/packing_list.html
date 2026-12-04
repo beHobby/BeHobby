@@ -7,8 +7,8 @@
 <div class="page">
   <table style="margin-bottom:12px"><tr>
     <td style="border:0;padding:0;vertical-align:top">
-      <h1>Order #{{ order.number }}</h1>
-      <div class="meta">{{ order.channel }}{% if order.channel_order_ref %} · {{ order.channel_order_ref }}{% endif %}<br>
+      <h1>Order #{{ order.ref }}</h1>
+      <div class="meta">{{ order.channel }}{% if order.channel_order_ref %} · our no. {{ order.number }}{% endif %}<br>
         Ordered {{ order.ordered_at|date:"d/m/Y" }}{% if order.shipping_method %} · {{ order.shipping_method }}{% endif %}<br>
         {{ lines|length }} lot{{ lines|length|pluralize }}, {{ qty }} item{{ qty|pluralize }}</div>
     </td>

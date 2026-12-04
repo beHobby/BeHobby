@@ -61,7 +61,7 @@
 {% if not step %}<div class="card"><h2 style="margin-top:0">Pick round done</h2>
   {% for o, letter, colour, card in cards %}
   <p class="done-row"><span class="letter" style="background:{{ colour }}">{{ letter }}</span>
-    <span style="flex:1"><b>#{{ o.number }}</b> {{ o.buyer_name }}</span>
+    <span style="flex:1"><b>{{ o.channel }} #{{ o.ref }}</b> {{ o.buyer_name }}</span>
     {% if card.to_pick %}<span class="badge warn">{{ card.to_pick }} still to pick</span>{% else %}<span class="badge ok">Complete</span>{% endif %}</p>
   {% endfor %}
   <form method="post">{% csrf_token %}<button class="btn primary wide" name="action" value="finish">Finish</button></form>
@@ -93,7 +93,7 @@
         {% empty %}<span class="muted small">This lot has no location.</span>{% endfor %}</div></div>
       <div class="box"><h3>Look up</h3><div class="inline">{% for label, url in links %}<a class="btn soft" href="{{ url }}" target="_blank" rel="noopener">{{ label }}</a>{% endfor %}</div></div>
       <div class="box"><h3>Log</h3>
-        {% if holding %}<div class="small"><b>Open orders:</b> {% for l in holding %}#{{ l.order.number }} ({{ l.order.channel }}) {{ l.picked_quantity }}/{{ l.quantity }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+        {% if holding %}<div class="small"><b>Open orders:</b> {% for l in holding %}{{ l.order.channel }} #{{ l.order.ref }} {{ l.picked_quantity }}/{{ l.quantity }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
         <table class="log">{% for m in moves %}<tr><td>{{ m.at|date:"d/m/y H:i" }}</td><td>{{ m.get_kind_display }}</td><td>{{ m.quantity|stringformat:"+d" }}</td>
           <td>{{ m.reason|default:m.reference }}</td><td class="muted">{{ m.user|default:"" }}</td></tr>
         {% empty %}<tr><td class="muted">No stock movements yet.</td></tr>{% endfor %}</table></div>

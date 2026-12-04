@@ -47,7 +47,7 @@ STATUS_MAP = {
     "NRS": SalesOrder.Status.CANCELLED,
     "NSS": SalesOrder.Status.CANCELLED,
     "CANCELLED": SalesOrder.Status.CANCELLED,
-    "PURGED": SalesOrder.Status.CANCELLED,
+    "PURGED": SalesOrder.Status.PURGED,
 }
 
 CREDENTIAL_FIELDS = ["consumer_key", "consumer_secret", "token_value", "token_secret"]
@@ -162,6 +162,7 @@ class BrickLinkAdapter(ChannelAdapter):
         for filed in ("false", "true"):
             rows += self._call("GET", "/orders", {"direction": "in", "filed": filed}) or []
         rows.sort(key=lambda s: _when(s.get("date_ordered")) or datetime.min.replace(tzinfo=UTC))
+        self.list_statuses = {str(s["order_id"]): STATUS_MAP.get(s.get("status", "")) for s in rows}
         return list(dict.fromkeys(str(s["order_id"]) for s in rows))
 
     def fetch_history_order(self, ref: str) -> RemoteOrder:
