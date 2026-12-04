@@ -81,8 +81,9 @@ def media_type(name: str, data: bytes) -> str:
     return MEDIA[ext]
 
 
-def read(name: str, data: bytes, client=None) -> dict:
-    """The invoice as a dict (see SCHEMA)."""
+def read(name: str, data: bytes, client=None, *, user=None, shop=None) -> dict:
+    """The invoice as a dict (see SCHEMA). Every answer is logged with its tokens and cost (core.AiUsage); the log
+    row's id comes back as invoice["_usage_id"] so the purchase can be linked to it."""
     if len(data) > MAX_BYTES:
         raise InvoiceError("The file is too big (max 30 MB)")
     kind = media_type(name, data)
@@ -115,15 +116,27 @@ def read(name: str, data: bytes, client=None) -> dict:
         raise InvoiceError(f"The invoice reader answered {exc.status_code}: try again later") from None
     except anthropic.APIConnectionError:
         raise InvoiceError("The invoice reader can't be reached: try again later") from None
+    from apps.core import ai_usage
+
+    problem = None
     if response.stop_reason == "refusal":
-        raise InvoiceError("The invoice reader declined this document")
-    if response.stop_reason == "max_tokens":
-        raise InvoiceError("This invoice is too long to read in one go: split the PDF")
-    text = next((b.text for b in response.content if b.type == "text"), "")
-    try:
-        return json.loads(text)
-    except ValueError:
-        raise InvoiceError("The invoice reader gave no usable answer: try again") from None
+        problem = "The invoice reader declined this document"
+    elif response.stop_reason == "max_tokens":
+        problem = "This invoice is too long to read in one go: split the PDF"
+    invoice = None
+    if problem is None:
+        text = next((b.text for b in response.content if b.type == "text"), "")
+        try:
+            invoice = json.loads(text)
+        except ValueError:
+            problem = "The invoice reader gave no usable answer: try again"
+    logged = ai_usage.record(response, feature="invoice", shop=shop, user=user,
+                             note=name if problem is None else f"{name}: {problem}", ok=problem is None)
+    if problem:
+        raise InvoiceError(problem)
+    if isinstance(invoice, dict) and logged is not None:
+        invoice["_usage_id"] = logged.pk
+    return invoice
 
 
 def _num(value) -> Decimal | None:

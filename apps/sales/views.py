@@ -770,8 +770,9 @@ def health(request):
 def status_besync(request):
     """BeSync's own health for every shop: uptime as HetrixTools sees it, heartbeat gaps, background jobs,
     incidents and maintenance, and the version running."""
+    from apps.core import ai_usage
     from apps.core import health as hl
-    from apps.core.models import Deploy, Incident
+    from apps.core.models import Deploy, Incident, ShopProfile
 
     if request.method == "POST" and request.user.is_superuser:
         form = request.POST
@@ -815,7 +816,8 @@ def status_besync(request):
         "incidents": Incident.objects.all()[:30], "edit": edit, "kinds": Incident.Kind.choices,
         "states": Incident.State.choices, "deploys": Deploy.objects.all()[:10], "running": hl.running_commit(),
         "version": f"{NAME} {VERSION}", "now": timezone.localtime(),
-        "periods": [("month", "Month"), ("quarter", "Quarter"), ("year", "Year")]})
+        "periods": [("month", "Month"), ("quarter", "Quarter"), ("year", "Year")],
+        "ai": ai_usage.summary(ShopProfile.current())})
 
 
 @staff_member_required

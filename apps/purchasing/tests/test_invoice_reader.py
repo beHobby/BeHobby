@@ -50,7 +50,7 @@ def staff(client, django_user_model):
     return client
 
 
-def test_read_sends_the_pdf_and_asks_for_json():
+def test_read_sends_the_pdf_and_asks_for_json(db):
     client = FakeClient(INVOICE)
     out = invoice_reader.read("f.pdf", b"%PDF-1.7 ...", client=client)
     assert out["invoice_no"] == "INV-77"
@@ -59,7 +59,7 @@ def test_read_sends_the_pdf_and_asks_for_json():
     assert call["messages"][0]["content"][0]["type"] == "document"
 
 
-def test_read_refuses_other_files_and_missing_key(monkeypatch):
+def test_read_refuses_other_files_and_missing_key(db, monkeypatch):
     with pytest.raises(invoice_reader.InvoiceError, match="PDF or a photo"):
         invoice_reader.read("x.docx", b"PK..", client=FakeClient(INVOICE))
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
@@ -70,7 +70,7 @@ def test_read_refuses_other_files_and_missing_key(monkeypatch):
 
 
 def test_add_stock_from_an_invoice_checks_the_lines(staff, catalog, monkeypatch):
-    monkeypatch.setattr(invoice_reader, "read", lambda name, data, client=None: INVOICE)
+    monkeypatch.setattr(invoice_reader, "read", lambda name, data, client=None, **kw: INVOICE)
     page = staff.post(reverse("inventory:add"), {"invoice": SimpleUploadedFile("inv.pdf", b"%PDF")})
     assert page.status_code == 200 and page.context["bad"] == 1  # the gift is unknown
     p = Purchase.objects.get()
