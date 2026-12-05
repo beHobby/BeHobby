@@ -1008,6 +1008,18 @@ def purchase_detail(request, pk):
                 messages.success(request, f"{what} is in stock: {len(lots)} lot{'s' if len(lots) != 1 else ''}."
                                  + (f" {held} wait in the stockroom until you press Publish." if held else "")
                                  + ("" if done else " The other receipts are still waiting."))
+            elif action.startswith("putaway:"):  # line by line, while putting the pieces in their bins
+                line = purchase.lines.filter(pk=_receipt_no(action), stock_batch__isnull=True).first()
+                if line is None:
+                    raise ValueError("That line is already in stock")
+                if not line.included:
+                    raise ValueError("That line is not ticked: tick it first")
+                lots = post_receipt(purchase, line.receipt_no, user=request.user, line_ids=[line.pk])
+                messages.success(request, f"Put away: {line.quantity} × {line.item.item_type} {line.item.number}"
+                                 + (f" {line.color.name}" if line.color_id else "") + f" in lot {lots[0].pk}.")
+                nxt = (purchase.lines.filter(receipt_no=line.receipt_no, included=True, stock_batch__isnull=True,
+                                             id__gt=line.pk).order_by("id").values_list("pk", flat=True).first())
+                return redirect(f"{reverse('inventory:purchase', args=[pk])}#{f'line{nxt}' if nxt else f'r{line.receipt_no}'}")
             elif action.startswith("publish:"):
                 no = _receipt_no(action)
                 n = publish_receipt(purchase, no)
@@ -1037,6 +1049,12 @@ def purchase_detail(request, pk):
     for r in receipts:  # part-outs: no paid/cost before the pieces are in stock (the set's cost is spread)
         r["columns"] = [c for c in shown if not (c.key in ("paid", "cost") and has_sources and not r["received_at"])]
         r["colkeys"] = {c.key for c in r["columns"]}
+        counts = {}
+        for l in r["lines"]:
+            key = (l.color_id, l.color.name if l.color_id else "No colour", l.color.rgb if l.color_id else "")
+            counts[key] = counts.get(key, 0) + 1
+        r["colors"] = sorted(((cid, name, rgb, n) for (cid, name, rgb), n in counts.items()), key=lambda c: (-c[3], c[1]))
+        r["done"] = sum(1 for l in r["lines"] if l.has_batch)
     return render(request, "inventory/purchase.html", {
         "chooser": columns.chooser(shown, purchase=True), "next": request.get_full_path(),
         "waiting_receipts": sum(1 for r in receipts if r["waiting"]),

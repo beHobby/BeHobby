@@ -5,6 +5,11 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "Put away line by line",
+     "On a purchase, every waiting line has ✓ Put away: press it once the pieces are in their bin and that line is "
+     "in stock right away; the page jumps to the next line. Lines already put away can be hidden or shown, and "
+     "the colour filter shows only the colours you are sorting (several at once). Put receipt in stock still puts "
+     "the rest away in one go.", "inventory:purchases", ()),
     (date(2026, 12, 5), "One BrickLink market",
      "The BrickLink market is now one shop setting, in Settings › Price formula: smart prices, part-outs and the "
      "lot page all use it. The market list on a lot's Pricing details only shows another market for a look; "

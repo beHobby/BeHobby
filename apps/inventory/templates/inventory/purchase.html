@@ -23,6 +23,16 @@
   .rhead .sp { flex:1; } .rhead .btn { min-height:36px; padding:6px 14px; }
   .go { background:var(--ok); border-color:var(--ok); color:#fff; }
   .phead { align-items:center; }
+  .rtools { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin:0 0 8px; }
+  .rtools:not(:has(details, label)) { display:none; }
+  .cpick { position:relative; } .cpick > summary { list-style:none; cursor:pointer; display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border:1px solid var(--hair); border-radius:999px; background:#fff; font-size:14px; }
+  .cpick > summary::-webkit-details-marker { display:none; } .cpick.on > summary { border-color:var(--ink); background:#F5F3EE; }
+  .cpick .pop { position:absolute; z-index:20; top:calc(100% + 6px); left:0; width:280px; background:#fff; border:1px solid var(--hair); border-radius:14px; box-shadow:0 10px 30px rgba(26,26,34,.15); padding:10px; }
+  .cpick .clist { max-height:300px; overflow:auto; margin:8px 0; } .cpick .clist label { display:grid; grid-template-columns:18px 16px 1fr auto; gap:8px; align-items:center; padding:5px 4px; cursor:pointer; font-size:14px; }
+  .rtools .sw, .cpick .sw { display:inline-block; width:14px; height:14px; border-radius:4px; border:1px solid rgba(0,0,0,.15); }
+  tr.done td { opacity:.55; } table.grid th.pa, table.grid td.pa { text-align:right; white-space:nowrap; }
+  .putaway { padding:6px 12px; font-size:14px; }
+  tr.hidden-row { display:none; } .ok { color:var(--good, #237841); }
   .linkbtn { background:none; border:0; color:var(--bad); font:inherit; cursor:pointer; padding:6px; }
   .ptabs { display:flex; gap:4px; margin:14px 0 12px; padding:5px; background:var(--soft); border-radius:12px; overflow-x:auto; }
   .ptabs a { flex:1; text-align:center; padding:8px 14px; border-radius:9px; color:#3D3A34; font-size:15px; white-space:nowrap; }
@@ -104,11 +114,20 @@
   {% if r.waiting and is_open %}{% if not r.received_at %}<button form="main" class="linkbtn" name="action" value="dropreceipt:{{ r.no }}" onclick="return confirm('Remove receipt {{ r.no }} and its lines?')">Remove</button>{% endif %}
   <button form="main" class="btn go" name="action" value="post:{{ r.no }}">Put receipt {{ r.no }} in stock</button>{% endif %}
 </div>
+<div class="rtools" data-receipt="{{ r.no }}">
+  {% if r.colors|length > 1 %}<details class="cpick"><summary><span class="sw" style="background:conic-gradient(#C91A09,#F2CD37,#237841,#0055BF,#C91A09)"></span><span class="lbl">All colours</span> ▾</summary>
+    <div class="pop"><input type="search" class="field csearch" placeholder="Find a colour" aria-label="Find a colour">
+      <div class="clist">{% for cid, name, rgb, n in r.colors %}<label><input type="checkbox" value="{{ cid }}"><span class="sw" style="background:{% if rgb %}#{{ rgb }}{% elif cid %}#ccc{% else %}#fff{% endif %}"></span><span class="nm">{{ name }}</span><span class="muted small">{{ n }}</span></label>{% endfor %}</div>
+      <button type="button" class="linkbtn call">All colours</button></div></details>{% endif %}
+  {% if r.done and r.waiting %}<label class="small showdone"><input type="checkbox" class="donebox"> Show the {{ r.done }} line{{ r.done|pluralize }} already put away</label>{% endif %}
+  <span class="small muted shown"></span>
+</div>
 <div class="tablecard"><table class="grid">
-  <tr>{% if is_open %}<th title="Include">✓</th>{% endif %}{% for c in r.columns %}<th{% if c.num %} class="num"{% endif %} title="{{ c.help }}">{% if c.key != "picture" %}{{ c.label }}{% endif %}{% if c.key == "paid" %} <span class="vat">{{ purchase.currency }} excl. VAT</span>{% elif c.key in "cost profit" %} <span class="vat">€ excl. VAT</span>{% elif c.vat == "incl" %} <span class="vat">€ incl. VAT</span>{% endif %}</th>{% endfor %}</tr>
-  {% for l in r.lines %}<tr {% if not l.included %}class="off"{% endif %}>
+  <tr>{% if is_open %}<th title="Include">✓</th>{% endif %}{% for c in r.columns %}<th{% if c.num %} class="num"{% endif %} title="{{ c.help }}">{% if c.key != "picture" %}{{ c.label }}{% endif %}{% if c.key == "paid" %} <span class="vat">{{ purchase.currency }} excl. VAT</span>{% elif c.key in "cost profit" %} <span class="vat">€ excl. VAT</span>{% elif c.vat == "incl" %} <span class="vat">€ incl. VAT</span>{% endif %}</th>{% endfor %}{% if is_open %}<th class="pa">Put away</th>{% endif %}</tr>
+  {% for l in r.lines %}<tr id="line{{ l.pk }}" data-color="{{ l.color_id }}" class="{% if not l.included %}off{% endif %}{% if l.has_batch %} done{% endif %}">
     {% if is_open %}<td>{% if not l.has_batch %}<input form="main" type="hidden" name="line" value="{{ l.pk }}"><input form="main" type="checkbox" name="i{{ l.pk }}" value="1" {% if l.included %}checked{% endif %} aria-label="Include">{% if "price" not in r.colkeys %}<input form="main" type="hidden" name="p{{ l.pk }}" value="{{ l.sell_price|amount }}">{% endif %}{% if "location" not in r.colkeys %}<input form="main" type="hidden" name="l{{ l.pk }}" value="{{ l.location_code }}">{% endif %}{% if l.item.item_type == "S" and l.for_part_out and "goes" not in r.colkeys %}<input form="main" type="hidden" name="po{{ l.pk }}" value="1">{% endif %}{% endif %}</td>{% endif %}
     {% for c in r.columns %}{% include "inventory/_pline_cell.html" %}{% endfor %}
+    {% if is_open %}<td class="pa">{% if l.has_batch %}<span class="ok small">✓ In stock</span>{% elif l.included %}<button form="main" class="btn soft putaway" name="action" value="putaway:{{ l.pk }}" title="These pieces are in their bin: put this line in stock now">✓ Put away</button>{% endif %}</td>{% endif %}
   </tr>{% endfor %}
 </table></div>
 {% empty %}<div class="card muted" style="text-align:center;padding:24px">No receipts yet. Add one above when the parts arrive.</div>{% endfor %}
@@ -220,6 +239,42 @@
     <button type="button" class="btn soft" onclick="document.getElementById('splitdlg').close()">Cancel</button>
     <button type="button" class="btn primary" id="splitgo">Split</button></div>
 </dialog>
+<script>
+(() => {
+  // Putting away: colour filter and showing/hiding lines already in stock, remembered per purchase.
+  const key = 'pa-{{ purchase.pk }}';
+  const state = JSON.parse(localStorage.getItem(key) || '{}');
+  document.querySelectorAll('.rtools').forEach(bar => {
+    const no = bar.dataset.receipt, table = bar.nextElementSibling.querySelector('table');
+    const st = state[no] = state[no] || {colors: [], done: false};
+    const pick = bar.querySelector('.cpick'), box = bar.querySelector('.donebox'), shown = bar.querySelector('.shown');
+    const apply = () => {
+      const rows = [...table.querySelectorAll('tr[id^=line]')];
+      let n = 0;
+      rows.forEach(tr => {
+        const hide = (st.colors.length && !st.colors.includes(tr.dataset.color)) || (!st.done && tr.classList.contains('done') && box);
+        tr.classList.toggle('hidden-row', !!hide); if (!hide) n++;
+      });
+      shown.textContent = n < rows.length ? `${n} of ${rows.length} lines shown` : '';
+      if (pick) {
+        pick.classList.toggle('on', st.colors.length > 0);
+        const names = [...pick.querySelectorAll('.clist input:checked')].map(i => i.closest('label').querySelector('.nm').textContent);
+        pick.querySelector('.lbl').textContent = names.length ? (names.length > 2 ? `${names.length} colours` : names.join(', ')) : 'All colours';
+      }
+      localStorage.setItem(key, JSON.stringify(state));
+    };
+    if (pick) {
+      pick.querySelectorAll('.clist input').forEach(i => { i.checked = st.colors.includes(i.value); });
+      pick.addEventListener('change', e => { if (e.target.matches('.clist input')) { st.colors = [...pick.querySelectorAll('.clist input:checked')].map(i => i.value); apply(); } });
+      pick.querySelector('.call').addEventListener('click', () => { pick.querySelectorAll('.clist input').forEach(i => i.checked = false); st.colors = []; apply(); pick.open = false; });
+      pick.querySelector('.csearch').addEventListener('input', e => { const q = e.target.value.toLowerCase(); pick.querySelectorAll('.clist label').forEach(l => l.hidden = !l.textContent.toLowerCase().includes(q)); });
+      document.addEventListener('click', e => { if (!pick.contains(e.target)) pick.open = false; });
+    }
+    if (box) { box.checked = st.done; box.addEventListener('change', () => { st.done = box.checked; apply(); }); }
+    apply();
+  });
+})();
+</script>
 {% if receipts %}{% include "inventory/_columns_dialog.html" with columns_kind="purchase" %}{% endif %}
 <script>
 (function () {

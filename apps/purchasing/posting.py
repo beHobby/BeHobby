@@ -62,8 +62,9 @@ def post_purchase(purchase: Purchase, user=None) -> list[Lot]:
 
 
 @transaction.atomic
-def post_receipt(purchase: Purchase, receipt_no: int | None, user=None) -> list[Lot]:
-    """Put one receipt in stock (None: every receipt not in stock yet).
+def post_receipt(purchase: Purchase, receipt_no: int | None, user=None, line_ids=None) -> list[Lot]:
+    """Put one receipt in stock (None: every receipt not in stock yet). With `line_ids`, only those lines
+    (putting away line by line).
 
     Lines without a cost get their share of the invoice first (spread over all lines not in stock, so a later
     receipt keeps its share). With an invoice total, the costs may never add up to more than the invoice, and
@@ -73,6 +74,8 @@ def post_receipt(purchase: Purchase, receipt_no: int | None, user=None) -> list[
         raise PostingError(f"Purchase #{purchase.number} is {purchase.get_status_display()}: nothing left to put in stock")
     waiting = purchase.lines.filter(included=True, stock_batch__isnull=True)
     scope = waiting if receipt_no is None else waiting.filter(receipt_no=receipt_no)
+    if line_ids is not None:
+        scope = scope.filter(pk__in=line_ids)
     lines = list(scope.select_related("item", "color"))
     if not lines:
         raise PostingError("Nothing to put in stock: no included lines waiting"
