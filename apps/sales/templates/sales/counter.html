@@ -37,8 +37,9 @@
 <div class="cd">
   <section class="card">
     <h2>Add items</h2>
-    <form method="get" class="find"><input type="search" name="q" value="{{ q }}" placeholder="Search 3001 red, P3001, a bin, or scan an EAN" autofocus autocomplete="off">
-      <button class="btn">Search</button></form>
+    <form method="get" class="find"><input type="search" name="q" value="{{ q }}" placeholder="3001 red, P3001, a bin or an EAN" autofocus autocomplete="off">
+      <button class="btn">Search</button>
+      <button type="button" class="btn soft" id="openscan" title="Photo search with Brickognize: show the piece to the camera">📷 Photo</button></form>
     {% if q %}{% if found %}<table>
       <tr><th></th><th>Item</th><th>Bin</th><th class="num">Stock</th><th class="num">Price <span class="vat">incl. VAT</span></th><th></th></tr>
       {% for lot in found %}<tr>
@@ -79,5 +80,6 @@
     </form>
   </section>
 </div>
+{% include "inventory/_photo_search.html" %}
 {% if auto_add %}<script>document.getElementById('autoadd').querySelector('button').click();</script>{% endif %}
 {% endblock %}

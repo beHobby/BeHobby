@@ -67,3 +67,9 @@ def test_counter_price_follows_marketplace_pricing(stock):
     ch = counter.channel()
     pricing.set_percentages({ch.pk: "90"})
     assert counter.counter_price(stock["set"]) == Decimal("449.99")
+
+
+def test_photo_search_on_counter_desk(staff, db):
+    page = staff.get(reverse("sales:counter")).content.decode()
+    assert 'id="openscan"' in page and "Photo search" in page and "counterMode = true" in page
+    assert "listUrl = '/orders/counter/'" in page  # matches open the Counter Desk search, not the stock list

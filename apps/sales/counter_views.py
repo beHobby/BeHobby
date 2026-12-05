@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.html import format_html
 
+from apps.inventory import brickognize
 from apps.inventory.models import Lot
 
 from . import counter
@@ -76,4 +77,5 @@ def counter_desk(request):
         "auto_add": len(found) == 1 and q.isdigit() and len(q) >= 8,
         "payments": counter.PAYMENT_METHODS, "walk_in": counter.WALK_IN, "pick_up": counter.PICK_UP,
         "short": {l.pk for l, _ in counter.short_lines(lines)},
+        "scan_kinds": brickognize.KINDS, "photo_target": reverse("sales:counter"), "photo_counter": True,
     })
