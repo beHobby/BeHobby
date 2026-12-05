@@ -332,6 +332,9 @@ def picker_settings(request):
             inv.part_out_price_fallback = p["part_out_price_fallback"]
         if p.get("part_out_decimals") in ("2", "3"):
             inv.part_out_decimals = int(p["part_out_decimals"])
+        for field, kind in (("counterparts", "counterpart"), ("alternates", "alternate"), ("extras", "extra")):
+            if p.get(f"part_out_{field}") in dict(part_out.SECTION_CHOICES[kind]):
+                setattr(inv, f"part_out_{field}", p[f"part_out_{field}"])
         for name in ("uppercase_locations", "suggest_old_location", "lock_price_with_comment", "new_lots_listed",
                      "auto_fix_sync", "low_stock_alerts", "part_out_stockroom", "part_out_auto_prices"):
             setattr(inv, name, p.get(name) == "1")
@@ -392,6 +395,7 @@ def picker_settings(request):
         "location_strategies": InventorySettings.LocationStrategy.choices, "new_lot_prices": InventorySettings.NewLotPrice.choices,
         "cost_spreads": InventorySettings.CostSpread.choices, "formula": PricingFormula.current(),
         "price_sources": _part_out_choices()[0], "fallbacks": _part_out_choices()[1],
+        "section_kinds": _section_kinds(),
         **_vat_context(),
         "low_rules": [list(r) for r in low_stock_rules(inv)] + [[None, None, None, None]],
         "next": request.GET.get("next", "")})
@@ -947,6 +951,15 @@ def status_site(request, pk):
         "late_jobs": ctx["late_jobs"], "back": "marketplaces", "channel": channel,
         "h": sitecheck.history(channel, day, request.GET.get("period", "month")), "slow_ms": sitecheck.SLOW_MS, "keep_days": sitecheck.KEEP_DAYS,
         "periods": [("month", "Month"), ("quarter", "Quarter"), ("year", "Year")]})
+
+
+def _section_kinds():
+    from apps.inventory.views import _section_kinds as kinds
+
+    from apps.inventory.models import InventorySettings
+
+    inv = InventorySettings.current()
+    return [(f, label, kind, choices, getattr(inv, f"part_out_{f}")) for f, label, kind, choices in kinds()]
 
 
 def _part_out_choices():

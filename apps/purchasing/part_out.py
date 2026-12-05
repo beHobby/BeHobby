@@ -192,15 +192,37 @@ SECTIONS = [("", "Parts"), ("counterpart", "Counterpart items"), ("extra", "Extr
             ("alternate", "Alternate items")]
 
 
-def sectioned(sets: dict, *, progress=None, adapter=None, **options) -> "OrderedDict":
-    """Like parts(), but counterparts, extra pieces and alternates come apart: {section: {(item, color): qty}}
-    with section "" for the regular parts (Yves 5 Dec: listed in their own sections, not included by default)."""
-    base = parts(sets, extras=False, counterparts=False, alternates=False, progress=progress, adapter=adapter,
-                 **options)
+SECTION_CHOICES = {  # what a part-out does with each kind (Settings › Inventory › Part-outs, and the Part out page)
+    "counterpart": [("section", "List apart, not ticked"), ("skip", "Leave out")],
+    "alternate": [("section", "List apart, not ticked"), ("skip", "Leave out")],
+    "extra": [("section", "List apart, not ticked"), ("merge", "Add to the parts' quantities"), ("skip", "Leave out")],
+}
+
+
+def section_choices(settings=None, data=None) -> dict:
+    """{kind: choice}: from the form `data` (fields counterparts / alternates / extras), else the shop's settings."""
+    if settings is None:
+        from apps.inventory.models import InventorySettings
+
+        settings = InventorySettings.current()
+    out = {}
+    for kind, field in (("counterpart", "counterparts"), ("alternate", "alternates"), ("extra", "extras")):
+        value = (data or {}).get(field) or getattr(settings, f"part_out_{field}", "section")
+        out[kind] = value if value in dict(SECTION_CHOICES[kind]) else "section"
+    return out
+
+
+def sectioned(sets: dict, *, how: dict | None = None, progress=None, adapter=None, **options) -> "OrderedDict":
+    """Like parts(), but counterparts, extra pieces and alternates as chosen in `how` ({kind: section / skip /
+    merge}, default section): {section: {(item, color): qty}}, section "" for the parts (Yves 5 Dec)."""
+    how = {"counterpart": "section", "alternate": "section", "extra": "section", **(how or {})}
+    flags = {"extras": how["extra"] == "merge", "counterparts": False, "alternates": False}
+    base = parts(sets, progress=progress, adapter=adapter, **{**options, **flags})
     out = OrderedDict([("", base)])
     for section, flag in (("counterpart", "counterparts"), ("extra", "extras"), ("alternate", "alternates")):
-        more = parts(sets, adapter=adapter, **{**options, "extras": False, "counterparts": False,
-                                               "alternates": False, flag: True})
+        if how[section] != "section":
+            continue
+        more = parts(sets, adapter=adapter, **{**options, **flags, flag: True})
         diff = OrderedDict((k, q - base.get(k, 0)) for k, q in more.items() if q > base.get(k, 0))
         if diff:
             out[section] = diff
@@ -403,7 +425,7 @@ def split_line(line: PurchaseLine, *, extras: bool = True, adapter=None) -> int:
         raise PartOutError("This line is in stock already: part it out from Inventory › Part out")
     if line.item.item_type not in PARTABLE:
         raise PartOutError(f"{line.item.item_type} {line.item.number} has nothing to part out")
-    by_section = sectioned({line.item: line.quantity}, adapter=adapter)
+    by_section = sectioned({line.item: line.quantity}, how=section_choices(), adapter=adapter)
     found = OrderedDict(((ic, sec), q) for sec, d in by_section.items() for ic, q in d.items())  # ((item, colour), section)
     if not by_section.get(""):
         raise PartOutError(f"BrickLink has no inventory for {line.item.item_type} {line.item.number}")

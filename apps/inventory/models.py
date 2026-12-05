@@ -322,6 +322,13 @@ class InventorySettings(TimeStamped):
                                                help_text="Tried when the first gives no price; empty = left to fill in")
     part_out_decimals = models.PositiveSmallIntegerField(default=2, help_text="Round new part prices to 2 or 3 decimals")
     part_out_stockroom = models.BooleanField(default=True, help_text="New lots from a part-out start in the stockroom")
+    part_out_counterparts = models.CharField(max_length=8, default="section",
+                                             help_text="Counterpart items: skip / section (listed apart, not ticked)")
+    part_out_alternates = models.CharField(max_length=8, default="section",
+                                           help_text="Alternate items: skip / section (listed apart, not ticked)")
+    part_out_extras = models.CharField(max_length=8, default="section",
+                                       help_text="Extra pieces: skip / section (apart, not ticked) / merge (added to "
+                                                 "the parts' quantities)")
     part_out_auto_prices = models.BooleanField(
         default=True, help_text="Fetch BrickLink prices for new parts of a part-out in the background (every 5 minutes)")
 
