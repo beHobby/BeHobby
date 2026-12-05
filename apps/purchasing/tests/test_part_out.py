@@ -285,3 +285,43 @@ def test_part_out_defaults_come_from_settings(setup, staff):
     assert inv.part_out_stockroom is False  # unticked
     page = staff.get(reverse("inventory:part_out"))
     assert b'<option value="sold_qty" selected>' in page.content and b'<option value="3" selected>' in page.content
+
+
+def test_part_out_a_minifig_line_in_place(setup, staff):
+    part_out.store(CatalogItem.objects.get(number="sw0001a"), FIG_SUBSETS)
+    fig = CatalogItem.objects.get(number="sw0001a")
+    po = draft_purchase_from_bsx([
+        BsxRow(item_type="M", number="sw0001a", name="Luke", color_id=0, color_name="", quantity=3,
+               price=None, cost=Decimal("4.50"), condition="U", completeness="", location="", comments=""),
+        BsxRow(item_type="P", number="973", name="Torso", color_id=11, color_name="Black", quantity=2,
+               price=None, cost=Decimal("1.00"), condition="U", completeness="", location="", comments="")],
+        supplier_name="Brickfan")
+    line = po.lines.get(item=fig)
+    page = staff.post(reverse("inventory:purchase", args=[po.pk]), {"action": f"split:{line.pk}"})
+    assert page.status_code == 302
+    assert not po.lines.filter(item=fig).exists()
+    torso = po.lines.get(item__number="973")
+    assert torso.quantity == 5  # 2 already there + 3 from the minifigs
+    assert torso.price_paid == Decimal("3.1000")  # (2 x 1.00 + 3 x 4.50) / 5: what was paid stays
+
+
+def test_part_out_all_minifigs_of_a_receipt(setup, staff):
+    part_out.store(CatalogItem.objects.get(number="sw0001a"), FIG_SUBSETS)
+    po = draft_purchase_from_bsx([BsxRow(item_type="M", number="sw0001a", name="Luke", color_id=0, color_name="",
+                                         quantity=2, price=None, cost=None, condition="N", completeness="",
+                                         location="", comments="")], supplier_name="Brickfan")
+    page = staff.get(reverse("inventory:purchase", args=[po.pk]))
+    assert b"Part out 1 minifig" in page.content
+    staff.post(reverse("inventory:purchase", args=[po.pk]), {"action": "splitfigs:1"})
+    assert [(l.item.number, l.quantity, l.condition) for l in po.lines.all()] == [("973", 2, "N")]
+
+
+def test_split_a_line_in_two(setup, staff):
+    bol = setup[2]
+    line = bol.lines.get()
+    staff.post(reverse("inventory:purchase", args=[bol.pk]), {"action": f"splitqty:{line.pk}:1"})
+    assert sorted(l.quantity for l in bol.lines.all()) == [1, 2]
+    new = bol.lines.exclude(pk=line.pk).get()
+    assert new.price_paid == line.price_paid and new.receipt_no == line.receipt_no and new.location_code == ""
+    staff.post(reverse("inventory:purchase", args=[bol.pk]), {"action": f"splitqty:{new.pk}:1"})  # can't take all
+    assert bol.lines.count() == 2

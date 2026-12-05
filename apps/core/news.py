@@ -8,7 +8,10 @@ NEWS = [
     (date(2026, 12, 5), "Part-out defaults in Settings",
      "Settings › Inventory › Part-outs: choose once how new parts get their price, the fallback, rounding and "
      "whether new lots start in the stockroom. The Part out page starts from these. The parts' condition now follows "
-     "the sets you tick (new sets give new parts), and the split choices are explained in plain words.",
+     "the sets you tick (new sets give new parts). Minifigs and small sets inside come in whole; take them apart on "
+     "the purchase with Part out on their line, or Part out all minifigs for a receipt, like in BrickStore. "
+     "Split a line in two (you choose how many go on the new line) to part out only some, or to put some "
+     "pieces in another bin.",
      "sales:settings", ()),
     (date(2026, 12, 4), "Purchases show the lot's bin",
      "On a purchase, the Location field of parts you already have now shows that lot's bin (e.g. A12) instead of "
