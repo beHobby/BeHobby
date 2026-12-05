@@ -1,0 +1,79 @@
+"""Counter Desk screen (see counter.py)."""
+
+from decimal import Decimal, InvalidOperation
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.html import format_html
+
+from apps.inventory.models import Lot
+
+from . import counter
+from .picking import image_url
+
+
+@login_required
+def counter_desk(request):
+    basket = counter.basket_for(request.user)
+    q = request.GET.get("q", "").strip()
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        back = reverse("sales:counter") + (f"?q={q}" if q and action.startswith("add:") else "")
+        if action.startswith("add:"):
+            lot = get_object_or_404(Lot, pk=int(action[4:]))
+            counter.add(basket, lot, max(1, int(request.POST.get(f"n{lot.pk}") or 1)))
+            return redirect(back)
+        if action.startswith("remove:"):
+            basket.lines.filter(pk=int(action[7:])).delete()
+        elif action == "empty":
+            basket.lines.all().delete()
+        for line in basket.lines.all():  # every submit keeps the quantities and prices typed in
+            qty, price = request.POST.get(f"q{line.pk}"), request.POST.get(f"p{line.pk}")
+            changed = []
+            if qty is not None and qty.strip().isdigit():
+                if int(qty) == 0:
+                    line.delete()
+                    continue
+                line.quantity, changed = int(qty), changed + ["quantity"]
+            if price is not None:
+                try:
+                    value = Decimal(price.replace(",", ".").replace("€", "").strip())
+                    if value >= 0:
+                        line.unit_price, changed = value.quantize(Decimal("0.01")), changed + ["unit_price"]
+                except InvalidOperation:
+                    pass
+            if changed:
+                line.save(update_fields=changed)
+        if action == "create":
+            try:
+                order = counter.create_order(basket, payment_method=request.POST.get("payment", "cash"),
+                                             user=request.user)
+            except counter.CounterError as exc:
+                messages.error(request, str(exc))
+                return redirect("sales:counter")
+            messages.success(request, format_html('Order <a href="{}">#{}</a> created: {} paid by {}.',
+                                                  reverse("sales:order", args=[order.pk]), order.number,
+                                                  f"€{order.grand_total:.2f}", order.payment_method.lower()))
+        return redirect("sales:counter")
+
+    lines = list(basket.lines.select_related("lot__item", "lot__color").prefetch_related("lot__locations"))
+    for l in lines:
+        l.image = image_url(l.lot.item, l.lot.color_id)
+        l.stock = l.lot.quantity
+        l.bins = ", ".join(loc.code for loc in l.lot.locations.all())
+        l.list_price = counter.counter_price(l.lot)
+    found = counter.find_lots(q) if q else []
+    for lot in found:
+        lot.image = image_url(lot.item, lot.color_id)
+        lot.stock = lot.quantity
+        lot.bins = ", ".join(loc.code for loc in lot.locations.all())
+        lot.counter_price = counter.counter_price(lot)
+        lot.in_basket = sum(l.quantity for l in lines if l.lot_id == lot.pk)
+    return render(request, "sales/counter.html", {
+        "basket": basket, "lines": lines, "totals": counter.totals(lines), "q": q, "found": found,
+        "auto_add": len(found) == 1 and q.isdigit() and len(q) >= 8,
+        "payments": counter.PAYMENT_METHODS, "walk_in": counter.WALK_IN, "pick_up": counter.PICK_UP,
+        "short": {l.pk for l, _ in counter.short_lines(lines)},
+    })

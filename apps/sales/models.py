@@ -361,3 +361,30 @@ class Shipment(TimeStamped):
     label_cost = money_field(null=True, blank=True)
     weight_g = models.PositiveIntegerField(null=True, blank=True)
     shipped_at = models.DateTimeField(null=True, blank=True)
+
+
+class CounterBasket(TimeStamped):
+    """Counter Desk (Yves 5 Dec: a till like Bricqer's Storefront): what one user is ringing up. The basket
+    reserves nothing; stock is checked and taken only when the order is created."""
+
+    user = models.OneToOneField("auth.User", on_delete=models.CASCADE, related_name="counter_basket")
+    customer = models.ForeignKey(Customer, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                 help_text="Empty = walk-in customer")
+
+    def __str__(self):
+        return f"Counter basket of {self.user}"
+
+
+class CounterLine(models.Model):
+    basket = models.ForeignKey(CounterBasket, on_delete=models.CASCADE, related_name="lines")
+    lot = models.ForeignKey(Lot, on_delete=models.CASCADE, related_name="+")
+    quantity = models.PositiveIntegerField(default=1)
+    unit_price = money_field(help_text="EUR incl. VAT, as the customer pays it")
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["added_at", "id"]
+
+    @property
+    def line_total(self):
+        return self.unit_price * self.quantity

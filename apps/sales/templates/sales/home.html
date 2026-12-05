@@ -64,6 +64,7 @@
   <div class="menus">
     <a class="card menu" href="{% url 'sales:orders' %}"><span class="ic">📦</span><b>Orders</b><small>All orders of every marketplace, buyers, payments, shipping.</small></a>
     <a class="card menu" href="{% url 'sales:picker' %}">{% if to_pick %}<span class="cnt">{{ to_pick }}</span>{% endif %}<span class="ic">🧺</span><b>Picker</b><small>Pick orders bin by bin, print packing lists.</small></a>
+    <a class="card menu" href="{% url 'sales:counter' %}"><span class="ic">🛎️</span><b>Counter Desk</b><small>Sell over the counter or at a fair: search or scan, then create the order.</small></a>
     <a class="card menu" href="{% url 'inventory:list' %}"><span class="ic">🧱</span><b>Inventory</b><small>Stock, lots, prices, locations and costs.</small></a>
     <a class="card menu" href="{% url 'inventory:add' %}"><span class="ic">➕</span><b>Add stock</b><small>Import a BrickStore file and put it in stock.</small></a>
     <a class="card menu" href="{% url 'inventory:purchases' %}"><span class="ic">🧾</span><b>Purchases</b><small>What you bought, from whom, and at what cost.</small></a>

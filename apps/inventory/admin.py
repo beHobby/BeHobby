@@ -70,7 +70,10 @@ class BricqerUploadForm(forms.Form):
 
 def start_shadow_compares() -> list[str]:
     """Run shadow_compare for every channel that isn't paused in its own process, so the page doesn't wait for the platforms."""
-    names = list(Channel.objects.exclude(mode=Channel.Mode.PAUSED).order_by("name").values_list("name", flat=True))
+    from apps.channels.status import HIDDEN_KINDS
+
+    names = list(Channel.objects.exclude(mode=Channel.Mode.PAUSED).exclude(kind__in=HIDDEN_KINDS).order_by("name")
+                 .values_list("name", flat=True))
     for name in names:
         subprocess.Popen([sys.executable, str(Path(settings.BASE_DIR) / "manage.py"), "shadow_compare", name],
                          cwd=settings.BASE_DIR, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

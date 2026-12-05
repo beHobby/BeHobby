@@ -5,6 +5,11 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "Counter Desk",
+     "A till to sell over the counter or at a fair: search your stock or scan a set's barcode, change quantity "
+     "or price per line, see the total and your profit, pick how the customer pays and press Create order. "
+     "Nothing is reserved while you ring up; Create order checks the stock, takes it and updates your "
+     "marketplaces. Its price follows the Counter Desk % in Marketplace pricing.", "sales:counter", ()),
     (date(2026, 12, 5), "Zoom on pictures",
      "Hold the mouse over a small picture (purchase lines, stock list, orders) to see it big next to it, and the picture on a lot page. On a "
      "phone or tablet, tap the picture; tap again to close.", "inventory:purchases", ()),
