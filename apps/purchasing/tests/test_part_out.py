@@ -440,3 +440,24 @@ def test_moving_there_and_back_keeps_batches_costs_and_sold_right(setup, staff):
     line.save()
     plan = landed.compute(setup[0])
     assert all(c["sold"] == 0 for c in plan.changes())
+
+
+def test_background_price_progress_is_shown_and_polled(setup, staff):
+    from apps.inventory.models import InventorySettings
+
+    inv = InventorySettings.current()
+    inv.part_out_auto_prices = True
+    inv.save()
+    po = draft_purchase_from_bsx([BsxRow(item_type="P", number=n, name="", color_id=11, color_name="Black",
+                                         quantity=3, price=None, cost=None, condition="U", completeness="",
+                                         location="", comments="") for n in ("3001", "3002")], supplier_name="Part-out")
+    po.price_source = "smart"
+    po.save()
+    first = po.lines.order_by("id").first()
+    first.sell_price = Decimal("0.12")
+    first.save()
+    url = reverse("inventory:purchase", args=[po.pk])
+    html = staff.get(url).content.decode()
+    assert 'id="pprog"' in html and "1 / 2</b> new lots have a price" in html
+    answer = staff.get(reverse("inventory:purchase_prices", args=[po.pk])).json()
+    assert answer == {"priced": 1, "total": 2, "prices": {str(first.pk): "0.12"}}

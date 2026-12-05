@@ -863,6 +863,12 @@ def _lot_figures(lines, keys: set) -> None:
         line.markup = (line.profit / cost * 100) if line.profit is not None and cost else None
 
 
+def _price_progress(purchase) -> tuple[int, int]:
+    """(new lots with a price, new lots) of the lines waiting: the background fetch's progress."""
+    lines = [l for l in part_out.new_lines(purchase) if not l.for_part_out]
+    return sum(1 for l in lines if l.sell_price is not None), len(lines)
+
+
 def _stock_tip(line) -> str:
     """Hover text: what you have in stock of this item, colour and condition before these pieces come in."""
     if line.has_batch:
@@ -1140,6 +1146,7 @@ def purchase_detail(request, pk):
         "price_source": dict(part_out.PRICE_SOURCES).get(purchase.price_source or "smart"),
         "auto_prices": bool(purchase.price_source) and InventorySettings.current().part_out_auto_prices,
         "auto_prices_setting": InventorySettings.current().part_out_auto_prices,
+        "price_progress": _price_progress(purchase),
         "price_fallback": dict(part_out.FALLBACKS).get(purchase.price_fallback) if purchase.price_fallback else "",
     })
 
@@ -1148,6 +1155,16 @@ def purchase_detail(request, pk):
 def progress_view(request):
     """How far a long request has got: {done, total, text} for the please-wait bar."""
     return JsonResponse(progress.read(request.GET.get("key", "")))
+
+
+@staff_member_required
+def purchase_prices(request, pk):
+    """The background BrickLink price fetch, as the purchase page polls it: how many new lots have a price, and
+    the prices so far (the page fills them in without a reload)."""
+    purchase = get_object_or_404(Purchase, pk=pk)
+    lines = [l for l in part_out.new_lines(purchase) if not l.for_part_out]
+    priced = {l.pk: f"{l.sell_price:.2f}" for l in lines if l.sell_price is not None}
+    return JsonResponse({"priced": len(priced), "total": len(lines), "prices": priced})
 
 
 @staff_member_required

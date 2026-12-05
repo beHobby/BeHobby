@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "See the background prices come in",
+     "On a part-out, the background BrickLink price fetch shows a bar with how many new lots have a price "
+     "(e.g. 45 / 89). It updates by itself and fills the prices in on the lines, no reload needed.",
+     "inventory:purchases", ()),
     (date(2026, 12, 5), "Counterparts, extras and alternates apart",
      "A part-out now lists counterpart items, extra pieces (the spares LEGO adds) and alternate items in their own "
      "sections under the parts, not ticked: tick the ones you keep (Tick all per section). Parting out a minifig or "
