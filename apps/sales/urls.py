@@ -1,12 +1,13 @@
 from django.urls import path
 
-from . import views
+from . import counter_views, views
 
 app_name = "sales"
 urlpatterns = [
     path("", views.orders, name="orders"),
     path("archive/", views.orders_archive, name="archive"),
     path("picker/", views.picker_home, name="picker"),
+    path("counter/", counter_views.counter_desk, name="counter"),
     path("pick/<int:pk>/", views.pick, name="pick"),
     path("pick/<int:pk>/audit/<int:location_pk>/", views.audit, name="audit"),
     path("settings/", views.picker_settings, name="settings"),
