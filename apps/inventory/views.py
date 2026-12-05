@@ -201,7 +201,10 @@ def _picked_name(rows, key, name, value) -> str:
 def save_columns(request):
     """Customize the view: the ticked columns in the order they were put in (or back to the default)."""
     prefs = settings_for(request.user)
-    prefs.inventory_columns = [] if request.POST.get("action") == "reset" else columns.clean(request.POST.getlist("col"))
+    purchase = request.POST.get("kind") == "purchase"
+    chosen = [] if request.POST.get("action") == "reset" else columns.clean(request.POST.getlist("col"),
+                                                                             purchase=purchase)
+    setattr(prefs, "purchase_columns" if purchase else "inventory_columns", chosen)
     prefs.save()
     back = request.POST.get("next", "")
     return redirect(back if back.startswith("/inventory/") else reverse("inventory:list"))
@@ -805,6 +808,22 @@ def _line_rows(purchase):
     return lines
 
 
+def _lot_figures(lines, keys: set) -> None:
+    """For the optional purchase columns: the lot's pieces in stock now, and price/cost figures per line."""
+    if "have" in keys:
+        ids = {l.lot.pk for l in lines if l.lot is not None}
+        have = dict(StockBatch.objects.filter(lot_id__in=ids).values("lot_id").annotate(q=Sum("quantity_remaining"))
+                    .values_list("lot_id", "q"))
+        for line in lines:
+            line.have = have.get(line.lot.pk, 0) if line.lot is not None else None
+    for line in lines:
+        price = line.sell_price if line.sell_price is not None else (line.lot.price if line.lot is not None else None)
+        cost = (line.stock_batch.unit_cost if line.has_batch else getattr(getattr(line, "plan", None), "cost", None))
+        line.value = price * line.quantity if price is not None else None
+        line.profit = (excl_vat(price) - cost) if price is not None and cost is not None else None
+        line.markup = (line.profit / cost * 100) if line.profit is not None and cost else None
+
+
 def _stock_tip(line) -> str:
     """Hover text: what you have in stock of this item, colour and condition before these pieces come in."""
     if line.has_batch:
@@ -1007,7 +1026,14 @@ def purchase_detail(request, pk):
     with_batch = [l for l in lines if l.has_batch and l.included]
     waiting = [l for l in included if not l.has_batch]
     receipts = _receipts(purchase, lines)
+    shown = columns.purchase_for_user(settings_for(request.user))
+    has_sources = purchase.part_out_sources.exists()
+    _lot_figures(lines, {c.key for c in shown})
+    for r in receipts:  # part-outs: no paid/cost before the pieces are in stock (the set's cost is spread)
+        r["columns"] = [c for c in shown if not (c.key in ("paid", "cost") and has_sources and not r["received_at"])]
+        r["colkeys"] = {c.key for c in r["columns"]}
     return render(request, "inventory/purchase.html", {
+        "chooser": columns.chooser(shown, purchase=True), "next": request.get_full_path(),
         "waiting_receipts": sum(1 for r in receipts if r["waiting"]),
         "purchase": purchase, "is_open": purchase.is_open, "is_draft": purchase.status == Purchase.Status.DRAFT,
         "lines": lines, "receipts": receipts, "can_correct": bool(with_batch),

@@ -15,19 +15,6 @@
   table.lots .it { min-width:180px; } table.lots .txt { min-width:140px; max-width:260px; font-size:13px; color:var(--muted); }
   table.lots .q { font-weight:700; } table.lots small { font-size:11.5px; }
   .lot .nm, table.lots .nm { display:block; font-weight:700; color:var(--ink); }
-  .colpick { list-style:none; margin:0; padding:0; border:2px solid var(--line); border-radius:12px; overflow:hidden; }
-  .colpick li { display:grid; grid-template-columns:26px 22px 150px 1fr auto; gap:10px; align-items:center; padding:9px 12px; border-top:1px solid var(--line); background:#fff; }
-  .colpick li:first-child { border-top:0; } .colpick li.off { background:#FAF8F3; } .colpick li.off b { color:var(--muted); }
-  .colpick li.drag { opacity:.4; } .colpick li.over { box-shadow:inset 0 3px 0 var(--ink); }
-  .colpick .h { cursor:grab; color:var(--muted); font-size:18px; text-align:center; user-select:none; }
-  .colpick .d { font-size:13px; color:var(--muted); } .colpick .mv button { background:none; border:1.5px solid var(--line); border-radius:6px; cursor:pointer; padding:0 6px; margin-left:2px; }
-  .colpick input { width:18px; height:18px; accent-color:var(--ink); }
-  dialog.cols { width:min(760px, calc(100vw - 24px)); max-height:calc(100vh - 24px); border:1px solid var(--hair); border-radius:16px; padding:0; }
-  dialog.cols::backdrop { background:rgba(26,26,34,.55); }
-  dialog.cols .bar { display:flex; align-items:center; gap:8px; padding:14px 18px; border-bottom:2px solid var(--line); } dialog.cols .bar h3 { margin:0; flex:1; font-size:20px; }
-  dialog.cols .in { padding:14px 18px; overflow:auto; max-height:calc(100vh - 200px); } dialog.cols .in p { margin:0 0 12px; color:var(--muted); font-size:14px; }
-  dialog.cols .ft { display:flex; gap:8px; justify-content:flex-end; padding:12px 18px; border-top:2px solid var(--line); }
-  @media (max-width:620px) { .colpick li { grid-template-columns:22px 20px 1fr auto; } .colpick .d { display:none; } }
   .chips { display:flex; gap:5px; align-items:center; margin-top:3px; flex-wrap:wrap; }
   .chip { font-size:12px; font-weight:700; padding:0 7px; border-radius:6px; border:1.5px solid #CFC9BA; color:var(--muted); background:#fff; }
   .fpanel { padding:14px 16px 6px; } .fpanel .search { border:1px solid var(--hair); } .fpanel[hidden] { display:none; }
@@ -206,12 +193,7 @@
   {% if page.has_next %}<a class="btn" href="?{{ query }}{% if query %}&{% endif %}page={{ page.next_page_number }}">Next ›</a>{% endif %}
 </div>{% endif %}
 <p class="muted small">Prices are incl. {% vat_rate %}% VAT (what the buyer pays), costs excl. VAT. "On cost" is the profit on the price excl. VAT, as a % of the FIFO cost of the pieces still in stock.</p>
-<dialog class="cols" id="cols"><form method="post" action="{% url 'inventory:columns' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
-  <div class="bar"><h3>Customize the view</h3><button type="button" class="x" data-close aria-label="Close" style="font-size:22px;background:none;border:0;cursor:pointer">×</button></div>
-  <div class="in"><p>Tick the columns you want and drag them (or use ↑ ↓) to set their order. It's saved for you, on every device.</p>
-    <ul class="colpick" id="colpick">{% for c, on in chooser %}<li draggable="true" class="{% if not on %}off{% endif %}"><span class="h" title="Drag to move">⋮⋮</span><input type="checkbox" name="col" value="{{ c.key }}" {% if on %}checked{% endif %} aria-label="{{ c.label }}"><b>{{ c.label }}</b><span class="d">{{ c.help }}</span><span class="mv"><button type="button" data-up aria-label="Move {{ c.label }} up">↑</button><button type="button" data-down aria-label="Move {{ c.label }} down">↓</button></span></li>{% endfor %}</ul></div>
-  <div class="ft"><button class="btn" name="action" value="reset" formnovalidate>Back to the default</button><button class="btn primary" name="action" value="save">Save</button></div>
-</form></dialog>
+{% include "inventory/_columns_dialog.html" %}
 <dialog class="scan" id="scan">
   <div class="bar"><h3>Photo search</h3>
     <select id="camsel" aria-label="Camera"><option value="">Camera…</option><option value="phone">📱 Phone camera</option></select>
@@ -253,28 +235,6 @@
     if (e.target.closest('a')) return;
     if (e.metaKey || e.ctrlKey) window.open(tr.dataset.href); else location.href = tr.dataset.href;
   }));
-  // Customize the view: tick, drag or ↑ ↓; the form sends the ticked columns in their order.
-  const cols = document.getElementById('cols'), pick = document.getElementById('colpick');
-  document.getElementById('opencols').addEventListener('click', () => cols.showModal());
-  cols.querySelector('[data-close]').addEventListener('click', () => cols.close());
-  pick.addEventListener('change', e => { if (e.target.type === 'checkbox') e.target.closest('li').classList.toggle('off', !e.target.checked); });
-  pick.addEventListener('click', e => {
-    const li = e.target.closest('li'); if (!li) return;
-    if (e.target.closest('[data-up]') && li.previousElementSibling) li.parentNode.insertBefore(li, li.previousElementSibling);
-    if (e.target.closest('[data-down]') && li.nextElementSibling) li.parentNode.insertBefore(li.nextElementSibling, li);
-  });
-  let dragged = null;
-  pick.addEventListener('dragstart', e => { dragged = e.target.closest('li'); dragged.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; });
-  pick.addEventListener('dragend', () => { if (dragged) dragged.classList.remove('drag'); pick.querySelectorAll('.over').forEach(x => x.classList.remove('over')); dragged = null; });
-  pick.addEventListener('dragover', e => {
-    const li = e.target.closest('li'); if (!li || !dragged || li === dragged) return;
-    e.preventDefault(); pick.querySelectorAll('.over').forEach(x => x.classList.remove('over')); li.classList.add('over');
-  });
-  pick.addEventListener('drop', e => {
-    const li = e.target.closest('li'); if (!li || !dragged) return; e.preventDefault(); li.classList.remove('over');
-    const after = [...pick.children].indexOf(dragged) < [...pick.children].indexOf(li);
-    li.parentNode.insertBefore(dragged, after ? li.nextElementSibling : li);
-  });
 
   // Photo search (Brickognize): pick a camera (remembered), or pair a phone, optionally auto-recognize.
   const dlg = document.getElementById('scan'), video = document.getElementById('video'), shot = document.getElementById('shot');

@@ -276,6 +276,8 @@ class PickerSettings(models.Model):
                                           help_text="BrickLink price guide market: empty = worldwide, a region or a country")
     inventory_columns = models.JSONField(default=list, blank=True,
                                          help_text="Inventory list columns to show, in order; empty = the default set")
+    purchase_columns = models.JSONField(default=list, blank=True,
+                                        help_text="Purchase line columns to show, in order; empty = the default set")
 
     def bin_prefixes(self) -> list[str]:
         return [p.strip().upper() for p in self.bins.split(",") if p.strip()]

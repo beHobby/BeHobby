@@ -110,3 +110,30 @@ def test_stockroom_until_publish(staff, db):
     staff.post(url, {"action": "publish:1"})
     assert Lot.objects.filter(is_listed=True).count() == 2
     assert staff.get(url).context["receipts"][0]["stockroom"] == 0
+
+
+def test_purchase_line_columns_are_chosen_per_user_and_hidden_fields_keep_their_value(staff, db):
+    from apps.inventory import columns
+
+    purchase, url = _start(staff)
+    staff.post(url, {"action": "receipt", "file": SimpleUploadedFile("a.bsx", PART_ONLY)})
+    line = purchase.lines.get()
+    line.sell_price, line.location_code = Decimal("0.25"), "A12"
+    line.save()
+    page = staff.get(url)
+    assert [c.key for c in page.context["receipts"][0]["columns"]] == columns.PURCHASE_DEFAULT
+    assert 'id="opencols"' in page.content.decode()
+
+    resp = staff.post(reverse("inventory:columns"), {"kind": "purchase", "col": ["qty", "item", "have", "value"],
+                                                     "next": url})
+    assert resp.url == url
+    page = staff.get(url)
+    assert [c.key for c in page.context["receipts"][0]["columns"]] == ["qty", "item", "have", "value", "goes"]
+    html = page.content.decode()
+    assert "Line value <span" in html and "Paid per piece <span" not in html
+    assert f'type="hidden" name="p{line.pk}" value="0.25"' in html and f'name="l{line.pk}" value="A12"' in html
+    from apps.sales.picker import settings_for
+    assert settings_for(page.wsgi_request.user).inventory_columns == []  # the stock list keeps its own choice
+
+    staff.post(reverse("inventory:columns"), {"kind": "purchase", "action": "reset", "next": url})
+    assert [c.key for c in staff.get(url).context["receipts"][0]["columns"]] == columns.PURCHASE_DEFAULT

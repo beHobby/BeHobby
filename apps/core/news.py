@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "Choose the columns of a purchase",
+     "On a purchase, Columns (next to Receipt 1) opens the same Customize the view as the stock list: tick and "
+     "drag the columns of the lines. Extra ones: In stock, Lot price, Smart price, 6m avg, STR, Line value, "
+     "On cost, Profit, Comment and Note. Saved for you, separately from the stock list.", "inventory:purchases", ()),
     (date(2026, 12, 5), "BrickLink prices come in faster",
      "Fetching BrickLink prices for parted-out parts now asks BrickLink for several parts at the same time "
      "instead of one by one, so the Part out page and Fetch BrickLink prices finish several times faster. "
