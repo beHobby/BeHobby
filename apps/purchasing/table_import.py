@@ -61,6 +61,9 @@ COLOR_WORDS = {"lt": "light", "dk": "dark", "trans": "trans", "tr": "trans", "bl
 NO_COLOUR = {"S", "M", "I", "G", "B", "O", "C"}
 
 
+SECTION_KEYS = ("counterpart", "extra", "alternate")
+
+
 class SheetError(ValueError):
     pass
 
@@ -268,7 +271,8 @@ def match(rows: list[SheetRow], default_condition: str = "U") -> list[SheetRow]:
             r.row = BsxRow(item_type=item.item_type, number=item.number, name=item.name or v.get("name", ""),
                            color_id=color.pk, color_name=color.name, quantity=int(qty), price=price, cost=paid,
                            condition=condition, completeness=comp if item.item_type == "S" else "",
-                           location=v.get("location", ""), comments=v.get("comments", ""))
+                           location=v.get("location", ""), comments=v.get("comments", ""),
+                           section=v.get("section", "") if v.get("section", "") in SECTION_KEYS else "")
     return rows
 
 

@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "Counterparts, extras and alternates apart",
+     "A part-out now lists counterpart items, extra pieces (the spares LEGO adds) and alternate items in their own "
+     "sections under the parts, not ticked: tick the ones you keep (Tick all per section). Parting out a minifig or "
+     "sub-set on a line does the same. They no longer need choosing on the Part out page.", "inventory:part_out", ()),
     (date(2026, 12, 5), "Type lines by hand",
      "On a purchase, every receipt that is not in stock yet has an Add a line row at the bottom: type, item number, "
      "colour, condition, quantity, paid, price and location. Add a receipt also has Type a line, to start a "

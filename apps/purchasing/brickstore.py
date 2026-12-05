@@ -40,6 +40,7 @@ class BsxRow:
     completeness: str
     location: str
     comments: str
+    section: str = ""  # part-outs: counterpart / extra / alternate (not included until ticked)
 
 
 def _dec(text) -> Decimal | None:
@@ -130,6 +131,6 @@ def add_receipt(purchase: Purchase, rows: list[BsxRow], receipt_no: int | None =
         PurchaseLine.objects.create(
             purchase=purchase, receipt_no=receipt, item=item, color=color, condition=r.condition, completeness=r.completeness,
             quantity=r.quantity, price_paid=r.cost, sell_price=r.price, location_code=r.location[:100],
-            comments=r.comments[:500],
+            comments=r.comments[:500], section=r.section, included=not r.section,
         )
     return receipt

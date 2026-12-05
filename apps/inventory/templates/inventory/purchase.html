@@ -32,6 +32,9 @@
   .rtools .sw, .cpick .sw { display:inline-block; width:14px; height:14px; border-radius:4px; border:1px solid rgba(0,0,0,.15); }
   tr.done td:not(.pa) { opacity:.55; } table.grid th.pa, table.grid td.pa { text-align:right; white-space:nowrap; }
   .putaway { padding:6px 12px; font-size:14px; }
+  tr.sechead td { background:#FAF8F3; padding:14px 16px 10px; border-top:1px solid var(--hair); }
+  tr.sechead b { font-family:var(--title); font-size:16px; margin-right:4px; } tr.sechead .small { margin-left:6px; }
+  tr.sechead .secn { display:inline-block; min-width:22px; padding:0 7px; border-radius:999px; background:var(--ink); color:#fff; font-size:12px; text-align:center; }
   .addrow { padding:12px 16px; border-top:1px solid var(--hair-soft, #eee); display:flex; flex-direction:column; gap:6px; }
   .addline { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .addline .field { width:auto; min-height:36px; padding:6px 10px; font-size:14px; } .addline input[name$=_number] { width:150px; }
@@ -131,7 +134,7 @@
 </div>
 <div class="tablecard"><table class="grid">
   <tr>{% if is_open %}<th title="Include">✓</th>{% endif %}{% for c in r.columns %}<th{% if c.num %} class="num"{% endif %} title="{{ c.help }}">{% if c.key != "picture" %}{{ c.label }}{% endif %}{% if c.key == "paid" %} <span class="vat">{{ purchase.currency }} excl. VAT</span>{% elif c.key in "cost profit" %} <span class="vat">€ excl. VAT</span>{% elif c.vat == "incl" %} <span class="vat">€ incl. VAT</span>{% endif %}</th>{% endfor %}{% if is_open %}<th class="pa">Put away</th>{% endif %}</tr>
-  {% for l in r.lines %}<tr id="line{{ l.pk }}" data-color="{{ l.color_id }}" class="{% if not l.included %}off{% endif %}{% if l.has_batch or l.put_away_at %} done{% endif %}">
+  {% for l in r.lines %}{% if l.section_head %}<tr class="sechead" data-section="{{ l.section }}"><td colspan="99"><b>{{ l.section_head.0 }}</b> <span class="secn">{{ l.section_head.1 }}</span> <span class="small muted">not included until you tick them</span>{% if is_open %} <button type="button" class="linkbtn small tickall">Tick all</button>{% endif %}</td></tr>{% endif %}<tr id="line{{ l.pk }}" data-section="{{ l.section }}" data-color="{{ l.color_id }}" class="{% if not l.included %}off{% endif %}{% if l.has_batch or l.put_away_at %} done{% endif %}">
     {% if is_open %}<td>{% if not l.has_batch %}<input form="main" type="hidden" name="line" value="{{ l.pk }}"><input form="main" type="checkbox" name="i{{ l.pk }}" value="1" {% if l.included %}checked{% endif %} aria-label="Include">{% if "price" not in r.colkeys %}<input form="main" type="hidden" name="p{{ l.pk }}" value="{{ l.sell_price|amount }}">{% endif %}{% if "location" not in r.colkeys %}<input form="main" type="hidden" name="l{{ l.pk }}" value="{{ l.location_code }}">{% endif %}{% if l.item.item_type == "S" and l.for_part_out and "goes" not in r.colkeys %}<input form="main" type="hidden" name="po{{ l.pk }}" value="1">{% endif %}{% endif %}</td>{% endif %}
     {% for c in r.columns %}{% include "inventory/_pline_cell.html" %}{% endfor %}
     {% if is_open %}<td class="pa">{% if l.has_batch %}<span class="ok small">✓ In stock</span>{% elif l.put_away_at %}<span class="ok small" title="Put away {{ l.put_away_at|date:'d/m/Y H:i' }}">✓ Put away</span> <button form="main" class="btn soft putaway" name="action" value="unputaway:{{ l.pk }}" title="Not put away after all">Undo</button>{% else %}<button form="main" class="btn soft putaway" name="action" value="putaway:{{ l.pk }}" title="These pieces are in their bin: tick the line off. Nothing goes in stock or on sale until you put the receipt in stock.">Put away</button>{% endif %}</td>{% endif %}
@@ -312,6 +315,16 @@
     if (bar.apply) bar.apply();
   });
 })();
+document.addEventListener('click', e => {  // Tick all the lines of a section (counterparts, extras, alternates)
+  const b = e.target.closest('.tickall'); if (!b) return;
+  const head = b.closest('tr'), sec = head.dataset.section;
+  let tr = head.nextElementSibling;
+  const boxes = [];
+  while (tr && !tr.classList.contains('sechead')) { if (tr.dataset.section === sec) boxes.push(...tr.querySelectorAll('input[type=checkbox][name^=i]')); tr = tr.nextElementSibling; }
+  const on = !boxes.every(x => x.checked);
+  boxes.forEach(x => { x.checked = on; x.closest('tr').classList.toggle('off', !on); });
+  b.textContent = on ? 'Untick all' : 'Tick all';
+});
 function confirmPost(btn) {
   const table = document.querySelector(`.rtools[data-receipt="${btn.dataset.receipt}"]`).nextElementSibling.querySelector('table');
   const open = table.querySelectorAll('button[value^="putaway:"]').length, ticked = table.querySelectorAll('button[value^="unputaway:"]').length;

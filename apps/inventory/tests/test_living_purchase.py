@@ -147,7 +147,7 @@ def test_put_away_ticks_lines_off_without_putting_them_in_stock(staff, db):
     r = page.context["receipts"][0]
     assert {c[1] for c in r["colors"]} == {"Black", "No colour"} and r["done"] == 0
     html = page.content.decode()
-    assert f'value="putaway:{part.pk}"' in html and f'id="line{part.pk}" data-color="11"' in html
+    assert f'value="putaway:{part.pk}"' in html and f'id="line{part.pk}" data-section="" data-color="11"' in html
 
     resp = staff.post(url, {"action": f"putaway:{part.pk}", "line": [part.pk, set_.pk], f"i{part.pk}": "1",
                             f"i{set_.pk}": "1", f"l{part.pk}": "A12"})

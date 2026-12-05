@@ -57,9 +57,7 @@
     {% for v, label, hint in splits %}<label><input type="radio" name="figs" value="{{ v }}"{% if forloop.first %} checked{% endif %}> {{ label }}<span class="small muted" style="display:block;margin-left:22px">{{ hint }}</span></label>{% endfor %}
     <span class="small muted" style="display:block;margin-top:6px">You can still part out a single minifig or sub-set later, with <b>Part out</b> on its line in the purchase.</span></fieldset>
   <fieldset><legend>Include</legend>
-    <label><input type="checkbox" name="extras" value="1" checked> Extra pieces (the spares LEGO adds)</label>
-    <label><input type="checkbox" name="counterparts" value="1"> Counterparts</label>
-    <label><input type="checkbox" name="alternates" value="1"> Alternate items</label>
+    <p class="small muted" style="margin:0">Counterparts, extra pieces and alternate items come in their own sections on the purchase, not ticked: tick the ones you keep.</p>
     <label><input type="checkbox" name="instructions" value="1"> Original instructions</label>
     <label><input type="checkbox" name="box" value="1"> Original box</label></fieldset>
 </div>

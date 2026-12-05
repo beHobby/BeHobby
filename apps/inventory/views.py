@@ -814,7 +814,9 @@ def purchases(request):
 def _line_rows(purchase):
     """The purchase lines, each with the lot it goes into: its batch's lot once posted, else the lot posting
     would add it to (same item, colour, condition, completeness), or None for a new lot."""
-    lines = list(purchase.lines.select_related("item", "color", "stock_batch__lot").order_by("receipt_no", "id"))
+    order = {k: i for i, (k, _l) in enumerate(part_out.SECTIONS)}
+    lines = sorted(purchase.lines.select_related("item", "color", "stock_batch__lot"),
+                   key=lambda l: (l.receipt_no, order.get(l.section, 0), l.pk))
     keys = {(l.item_id, l.color_id, l.condition, l.completeness) for l in lines}
     existing = {}
     if keys and purchase.is_open:
@@ -1101,6 +1103,13 @@ def purchase_detail(request, pk):
             counts[key] = counts.get(key, 0) + 1
         r["colors"] = sorted(((cid, name, rgb, n) for (cid, name, rgb), n in counts.items()), key=lambda c: (-c[3], c[1]))
         r["done"] = sum(1 for l in r["lines"] if l.has_batch or l.put_away_at)
+        sec_count = {}
+        for l in r["lines"]:
+            sec_count[l.section] = sec_count.get(l.section, 0) + 1
+        prev = ""
+        for l in r["lines"]:  # a heading row where a section starts
+            l.section_head = (dict(part_out.SECTIONS)[l.section], sec_count[l.section]) if l.section and l.section != prev else None
+            prev = l.section
         r["checked"] = sum(1 for l in r["lines"] if l.included and not l.has_batch and l.put_away_at)
     return render(request, "inventory/purchase.html", {
         "chooser": columns.chooser(shown, purchase=True), "next": request.get_full_path(),
@@ -1177,10 +1186,8 @@ def part_out_view(request):
             post = request.POST
             figs = post.get("figs") if post.get("figs") in dict(part_out.SPLITS) else "whole"
             track = progress.tracker(request)
-            found = {cond: part_out.parts(sets, figs=figs, extras=bool(post.get("extras")), progress=track,
-                                          counterparts=bool(post.get("counterparts")),
-                                          alternates=bool(post.get("alternates")),
-                                          instructions=bool(post.get("instructions")), box=bool(post.get("box")))
+            found = {cond: part_out.sectioned(sets, figs=figs, progress=track,
+                                              instructions=bool(post.get("instructions")), box=bool(post.get("box")))
                      for cond, sets in sorted(counts.items())}
             source = post.get("price_source") if post.get("price_source") in dict(part_out.PRICE_SOURCES) else "smart"
             fallback = post.get("price_fallback") if post.get("price_fallback") in dict(part_out.FALLBACKS) else ""
@@ -1193,9 +1200,12 @@ def part_out_view(request):
             messages.error(request, str(exc))
             return redirect(reverse("inventory:part_out") + (f"?q={query}" if query else ""))
         rows = []
-        for cond, parts in found.items():
-            rows += part_out.sheet_rows(parts, cond, source=source, fallback=fallback, decimals=decimals,
-                                        comments=post.get("lot_comments", "").strip()[:500])
+        for section, _label in part_out.SECTIONS:  # counterparts, extras, alternates after the parts, not ticked
+            for cond, by_section in found.items():
+                if by_section.get(section):
+                    rows += part_out.sheet_rows(by_section[section], cond, source=source, fallback=fallback,
+                                                decimals=decimals, section=section,
+                                                comments=post.get("lot_comments", "").strip()[:500])
         for n, row in enumerate(rows, start=1):
             row.line = n
         return _receive_sheet(request, purchase, rows)
