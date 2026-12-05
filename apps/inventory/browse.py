@@ -31,7 +31,7 @@ MONEY = DecimalField(max_digits=14, decimal_places=4)
 @dataclass
 class Filters:
     q: str = ""
-    type: str = ""
+    type: str = ""  # item type letters, one or more: "S", or "GB" for gear and books together
     condition: str = ""
     location: str = ""
     stock: str = "in"
@@ -66,7 +66,7 @@ class Filters:
 
         return cls(
             q=get.get("q", "").strip()[:100],
-            type=pick("type", ItemType.values),
+            type=_types(get.getlist("type")),
             condition=pick("condition", ("N", "U")),
             location=get.get("location", "").strip()[:40],
             stock=pick("stock", dict(STOCK_FILTERS), "in"),
@@ -149,6 +149,18 @@ def _search(qs, text: str):
     return qs
 
 
+def _types(values) -> str:
+    """Item type letters from ?type=G&type=B or ?type=GB, in the catalogue's order, each once."""
+    wanted = set("".join(values).upper())
+    return "".join(v for v in ItemType.values if v in wanted)
+
+
+def toggle_type(current: str, letter: str) -> str:
+    """The type filter after clicking a type: add it, or take it off when it is already picked."""
+    picked = set(current) ^ {letter}
+    return "".join(v for v in ItemType.values if v in picked)
+
+
 def floor_factor() -> Decimal:
     """Price floor as a factor on the cost excl. VAT: (1 + the price formula's minimum markup %) x VAT."""
     from apps.core.vat import factor
@@ -163,7 +175,7 @@ def lots(f: Filters):
     if f.q:
         qs = _search(qs, f.q)
     if f.type:
-        qs = qs.filter(item__item_type=f.type)
+        qs = qs.filter(item__item_type__in=list(f.type))
     if f.condition:
         qs = qs.filter(condition=f.condition)
     if f.location:

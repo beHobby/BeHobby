@@ -8,6 +8,12 @@ NEWS = [
     (date(2026, 12, 5), "See how far it got",
      "Part out, Fetch BrickLink prices, reading an invoice and bringing in an order now show a please-wait window "
      "with a moving bar and, where BeSync can count, how far it is (e.g. 9 / 20 inventories).", "inventory:part_out", ()),
+    (date(2026, 12, 5), "A calmer look everywhere",
+     "Orders, purchases, lots, settings, status and the home page now share the calm look of the stock list: thin "
+     "borders, soft tabs, quiet pop-ups and fewer yellow blocks, so the main action stands out.", "", ()),
+    (date(2026, 12, 5), "Calmer stock filters, several item types at once",
+     "Inventory › Stock has one quiet search bar. The other filters sit behind Filters, and the ones you use show as "
+     "chips you can take off with ×. Item types combine: click Gear and Books to see both.", "inventory:list", ()),
     (date(2026, 12, 5), "Part-out prices fetched for you",
      "After a part-out, or after parting out a minifig on a purchase, BeSync now fetches the missing BrickLink "
      "prices in the background (about 100 parts every 5 minutes). Parting out a minifig or sub-set asks you to "

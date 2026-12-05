@@ -4,7 +4,7 @@
 {% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
   table.lots { width:100%; border-collapse:collapse; font-size:14px; }
-  table.lots th { text-align:left; font-family:var(--title); font-size:14px; font-weight:500; color:var(--muted); padding:10px 8px; background:#FAF8F3; border-top:2px solid var(--ink); border-bottom:1px solid var(--line); white-space:nowrap; vertical-align:bottom; }
+  table.lots th { text-align:left; font-family:var(--title); font-size:14px; font-weight:500; color:var(--muted); padding:10px 8px; background:#FAF8F3; border-top:0; border-bottom:1px solid var(--line); white-space:nowrap; vertical-align:bottom; }
   table.lots th a { color:var(--muted); } table.lots th a:hover { color:var(--ink); text-decoration:none; } table.lots th.on a { color:var(--ink); font-weight:700; }
   table.lots th .vat { display:block; width:max-content; font-size:9px; line-height:14px; text-transform:uppercase; letter-spacing:.3px; background:var(--line); border-radius:4px; padding:0 4px; margin-top:2px; }
   table.lots th.num .vat { margin-left:auto; }
@@ -22,7 +22,7 @@
   .colpick .h { cursor:grab; color:var(--muted); font-size:18px; text-align:center; user-select:none; }
   .colpick .d { font-size:13px; color:var(--muted); } .colpick .mv button { background:none; border:1.5px solid var(--line); border-radius:6px; cursor:pointer; padding:0 6px; margin-left:2px; }
   .colpick input { width:18px; height:18px; accent-color:var(--ink); }
-  dialog.cols { width:min(760px, calc(100vw - 24px)); max-height:calc(100vh - 24px); border:2px solid var(--ink); border-radius:16px; padding:0; }
+  dialog.cols { width:min(760px, calc(100vw - 24px)); max-height:calc(100vh - 24px); border:1px solid var(--hair); border-radius:16px; padding:0; }
   dialog.cols::backdrop { background:rgba(26,26,34,.55); }
   dialog.cols .bar { display:flex; align-items:center; gap:8px; padding:14px 18px; border-bottom:2px solid var(--line); } dialog.cols .bar h3 { margin:0; flex:1; font-size:20px; }
   dialog.cols .in { padding:14px 18px; overflow:auto; max-height:calc(100vh - 200px); } dialog.cols .in p { margin:0 0 12px; color:var(--muted); font-size:14px; }
@@ -30,29 +30,29 @@
   @media (max-width:620px) { .colpick li { grid-template-columns:22px 20px 1fr auto; } .colpick .d { display:none; } }
   .chips { display:flex; gap:5px; align-items:center; margin-top:3px; flex-wrap:wrap; }
   .chip { font-size:12px; font-weight:700; padding:0 7px; border-radius:6px; border:1.5px solid #CFC9BA; color:var(--muted); background:#fff; }
-  .fpanel { padding:14px 16px 6px; } .fpanel .search { border:2px solid #CFC9BA; } .fpanel[hidden] { display:none; }
+  .fpanel { padding:14px 16px 6px; } .fpanel .search { border:1px solid var(--hair); } .fpanel[hidden] { display:none; }
   .chipsrow { margin-top:-4px; }
   .dd.exp > summary.linkbtn { border:0; background:none; padding:8px; font-size:15px; font-family:var(--title); font-weight:500; color:var(--ink); }
   .expop { left:auto; right:0; width:340px; } .expop .ph { margin:2px 6px 8px; font-size:13px; color:var(--muted); }
   .expop a.opt { display:block; color:var(--ink); } .expop a.opt:hover { text-decoration:none; } .expop small { font-size:12.5px; }
-  .dd { position:relative; } .dd > summary { list-style:none; cursor:pointer; font-size:14px; padding:8px 14px; border:2px solid #CFC9BA; border-radius:999px; background:#fff; color:var(--text); white-space:nowrap; user-select:none; }
+  .dd { position:relative; } .dd > summary { list-style:none; cursor:pointer; font-size:14px; padding:8px 14px; border:1px solid var(--hair); border-radius:999px; background:#fff; color:var(--text); white-space:nowrap; user-select:none; }
   .dd > summary::-webkit-details-marker { display:none; } .dd > summary.on { background:var(--pale); color:var(--ink); border-color:var(--ink); font-weight:700; }
   .dd[open] > summary { border-color:var(--ink); }
-  .pop { position:absolute; z-index:30; top:calc(100% + 6px); left:0; width:300px; max-width:calc(100vw - 40px); background:#fff; border:2px solid var(--ink); border-radius:12px; box-shadow:4px 4px 0 rgba(26,26,34,.15); padding:10px; }
-  .pop .find { width:100%; font:inherit; font-size:14px; padding:8px 10px; border:2px solid #CFC9BA; border-radius:8px; margin-bottom:6px; }
+  .pop { position:absolute; z-index:30; top:calc(100% + 6px); left:0; width:300px; max-width:calc(100vw - 40px); background:#fff; border:1px solid var(--hair); border-radius:12px; box-shadow:0 8px 24px rgba(26,26,34,.10); padding:10px; }
+  .pop .find { width:100%; font:inherit; font-size:14px; padding:8px 10px; border:1px solid var(--hair); border-radius:8px; margin-bottom:6px; }
   .pop .opts { max-height:320px; overflow:auto; }
   .pop .opt { display:flex; align-items:center; gap:4px; padding:6px 8px; border-radius:8px; cursor:pointer; font-size:14px; }
   .pop .opt:hover { background:var(--pale); } .pop .opt.cur { background:var(--pale); font-weight:700; }
   .pop .opt input { position:absolute; opacity:0; pointer-events:none; } .pop .opt .n { margin-left:auto; color:var(--muted); font-size:12.5px; padding-left:8px; }
   .pop.form label { display:block; font-size:13px; color:var(--muted); margin:0 0 8px; } .pop.form .ph { margin:0 0 10px; font-size:13px; color:var(--muted); }
-  .pop.form input, .pop.form select { display:block; width:100%; margin-top:3px; font:inherit; font-size:14px; padding:7px 10px; border:2px solid #CFC9BA; border-radius:8px; background:#fff; color:var(--text); }
+  .pop.form input, .pop.form select { display:block; width:100%; margin-top:3px; font:inherit; font-size:14px; padding:7px 10px; border:1px solid var(--hair); border-radius:8px; background:#fff; color:var(--text); }
   .pop.form .act { text-align:right; }
   .pop.form label.ck { display:flex; gap:8px; align-items:center; color:var(--ink); } .pop.form label.ck input { display:inline-block; width:auto; margin:0; }
-  .scanbtn { display:inline-flex; align-items:center; gap:6px; font:inherit; font-size:14px; font-weight:700; padding:8px 14px; border:2px solid var(--ink); border-radius:999px; background:var(--yellow); color:var(--ink); cursor:pointer; }
-  dialog.scan { width:min(980px, calc(100vw - 24px)); max-height:calc(100vh - 24px); padding:0; border:2px solid var(--ink); border-radius:16px; background:#fff; }
+  .scanbtn { display:inline-flex; align-items:center; gap:6px; font:inherit; font-size:14px; font-weight:700; padding:8px 14px; border:1px solid var(--hair); border-radius:999px; background:var(--yellow); color:var(--ink); cursor:pointer; }
+  dialog.scan { width:min(980px, calc(100vw - 24px)); max-height:calc(100vh - 24px); padding:0; border:1px solid var(--hair); border-radius:16px; background:#fff; }
   dialog.scan::backdrop { background:rgba(26,26,34,.55); }
   .scan .bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px 16px; border-bottom:2px solid var(--line); }
-  .scan .bar h3 { margin:0; flex:1; font-size:20px; } .scan .bar select { max-width:230px; text-overflow:ellipsis; font:inherit; font-size:14px; padding:6px 10px; border:2px solid #CFC9BA; border-radius:999px; }
+  .scan .bar h3 { margin:0; flex:1; font-size:20px; } .scan .bar select { max-width:230px; text-overflow:ellipsis; font:inherit; font-size:14px; padding:6px 10px; border:1px solid var(--hair); border-radius:999px; }
   .scan .x { font-size:22px; background:none; border:0; cursor:pointer; padding:0 6px; }
   .scan .body { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
   .scan [hidden] { display:none !important; } .scan .body > * { min-width:0; } .scan .cam { background:#1A1A22; position:relative; min-height:300px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
@@ -66,7 +66,7 @@
   .hit:first-child { border-top:0; } .hit img { width:64px; height:56px; object-fit:contain; background:#fff; }
   .hit .nm { font-weight:700; color:var(--ink); } .hit .sc { font-size:12px; color:var(--muted); } .hit .st { font-size:13.5px; margin-top:3px; }
   .hit .st a { font-weight:700; } .hit .no { color:var(--muted); }
-  .autobtn { font:inherit; font-size:14px; font-weight:700; padding:6px 12px; border:2px solid #CFC9BA; border-radius:999px; background:#fff; cursor:pointer; }
+  .autobtn { font:inherit; font-size:14px; font-weight:700; padding:6px 12px; border:1px solid var(--hair); border-radius:999px; background:#fff; cursor:pointer; }
   .autobtn.on { background:var(--ink); color:#fff; border-color:var(--ink); } .autobtn.on::before { content:"● "; color:var(--yellow); } .autobtn:disabled { opacity:.4; cursor:default; }
   .autost { position:absolute; left:12px; bottom:12px; background:rgba(26,26,34,.82); color:#fff; font-size:13px; font-weight:700; padding:4px 10px; border-radius:999px; }
   .pair { display:flex; gap:18px; align-items:center; background:#fff; border-radius:14px; padding:16px; margin:16px; max-width:520px; }
@@ -77,18 +77,44 @@
   .colguess { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px; font-size:13px; } .colguess span { display:inline-flex; align-items:center; padding:2px 8px; border:1.5px solid var(--line); border-radius:999px; }
   @media (max-width:760px) { .scan .body { grid-template-columns:1fr; } .scan .cam { min-height:220px; } }
   .phead { align-items:center; } .linkbtn { background:none; border:0; font-family:var(--title); font-weight:500; font-size:15px; color:var(--ink); cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:8px; }
-  .ttabs { display:flex; gap:4px; margin:6px 0 16px; padding:5px; background:#fff; border:2px solid var(--ink); border-radius:var(--brick-sm); overflow-x:auto; box-shadow:3px 3px 0 rgba(26,26,34,.12); }
-  .ttabs a { flex:1; text-align:center; padding:8px 16px; border-radius:8px; color:var(--ink); font-family:var(--title); font-weight:500; font-size:16px; white-space:nowrap; }
-  .ttabs a:hover { background:var(--pale); text-decoration:none; } .ttabs a.on { background:var(--yellow); color:var(--ink); font-weight:700; box-shadow:inset 0 0 0 2px var(--ink); }
-  .ttabs span { color:var(--muted); font-weight:500; } .ttabs a.on span { color:var(--ink); }
-  .total { display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:10px; align-items:center; padding:14px 18px; background:var(--pale); }
-  .total b { font-family:var(--title); font-size:18px; } .total .title { font-size:16px; letter-spacing:.5px; } .total > span { font-size:13px; line-height:1.35; }
+  /* Calm filters: one quiet bar, details behind "Filters", what is in use as chips you can take off. */
+  .fbar { background:#fff; border:1px solid var(--hair); border-radius:16px; padding:12px; margin-bottom:12px; }
+  .frow { display:flex; gap:8px; align-items:center; }
+  .sbox { flex:1; display:flex; align-items:center; gap:10px; padding:0 14px; border:1px solid var(--hair); border-radius:12px; background:#fff; color:#6B665C; }
+  .sbox:focus-within { border-color:#B9B2A2; background:#fff; }
+  .sbox .search { flex:1; border:0 !important; outline:0; background:transparent; font:inherit; font-size:15px; padding:9px 0; color:var(--text); min-width:0; } .sbox .search::placeholder { color:#9A958A; }
+  .ghost { display:inline-flex; align-items:center; gap:7px; padding:10px 14px; border:1px solid var(--hair); border-radius:12px; background:#fff; font:inherit; font-size:14.5px; color:var(--ink); cursor:pointer; white-space:nowrap; }
+  .ghost:hover, .ghost[aria-expanded="true"] { background:#F5F3EE; } .ghost .nb { font-size:12px; min-width:20px; padding:1px 6px; border-radius:999px; background:var(--ink); color:#fff; text-align:center; }
+  @media (max-width:620px) { .ghost span { display:none; } }
+  .active { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:10px; }
+  .achip { display:inline-flex; align-items:center; gap:6px; padding:4px 6px 4px 12px; border-radius:999px; background:var(--soft); color:var(--ink); font-size:13.5px; }
+  .achip i { font-style:normal; width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; color:#6B665C; }
+  .achip:hover { text-decoration:none; background:#ECE9E1; } .achip:hover i { background:#fff; color:var(--ink); }
+  .active .clear { font-size:13.5px; color:#8A857A; margin-left:4px; }
+  .fmore { border-top:1px solid var(--hair-soft); margin-top:12px; padding:14px 4px 2px; } .fmore[hidden] { display:none; }
+  .fgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:12px 14px; }
+  .fgrid label span { display:block; font-size:12.5px; color:#5E5A52; font-weight:600; margin-bottom:4px; letter-spacing:.2px; }
+  .fgrid select, .fgrid input { width:100%; font:inherit; font-size:14px; padding:8px 10px; border:1px solid var(--hair); border-radius:10px; background:#fff; color:var(--text); }
+  .fgrid .on { border-color:var(--ink); }
+  .fsub { margin:16px 0 8px; font-size:12.5px; color:#5E5A52; font-weight:600; letter-spacing:.2px; }
+  .fmore .tools { margin:0; } .fmore .dd > summary { border:1px solid var(--hair); padding:7px 14px; } .fmore .dd > summary.on { border-color:var(--ink); background:#F5F3EE; }
+  .fact { text-align:right; margin-top:14px; }
+  .fact .calm { min-height:40px; padding:8px 20px; border-radius:10px; border:0; background:var(--ink); color:#fff; box-shadow:none; font-weight:600; }
+  .fact .calm:hover { transform:none; background:#33333D; }
+  .ttabs { display:flex; gap:2px; margin:0 0 14px; padding:4px; background:var(--soft); border-radius:12px; overflow-x:auto; }
+  .ttabs a { flex:1; text-align:center; padding:7px 14px; border-radius:9px; color:#3D3A34; font-size:14.5px; white-space:nowrap; }
+  .ttabs a:hover { color:var(--ink); text-decoration:none; } .ttabs a.on { background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 3px rgba(26,26,34,.08); }
+  .ttabs span { color:#7A7468; font-size:12.5px; margin-left:3px; } .ttabs i { font-style:normal; color:var(--ok); }
+  /* One calm system: filter bar and table are siblings (same thin border), no element shouts. */
+  .tablecard { border:1px solid var(--hair); border-radius:16px; }
+  .total { display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:10px; align-items:center; padding:14px 18px; background:#fff; border-bottom:1px solid var(--hair-soft); }
+  .total b { font-family:var(--title); font-size:18px; font-weight:600; color:var(--ink); } .total .title { font-size:12.5px; letter-spacing:.6px; color:#6B665C; font-weight:600; }
+  .total > span { font-size:13px; line-height:1.35; color:#6B665C; } .total .muted { color:#6B665C; }
   @media (max-width:700px) { .total { grid-template-columns:1fr 1fr; } }
 </style>{% endblock %}
 {% block content %}
 <div class="phead"><div class="t"><h2>Inventory</h2>
   <p class="muted">{{ totals.lots|floatformat:"g" }} lot{{ totals.lots|pluralize }} · {{ totals.units|floatformat:"g" }} pieces{% if f.active %} matching your filters{% endif %}</p></div>
-  <button type="button" class="linkbtn" id="togglefilters"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg> <span>Hide filters</span></button>
   <details class="dd exp"><summary class="linkbtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg> Export</summary>
     <div class="pop list expop"><p class="ph">The {{ totals.lots|floatformat:"g" }} lot{{ totals.lots|pluralize }} {% if f.active %}matching your filters{% else %}in stock{% endif %}, every page.</p>
       {% for v, label, help in export_formats %}<a class="opt" href="{% url 'inventory:export' %}?{{ export_query }}format={{ v }}"><span><b>{{ label }}</b><br><small class="muted">{{ help }}</small></span></a>{% endfor %}</div></details>
@@ -96,18 +122,27 @@
   <a class="btn primary" href="{% url 'inventory:add' %}">＋ Add stock</a></div>
 {% include "inventory/_subnav.html" %}
 
-<form method="get" id="filters" class="card fpanel">
-  {% if f.type %}<input type="hidden" name="type" value="{{ f.type }}">{% endif %}
-  <input class="search" type="search" name="q" value="{{ f.q }}" placeholder="Filter: item number, name, colour or location (e.g. 3001 red, P3001, A12)" autocomplete="off">
-  <div class="tools">
-    <select name="condition" {% if f.condition %}class="on"{% endif %}><option value="">Any condition</option><option value="N" {% if f.condition == "N" %}selected{% endif %}>New</option><option value="U" {% if f.condition == "U" %}selected{% endif %}>Used</option></select>
-    <select name="stock" {% if f.stock != "in" %}class="on"{% endif %}>{% for v, l in stocks %}<option value="{{ v }}" {% if f.stock == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-    <select name="listed" {% if f.listed %}class="on"{% endif %}><option value="">For sale, stockroom and part-out</option><option value="listed" {% if f.listed == "listed" %}selected{% endif %}>Listed for sale</option><option value="stockroom" {% if f.listed == "stockroom" %}selected{% endif %}>Stockroom (not published yet)</option><option value="partout" {% if f.listed == "partout" %}selected{% endif %}>Part-out stock</option></select>
-    <select name="managed" {% if f.managed %}class="on"{% endif %}><option value="">Bricqer and BeSync lots</option><option value="bricqer" {% if f.managed == "bricqer" %}selected{% endif %}>Still in Bricqer</option><option value="own" {% if f.managed == "own" %}selected{% endif %}>Added in BeSync</option></select>
-    <input type="text" name="location" value="{{ f.location }}" placeholder="Location starts with…" size="14" {% if f.location %}class="on"{% endif %}>
-    <select name="sort">{% for v, l in sorts %}<option value="{{ v }}" {% if f.sort == v %}selected{% endif %}>Sort: {{ l }}</option>{% endfor %}</select>
+<form method="get" id="filters" class="fbar">
+  {% for t in f.type %}<input type="hidden" name="type" value="{{ t }}">{% endfor %}
+  <div class="frow">
+    <label class="sbox"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input class="search" type="search" name="q" value="{{ f.q }}" placeholder="Item number, name, colour or location (3001 red, P3001, A12)" autocomplete="off" aria-label="Filter the stock"></label>
+    <button type="button" class="ghost" id="openscan" title="Photo search with Brickognize"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Photo</span></button>
+    <button type="button" class="ghost" id="togglefilters" aria-expanded="false" aria-controls="fmore"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>Filters</span>{% if chips %}<b class="nb">{{ chips|length }}</b>{% endif %}</button>
   </div>
-  <div class="tools chipsrow">
+  {% if chips %}<div class="active">{% for label, href in chips %}<a class="achip" href="?{{ href }}" title="Take this filter off">{{ label }}<i aria-hidden="true">×</i></a>{% endfor %}
+    <a class="clear" href="{% url 'inventory:list' %}{% if f.type %}?{% for t in f.type %}type={{ t }}&{% endfor %}{% endif %}">Clear all</a></div>{% endif %}
+  <div class="fmore" id="fmore" hidden>
+    <div class="fgrid">
+      <label><span>Condition</span><select name="condition" {% if f.condition %}class="on"{% endif %}><option value="">Any</option><option value="N" {% if f.condition == "N" %}selected{% endif %}>New</option><option value="U" {% if f.condition == "U" %}selected{% endif %}>Used</option></select></label>
+      <label><span>Stock</span><select name="stock" {% if f.stock != "in" %}class="on"{% endif %}>{% for v, l in stocks %}<option value="{{ v }}" {% if f.stock == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+      <label><span>Sale status</span><select name="listed" {% if f.listed %}class="on"{% endif %}><option value="">All</option><option value="listed" {% if f.listed == "listed" %}selected{% endif %}>Listed for sale</option><option value="stockroom" {% if f.listed == "stockroom" %}selected{% endif %}>Stockroom (not published yet)</option><option value="partout" {% if f.listed == "partout" %}selected{% endif %}>Part-out stock</option></select></label>
+      <label><span>Managed by</span><select name="managed" {% if f.managed %}class="on"{% endif %}><option value="">Bricqer and BeSync</option><option value="bricqer" {% if f.managed == "bricqer" %}selected{% endif %}>Still in Bricqer</option><option value="own" {% if f.managed == "own" %}selected{% endif %}>Added in BeSync</option></select></label>
+      <label><span>Location</span><input type="text" name="location" value="{{ f.location }}" placeholder="Starts with…" {% if f.location %}class="on"{% endif %}></label>
+      <label><span>Sort by</span><select name="sort">{% for v, l in sorts %}<option value="{{ v }}" {% if f.sort == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    </div>
+    <p class="fsub">More</p>
+    <div class="tools">
     <details class="dd"><summary {% if f.color is not None %}class="on"{% endif %}>{% if f.color is not None %}Colour: {{ color_name|default:f.color }}{% else %}Colour{% endif %} ▾</summary>
       <div class="pop list"><input type="search" class="find" placeholder="Search colours…" autocomplete="off">
         <div class="opts"><label class="opt{% if f.color is None %} cur{% endif %}"><input type="radio" name="color" value="" {% if f.color is None %}checked{% endif %}>All colours</label>
@@ -147,15 +182,15 @@
         <label>Contains <input type="text" name="note" value="{{ f.note }}" placeholder="e.g. scratches"></label>
         <label>Show <select name="has_note"><option value="">All lots</option><option value="yes" {% if f.has_note == "yes" %}selected{% endif %}>Lots with comments or remarks</option><option value="no" {% if f.has_note == "no" %}selected{% endif %}>Lots without</option></select></label>
         <div class="act"><button class="btn primary" type="submit">Search</button></div></div></details>
-    <button type="button" class="scanbtn" id="openscan" title="Photo search with Brickognize"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> Photo search</button>
-    {% if f.active %}<a class="small" href="{% url 'inventory:list' %}">Clear filters</a>{% endif %}
+    </div>
+    <div class="fact"><button class="btn calm" type="submit">Show results</button></div>
   </div>
 </form>
 
-<nav class="ttabs">{% for v, label, n in tabs %}<a href="?{{ base_query }}{% if v %}type={{ v }}{% endif %}" {% if f.type == v %}class="on"{% endif %}>{{ label }} <span>({{ n|floatformat:"g" }})</span></a>{% endfor %}</nav>
+<nav class="ttabs" aria-label="Item types">{% for v, label, n, on, href in tabs %}<a href="?{{ href }}" {% if on %}class="on" aria-current="true"{% endif %}{% if v %} title="{% if on %}Take {{ label|lower }} off{% else %}Add {{ label|lower }}: you can pick several types{% endif %}"{% endif %}>{% if v and on and f.type|length > 1 %}<i aria-hidden="true">✓</i> {% endif %}{{ label }} <span>{{ n|floatformat:"g" }}</span></a>{% endfor %}</nav>
 
 <div class="tablecard">
-  <div class="total"><b class="title">TOTAL</b>
+  <div class="total"><b class="title">Total</b>
     <span><b>{{ totals.units|floatformat:"g" }}</b> pieces<br><b>{{ totals.lots|floatformat:"g" }}</b> lots</span>
     <span><b>€{{ totals.sell_value|floatformat:"2g" }}</b><br><span class="muted">selling value incl. VAT</span></span>
     <span><b>€{{ totals.cost_value|floatformat:"2g" }}</b><br><span class="muted">cost (FIFO) excl. VAT{% if totals.units_without_cost %} · <span style="color:var(--warn)">{{ totals.units_without_cost|floatformat:"g" }} pieces without cost</span>{% endif %}</span></span></div>
@@ -417,11 +452,11 @@
     autoOn = !autoOn; store.set('besync.autoScan', autoOn ? '1' : '0'); paintAuto();
     if (autoOn) startAuto(); else stopAuto();
   });
-  // Hide filters (remembered on this device), like BL Metrics.
-  const tog = document.getElementById('togglefilters');
-  const setHidden = h => { form.hidden = h; tog.querySelector('span').textContent = h ? 'Show filters' : 'Hide filters'; };
-  let hidden = false; try { hidden = localStorage.getItem('besync.hideFilters') === '1'; } catch (e) {}
-  setHidden(hidden);
-  tog.addEventListener('click', () => { setHidden(!form.hidden); try { localStorage.setItem('besync.hideFilters', form.hidden ? '1' : '0'); } catch (e) {} });
+  // The Filters panel opens and closes; open or closed is remembered on this device.
+  const tog = document.getElementById('togglefilters'), more = document.getElementById('fmore');
+  const setOpen = o => { more.hidden = !o; tog.setAttribute('aria-expanded', o ? 'true' : 'false'); };
+  let open = false; try { open = localStorage.getItem('besync.filtersOpen') === '1'; } catch (e) {}
+  setOpen(open);
+  tog.addEventListener('click', () => { setOpen(more.hidden); try { localStorage.setItem('besync.filtersOpen', more.hidden ? '0' : '1'); } catch (e) {} });
 </script>
 {% endblock %}
