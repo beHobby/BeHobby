@@ -107,19 +107,19 @@
 {% for r in receipts %}
 <div class="rhead" id="r{{ r.no }}"><h3>Receipt {{ r.no }}</h3>
   {% if r.in_stock %}<span class="tag new">In stock</span><span class="small muted">since {{ r.received_at|date:"d/m/Y H:i" }}</span>{% elif r.received_at %}<span class="tag warn">Partly in stock</span>{% else %}<span class="tag warn">Waiting</span>{% endif %}
-  <span class="small muted">{{ r.lines|length }} line{{ r.lines|length|pluralize }}, {{ r.units }} piece{{ r.units|pluralize }}{% if r.checked %} · {{ r.checked }} put away{% endif %}</span>
+  <span class="small muted">{{ r.lines|length }} line{{ r.lines|length|pluralize }}, {{ r.units }} piece{{ r.units|pluralize }}<span class="pacount" data-n="{{ r.checked }}">{% if r.checked %} · {{ r.checked }} put away{% endif %}</span></span>
   <span class="sp"></span>
   {% if r.stockroom %}<button form="main" class="btn soft" name="action" value="publish:{{ r.no }}" title="Put them on your marketplaces">Publish {{ r.stockroom }} lot{{ r.stockroom|pluralize }} from the stockroom</button>{% endif %}
   {% if r.figs and is_open %}<button form="main" class="btn soft" name="action" value="splitfigs:{{ r.no }}" title="Like BrickStore's Part out item: every minifig line becomes its parts (head, torso, legs, ...)" data-what="all {{ r.figs }} minifig line{{ r.figs|pluralize }} of receipt {{ r.no }}" onclick="return askPartOut(this)">Part out {{ r.figs }} minifig{{ r.figs|pluralize }}</button>{% endif %}
   {% if r.waiting and is_open %}{% if not r.received_at %}<button form="main" class="linkbtn" name="action" value="dropreceipt:{{ r.no }}" onclick="return confirm('Remove receipt {{ r.no }} and its lines?')">Remove</button>{% endif %}
-  <button form="main" class="btn go" name="action" value="post:{{ r.no }}"{% if r.checked and r.checked < r.waiting %} onclick="return confirm('{{ r.waiting }} lines are waiting and only {{ r.checked }} are put away. Put the whole receipt in stock anyway?')"{% endif %}>Put receipt {{ r.no }} in stock</button>{% endif %}
+  <button form="main" class="btn go" name="action" value="post:{{ r.no }}" data-receipt="{{ r.no }}" onclick="return confirmPost(this)">Put receipt {{ r.no }} in stock</button>{% endif %}
 </div>
 <div class="rtools" data-receipt="{{ r.no }}">
   {% if r.colors|length > 1 %}<details class="cpick"><summary><span class="sw" style="background:conic-gradient(#C91A09,#F2CD37,#237841,#0055BF,#C91A09)"></span><span class="lbl">All colours</span> ▾</summary>
     <div class="pop"><input type="search" class="field csearch" placeholder="Find a colour" aria-label="Find a colour">
       <div class="clist">{% for cid, name, rgb, n in r.colors %}<label><input type="checkbox" value="{{ cid }}"><span class="sw" style="background:{% if rgb %}#{{ rgb }}{% elif cid %}#ccc{% else %}#fff{% endif %}"></span><span class="nm">{{ name }}</span><span class="muted small">{{ n }}</span></label>{% endfor %}</div>
       <button type="button" class="linkbtn call">All colours</button></div></details>{% endif %}
-  {% if r.done and r.waiting %}<label class="small showdone"><input type="checkbox" class="donebox"> Show the {{ r.done }} line{{ r.done|pluralize }} already put away</label>{% endif %}
+  {% if r.waiting %}<label class="small showdone"{% if not r.done %} hidden{% endif %}><input type="checkbox" class="donebox"> Show the <span class="donen">{{ r.done }}</span> line<span class="dones">{{ r.done|pluralize }}</span> already put away</label>{% endif %}
   <span class="small muted shown"></span>
 </div>
 <div class="tablecard"><table class="grid">
@@ -127,7 +127,7 @@
   {% for l in r.lines %}<tr id="line{{ l.pk }}" data-color="{{ l.color_id }}" class="{% if not l.included %}off{% endif %}{% if l.has_batch or l.put_away_at %} done{% endif %}">
     {% if is_open %}<td>{% if not l.has_batch %}<input form="main" type="hidden" name="line" value="{{ l.pk }}"><input form="main" type="checkbox" name="i{{ l.pk }}" value="1" {% if l.included %}checked{% endif %} aria-label="Include">{% if "price" not in r.colkeys %}<input form="main" type="hidden" name="p{{ l.pk }}" value="{{ l.sell_price|amount }}">{% endif %}{% if "location" not in r.colkeys %}<input form="main" type="hidden" name="l{{ l.pk }}" value="{{ l.location_code }}">{% endif %}{% if l.item.item_type == "S" and l.for_part_out and "goes" not in r.colkeys %}<input form="main" type="hidden" name="po{{ l.pk }}" value="1">{% endif %}{% endif %}</td>{% endif %}
     {% for c in r.columns %}{% include "inventory/_pline_cell.html" %}{% endfor %}
-    {% if is_open %}<td class="pa">{% if l.has_batch %}<span class="ok small">✓ In stock</span>{% elif l.put_away_at %}<span class="ok small" title="Put away {{ l.put_away_at|date:'d/m/Y H:i' }}">✓ Put away</span> <button form="main" class="linkbtn small" name="action" value="putaway:{{ l.pk }}" title="Not put away after all">Undo</button>{% else %}<button form="main" class="btn soft putaway" name="action" value="putaway:{{ l.pk }}" title="These pieces are in their bin: tick the line off. Nothing goes in stock or on sale until you put the receipt in stock.">Put away</button>{% endif %}</td>{% endif %}
+    {% if is_open %}<td class="pa">{% if l.has_batch %}<span class="ok small">✓ In stock</span>{% elif l.put_away_at %}<span class="ok small" title="Put away {{ l.put_away_at|date:'d/m/Y H:i' }}">✓ Put away</span> <button form="main" class="linkbtn small" name="action" value="unputaway:{{ l.pk }}" title="Not put away after all">Undo</button>{% else %}<button form="main" class="btn soft putaway" name="action" value="putaway:{{ l.pk }}" title="These pieces are in their bin: tick the line off. Nothing goes in stock or on sale until you put the receipt in stock.">Put away</button>{% endif %}</td>{% endif %}
   </tr>{% endfor %}
 </table></div>
 {% empty %}<div class="card muted" style="text-align:center;padding:24px">No receipts yet. Add one above when the parts arrive.</div>{% endfor %}
@@ -271,9 +271,43 @@
       document.addEventListener('click', e => { if (!pick.contains(e.target)) pick.open = false; });
     }
     if (box) { box.checked = st.done; box.addEventListener('change', () => { st.done = box.checked; apply(); }); }
+    bar.apply = apply;
     apply();
   });
+
+  // Put away / Undo without reloading the page, so you stay where you are. The page's edits are saved too.
+  const cellHtml = (pk, done) => done
+    ? `<span class="ok small">✓ Put away</span> <button form="main" class="linkbtn small" name="action" value="unputaway:${pk}" title="Not put away after all">Undo</button>`
+    : `<button form="main" class="btn soft putaway" name="action" value="putaway:${pk}" title="These pieces are in their bin: tick the line off. Nothing goes in stock or on sale until you put the receipt in stock.">Put away</button>`;
+  document.addEventListener('click', async e => {
+    const btn = e.target.closest('button[value^="putaway:"], button[value^="unputaway:"]');
+    if (!btn) return;
+    e.preventDefault();
+    const form = document.getElementById('main'), data = new FormData(form);
+    data.set('action', btn.value);
+    btn.disabled = true;
+    let answer = null;
+    try {
+      const r = await fetch(location.pathname, {method: 'POST', body: data, headers: {'X-Requested-With': 'fetch'}});
+      if ((r.headers.get('content-type') || '').includes('json')) answer = await r.json();
+    } catch (err) { /* fall through to a reload */ }
+    if (!answer || !answer.ok) { location.reload(); return; }
+    const tr = btn.closest('tr'), table = tr.closest('table'), bar = table.closest('.tablecard').previousElementSibling;
+    tr.classList.toggle('done', answer.put_away);
+    tr.querySelector('td.pa').innerHTML = cellHtml(answer.line, answer.put_away);
+    const head = document.getElementById('r' + bar.dataset.receipt), count = head.querySelector('.pacount');
+    const n = Number(count.dataset.n) + (answer.put_away ? 1 : -1);
+    count.dataset.n = n; count.textContent = n ? ` · ${n} put away` : '';
+    const done = table.querySelectorAll('tr.done').length, label = bar.querySelector('.showdone');
+    if (label) { label.hidden = !done; label.querySelector('.donen').textContent = done; label.querySelector('.dones').textContent = done === 1 ? '' : 's'; }
+    if (bar.apply) bar.apply();
+  });
 })();
+function confirmPost(btn) {
+  const table = document.querySelector(`.rtools[data-receipt="${btn.dataset.receipt}"]`).nextElementSibling.querySelector('table');
+  const open = table.querySelectorAll('button[value^="putaway:"]').length, ticked = table.querySelectorAll('button[value^="unputaway:"]').length;
+  return !(ticked && open) || confirm(`${open} line${open === 1 ? ' is' : 's are'} not put away yet. Put the whole receipt in stock anyway?`);
+}
 </script>
 {% if receipts %}{% include "inventory/_columns_dialog.html" with columns_kind="purchase" %}{% endif %}
 <script>
