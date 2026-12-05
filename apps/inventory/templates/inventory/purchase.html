@@ -22,6 +22,7 @@
   .rhead { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:18px 0 8px; } .rhead h3 { margin:0; font-size:18px; font-weight:600; }
   .rhead .sp { flex:1; } .rhead .btn { min-height:36px; padding:6px 14px; }
   .go { background:var(--ok); border-color:var(--ok); color:#fff; }
+  .phead { align-items:center; }
   .linkbtn { background:none; border:0; color:var(--bad); font:inherit; cursor:pointer; padding:6px; }
   .ptabs { display:flex; gap:4px; margin:14px 0 12px; padding:5px; background:var(--soft); border-radius:12px; overflow-x:auto; }
   .ptabs a { flex:1; text-align:center; padding:8px 14px; border-radius:9px; color:#3D3A34; font-size:15px; white-space:nowrap; }
@@ -41,7 +42,8 @@
 </style>{% endblock %}
 {% block content %}
 <div class="phead"><div class="t"><h2>Purchase #{{ purchase.number }}</h2>
-  <p class="muted">{% if sources %}<span class="tag new">Part-out</span> {% endif %}{% if is_draft %}<span class="tag warn">Open</span> nothing is in stock yet{% elif purchase.status == "partial" %}<span class="tag warn">Partly in stock</span> {{ waiting }} line{{ waiting|pluralize }} still waiting{% elif purchase.status == "posted" %}<span class="tag new">In stock</span> since {{ purchase.posted_at|date:"d/m/Y H:i" }}{% elif purchase.status == "imported" %}<span class="tag">From Bricqer{% if purchase.bricqer_purchase_no %} #{{ purchase.bricqer_purchase_no }}{% endif %}</span> costs as Bricqer had them{% else %}{{ purchase.get_status_display }}{% endif %}</p></div></div>
+  <p class="muted">{% if sources %}<span class="tag new">Part-out</span> {% endif %}{% if is_draft %}<span class="tag warn">Open</span> nothing is in stock yet{% elif purchase.status == "partial" %}<span class="tag warn">Partly in stock</span> {{ waiting }} line{{ waiting|pluralize }} still waiting{% elif purchase.status == "posted" %}<span class="tag new">In stock</span> since {{ purchase.posted_at|date:"d/m/Y H:i" }}{% elif purchase.status == "imported" %}<span class="tag">From Bricqer{% if purchase.bricqer_purchase_no %} #{{ purchase.bricqer_purchase_no }}{% endif %}</span> costs as Bricqer had them{% else %}{{ purchase.get_status_display }}{% endif %}</p></div>
+  {% if receipts %}<button type="button" class="toolbtn" id="opencols" title="Choose the columns of the lines and their order"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 4h18v16H3zM9 4v16M15 4v16"/></svg> <span>Columns</span></button>{% endif %}</div>
 {% include "inventory/_subnav.html" %}
 
 <form method="post" id="main">{% csrf_token %}</form>
@@ -96,7 +98,6 @@
 <div class="rhead" id="r{{ r.no }}"><h3>Receipt {{ r.no }}</h3>
   {% if r.in_stock %}<span class="tag new">In stock</span><span class="small muted">since {{ r.received_at|date:"d/m/Y H:i" }}</span>{% elif r.received_at %}<span class="tag warn">Partly in stock</span>{% else %}<span class="tag warn">Waiting</span>{% endif %}
   <span class="small muted">{{ r.lines|length }} line{{ r.lines|length|pluralize }}, {{ r.units }} piece{{ r.units|pluralize }}</span>
-  {% if forloop.first %}<button type="button" class="linkbtn" id="opencols" title="Choose the columns of the lines and their order"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" style="vertical-align:-2px"><path d="M3 4h18v16H3zM9 4v16M15 4v16"/></svg> Columns</button>{% endif %}
   <span class="sp"></span>
   {% if r.stockroom %}<button form="main" class="btn soft" name="action" value="publish:{{ r.no }}" title="Put them on your marketplaces">Publish {{ r.stockroom }} lot{{ r.stockroom|pluralize }} from the stockroom</button>{% endif %}
   {% if r.figs and is_open %}<button form="main" class="btn soft" name="action" value="splitfigs:{{ r.no }}" title="Like BrickStore's Part out item: every minifig line becomes its parts (head, torso, legs, ...)" data-what="all {{ r.figs }} minifig line{{ r.figs|pluralize }} of receipt {{ r.no }}" onclick="return askPartOut(this)">Part out {{ r.figs }} minifig{{ r.figs|pluralize }}</button>{% endif %}
