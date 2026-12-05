@@ -1008,19 +1008,17 @@ def purchase_detail(request, pk):
                 messages.success(request, f"{what} is in stock: {len(lots)} lot{'s' if len(lots) != 1 else ''}."
                                  + (f" {held} wait in the stockroom until you press Publish." if held else "")
                                  + ("" if done else " The other receipts are still waiting."))
-            elif action.startswith("putaway:"):  # a check mark while putting the pieces in their bins
+            elif action.startswith("putaway:") or action.startswith("unputaway:"):  # a check mark only
                 line = purchase.lines.filter(pk=_receipt_no(action), stock_batch__isnull=True).first()
                 if line is None:
                     raise ValueError("That line is already in stock")
-                undo = line.put_away_at is not None
-                line.put_away_at = None if undo else timezone.now()
-                line.save(update_fields=["put_away_at", "updated_at"])
-                if undo:
-                    return redirect(f"{reverse('inventory:purchase', args=[pk])}#line{line.pk}")
-                nxt = (purchase.lines.filter(receipt_no=line.receipt_no, stock_batch__isnull=True,
-                                             put_away_at__isnull=True, id__gt=line.pk)
-                       .order_by("id").values_list("pk", flat=True).first())
-                return redirect(f"{reverse('inventory:purchase', args=[pk])}#{f'line{nxt}' if nxt else f'r{line.receipt_no}'}")
+                done = action.startswith("putaway:")
+                if (line.put_away_at is not None) != done:
+                    line.put_away_at = timezone.now() if done else None
+                    line.save(update_fields=["put_away_at", "updated_at"])
+                if request.headers.get("x-requested-with") == "fetch":  # the page stays where it is
+                    return JsonResponse({"ok": True, "line": line.pk, "put_away": done})
+                return redirect(f"{reverse('inventory:purchase', args=[pk])}#line{line.pk}")
             elif action.startswith("publish:"):
                 no = _receipt_no(action)
                 n = publish_receipt(purchase, no)

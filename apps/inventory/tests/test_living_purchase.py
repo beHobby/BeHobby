@@ -151,7 +151,7 @@ def test_put_away_ticks_lines_off_without_putting_them_in_stock(staff, db):
 
     resp = staff.post(url, {"action": f"putaway:{part.pk}", "line": [part.pk, set_.pk], f"i{part.pk}": "1",
                             f"i{set_.pk}": "1", f"l{part.pk}": "A12"})
-    assert resp.url.endswith(f"#line{set_.pk}")  # on to the next line
+    assert resp.url.endswith(f"#line{part.pk}")  # back where you were
     part.refresh_from_db()
     purchase.refresh_from_db()
     assert part.put_away_at is not None and part.location_code == "A12"  # the page was saved too
@@ -160,8 +160,11 @@ def test_put_away_ticks_lines_off_without_putting_them_in_stock(staff, db):
     r = page.context["receipts"][0]
     assert (r["done"], r["checked"]) == (1, 1)
     html = page.content.decode()
-    assert "Show the 1 line already put away" in html and "1 put away" in html and "only 1 are put away" in html
+    assert 'class="donen">1</span>' in html and "1 put away" in html
 
-    staff.post(url, {"action": f"putaway:{part.pk}"})  # Undo
+    resp = staff.post(url, {"action": f"unputaway:{part.pk}"}, headers={"X-Requested-With": "fetch"})  # Undo
+    assert resp.json() == {"ok": True, "line": part.pk, "put_away": False}  # no reload: the page stays put
     part.refresh_from_db()
     assert part.put_away_at is None
+    resp = staff.post(url, {"action": f"putaway:{set_.pk}"}, headers={"X-Requested-With": "fetch"})
+    assert resp.json()["put_away"] is True
