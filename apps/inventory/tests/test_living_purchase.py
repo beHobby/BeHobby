@@ -168,3 +168,33 @@ def test_put_away_ticks_lines_off_without_putting_them_in_stock(staff, db):
     assert part.put_away_at is None
     resp = staff.post(url, {"action": f"putaway:{set_.pk}"}, headers={"X-Requested-With": "fetch"})
     assert resp.json()["put_away"] is True
+
+
+def test_add_lines_by_hand_to_a_receipt_or_as_a_new_receipt(staff, db, stock):
+    from apps.catalog.models import Color
+
+    staff.post(reverse("inventory:add"), {"supplier": "Brick fair"})
+    purchase = Purchase.objects.order_by("-id").first()
+    url = reverse("inventory:purchase", args=[purchase.pk])
+    part = stock["part"]
+    color = Color.objects.get(pk=part.color_id)
+    resp = staff.post(url, {"action": "addline:new", "nlnew_type": "P", "nlnew_number": part.item.number,
+                            "nlnew_color": color.name, "nlnew_cond": "N", "nlnew_qty": "12", "nlnew_paid": "0.05"})
+    assert resp.url.endswith("#r1")
+    line = purchase.lines.get()
+    assert (line.receipt_no, line.item_id, line.color_id, line.condition, line.quantity, line.price_paid) == (
+        1, part.item_id, part.color_id, "N", 12, Decimal("0.05"))
+    html = staff.get(url).content.decode()
+    assert 'name="nl1_number"' in html and 'value="addline:1"' in html
+
+    resp = staff.post(url, {"action": "addline:1", "line": [line.pk], f"i{line.pk}": "1",
+                            "nl1_type": "S", "nl1_number": stock["set"].item.number.split("-")[0], "nl1_qty": "2",
+                            "nl1_price": "199.99"})
+    added = purchase.lines.order_by("-id").first()
+    assert resp.url.endswith(f"#line{added.pk}")
+    assert (added.receipt_no, added.item_id, added.quantity, added.sell_price) == (1, stock["set"].item_id, 2, Decimal("199.99"))
+
+    from django.contrib.messages import get_messages
+    resp = staff.post(url, {"action": "addline:1", "nl1_type": "P", "nl1_number": part.item.number})
+    assert "Choose the colour" in " ".join(str(m) for m in get_messages(resp.wsgi_request))
+    assert purchase.lines.count() == 2

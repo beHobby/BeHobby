@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "Type lines by hand",
+     "On a purchase, every receipt that is not in stock yet has an Add a line row at the bottom: type, item number, "
+     "colour, condition, quantity, paid, price and location. Add a receipt also has Type a line, to start a "
+     "receipt by hand (handy after Start empty).", "inventory:purchases", ()),
     (date(2026, 12, 5), "Tick lines off while putting away",
      "On a purchase, every waiting line has Put away: press it once the pieces are in their bin (Undo if not). "
      "It only ticks the line off: nothing goes in stock or on sale until you press Put receipt in stock, which "

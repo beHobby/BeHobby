@@ -109,9 +109,10 @@ def draft_purchase_from_bsx(rows: list[BsxRow], *, supplier_name: str = "", purc
     return purchase
 
 
-def add_receipt(purchase: Purchase, rows: list[BsxRow]) -> int:
-    """Add the rows to the purchase as a new receipt (delivery); returns its number. Nothing goes in stock."""
-    receipt = (purchase.lines.aggregate(n=Max("receipt_no"))["n"] or 0) + 1
+def add_receipt(purchase: Purchase, rows: list[BsxRow], receipt_no: int | None = None) -> int:
+    """Add the rows to the purchase as a new receipt (delivery), or to receipt `receipt_no`; returns its number.
+    Nothing goes in stock."""
+    receipt = receipt_no or (purchase.lines.aggregate(n=Max("receipt_no"))["n"] or 0) + 1
     if purchase.status == Purchase.Status.POSTED and rows:  # a late delivery: the purchase is open again
         purchase.status = Purchase.Status.PARTIAL
         purchase.save(update_fields=["status", "updated_at"])
