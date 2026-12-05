@@ -89,6 +89,50 @@ def test_eight_sets_from_three_shops_in_one_part_out(setup, staff):
     assert sets.quantity == 8
 
 
+def test_extras_merged_and_kinds_left_out(setup, staff):
+    """Yves 5 Dec: each kind can be left out; extra pieces can go straight into the parts' quantities."""
+    item = CatalogItem.objects.get(number="10365-1")
+    found = part_out.sectioned({item: 2}, how={"extra": "merge", "alternate": "skip"})
+    assert list(found) == [""]  # no Extra items, no Alternate items
+    assert {(i.number, c): q for (i, c), q in found[""].items()}[("3023", 5)] == 10  # 4 + 1 spare, x2
+    found = part_out.sectioned({item: 2}, how={"extra": "skip", "alternate": "section"})
+    assert list(found) == ["", "alternate"]
+    assert {(i.number, c): q for (i, c), q in found[""].items()}[("3023", 5)] == 8
+
+    # the shop's choice is the default for the Part out page and for parting out a line
+    from apps.inventory.models import InventorySettings
+
+    inv = InventorySettings.current()
+    inv.part_out_extras, inv.part_out_alternates = "merge", "skip"
+    inv.save()
+    page = staff.get(reverse("inventory:part_out")).content.decode()
+    assert '<option value="merge" selected>' in page
+    _, _, bol = setup
+    staff.post(reverse("inventory:part_out"), {f"l{bol.lines.get().pk}": "1", "figs": "whole"})
+    po = Purchase.objects.filter(part_out_sources__isnull=False).distinct().get()
+    sections = {(l.item.number, l.section): l.quantity for l in po.lines.all()}
+    assert sections == {("3001", ""): 10, ("3023", ""): 5, ("sw0001a", ""): 1}
+    # the page's own choice wins over the setting
+    staff.post(reverse("inventory:purchase", args=[po.pk]), {"action": "delete"})
+    staff.post(reverse("inventory:part_out"), {f"l{bol.lines.order_by('pk').first().pk}": "1", "figs": "whole", "extras": "section",
+                                               "alternates": "section"})
+    po = Purchase.objects.filter(part_out_sources__isnull=False).distinct().get()
+    assert {l.section for l in po.lines.all()} == {"", "extra", "alternate"}
+
+
+def test_settings_save_part_out_kinds(staff, db):
+    from apps.inventory.models import InventorySettings
+
+    page = staff.get(reverse("sales:settings") + "?tab=inventory").content.decode()
+    assert "Counterpart items" in page and "Add to the parts&#x27; quantities" in page
+    staff.post(reverse("sales:settings"), {"action": "inventory", "part_out_counterparts": "skip",
+                                           "part_out_extras": "merge", "part_out_alternates": "bogus",
+                                           "safety_pct": "0", "safety_min_qty": "50", "archive_after_months": "0",
+                                           "price_floor": "0"})
+    inv = InventorySettings.current()
+    assert (inv.part_out_counterparts, inv.part_out_extras, inv.part_out_alternates) == ("skip", "merge", "section")
+
+
 def test_sets_bought_to_part_out_wait_in_their_own_lot(setup):
     _, _, bol = setup
     line = bol.lines.get()

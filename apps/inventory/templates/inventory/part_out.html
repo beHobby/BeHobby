@@ -57,7 +57,9 @@
     {% for v, label, hint in splits %}<label><input type="radio" name="figs" value="{{ v }}"{% if forloop.first %} checked{% endif %}> {{ label }}<span class="small muted" style="display:block;margin-left:22px">{{ hint }}</span></label>{% endfor %}
     <span class="small muted" style="display:block;margin-top:6px">You can still part out a single minifig or sub-set later, with <b>Part out</b> on its line in the purchase.</span></fieldset>
   <fieldset><legend>Include</legend>
-    <p class="small muted" style="margin:0">Counterparts, extra pieces and alternate items come in their own sections on the purchase, not ticked: tick the ones you keep.</p>
+    {% for field, label, kind, choices in section_kinds %}<label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="min-width:200px">{{ label }}</span>
+      <select class="field" name="{{ field }}" style="width:auto;min-height:32px;padding:4px 8px">{% for v, l in choices %}<option value="{{ v }}" {% if section_how|get_item:kind == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>{% endfor %}
+    <span class="small muted" style="display:block;margin:2px 0 6px">"List apart" puts them in their own section on the purchase, not ticked: tick the ones you keep.</span>
     <label><input type="checkbox" name="instructions" value="1"> Original instructions</label>
     <label><input type="checkbox" name="box" value="1"> Original box</label></fieldset>
 </div>

@@ -5,6 +5,11 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "Choose what a part-out includes",
+     "Counterpart items, alternate items and extra pieces each have a choice again: list them apart (not ticked) "
+     "or leave them out. Extra pieces can also be added straight to the parts' quantities, with no Extra items "
+     "section. Set your default in Settings › Inventory › Part-outs; the Part out page can change it each time.",
+     "inventory:part_out", ()),
     (date(2026, 12, 5), "See the background prices come in",
      "On a part-out, the background BrickLink price fetch shows a bar with how many new lots have a price "
      "(e.g. 45 / 89). It updates by itself and fills the prices in on the lines, no reload needed.",
