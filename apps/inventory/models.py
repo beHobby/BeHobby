@@ -322,6 +322,8 @@ class InventorySettings(TimeStamped):
                                                help_text="Tried when the first gives no price; empty = left to fill in")
     part_out_decimals = models.PositiveSmallIntegerField(default=2, help_text="Round new part prices to 2 or 3 decimals")
     part_out_stockroom = models.BooleanField(default=True, help_text="New lots from a part-out start in the stockroom")
+    part_out_auto_prices = models.BooleanField(
+        default=True, help_text="Fetch BrickLink prices for new parts of a part-out in the background (every 5 minutes)")
 
     @classmethod
     def current(cls) -> "InventorySettings":

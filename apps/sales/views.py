@@ -333,7 +333,7 @@ def picker_settings(request):
         if p.get("part_out_decimals") in ("2", "3"):
             inv.part_out_decimals = int(p["part_out_decimals"])
         for name in ("uppercase_locations", "suggest_old_location", "lock_price_with_comment", "new_lots_listed",
-                     "auto_fix_sync", "low_stock_alerts", "part_out_stockroom"):
+                     "auto_fix_sync", "low_stock_alerts", "part_out_stockroom", "part_out_auto_prices"):
             setattr(inv, name, p.get(name) == "1")
         try:
             inv.safety_pct = _setting_number(p.get("safety_pct"), "Safety margin", 0, 50)

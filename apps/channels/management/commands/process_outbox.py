@@ -25,3 +25,11 @@ class Command(BaseCommand):
                 f"{ch.name} ({ch.mode}): sent {r.sent}, logged only {r.skipped_shadow}, failed {r.failed}, "
                 f"postponed {r.postponed}" + (f" [{r.stopped_reason}]" if r.stopped_reason else "")
             )
+        if not channel:  # piggyback: part-out prices in the background (Settings › Inventory › Part-outs)
+            from apps.purchasing import part_out
+
+            try:
+                for line in part_out.auto_fetch(calls=300):
+                    self.stdout.write(f"Part-out prices {line}")
+            except Exception as exc:  # noqa: BLE001 - never block the outbox
+                self.stderr.write(f"Part-out prices failed: {exc}")

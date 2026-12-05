@@ -57,7 +57,7 @@
 {% if plan.problems %}<div class="card small problems"><b>Fix this before putting stock away:</b><ul style="margin:4px 0 0;padding-left:18px">{% for p in plan.problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
 {% if no_cost or no_price %}<div class="card small" style="border-color:var(--warn)">
   {% if no_cost %}⚠ {{ no_cost }} line{{ no_cost|pluralize }} without a cost{% if purchase.invoice_total is not None %}{% else %}: enter what you paid per piece, or the goods total of the invoice (BeSync then spreads it {{ spread_label }}){% endif %}.<br>{% endif %}
-  {% if no_price %}⚠ {{ no_price }} new lot{{ no_price|pluralize }} without a selling price: fill it in before putting in stock{% if sources %}, or let BeSync fetch them from BrickLink. Price: {{ price_source }}{% if price_fallback %}, else {{ price_fallback|lower }}{% endif %}.
+  {% if no_price %}⚠ {{ no_price }} new lot{{ no_price|pluralize }} without a selling price: fill it in before putting in stock{% if sources or auto_prices %}, {% if auto_prices %}BeSync is fetching them from BrickLink in the background, about 100 parts every 5 minutes: reload the page later. Price: {{ price_source }}{% if price_fallback %}, else {{ price_fallback|lower }}{% endif %}. Or fetch some now:{% else %}or let BeSync fetch them from BrickLink. Price: {{ price_source }}{% if price_fallback %}, else {{ price_fallback|lower }}{% endif %}.{% endif %}
     <button form="main" class="btn soft" name="action" value="fetchprices" style="margin-left:6px" title="From your price guide market up to worldwide. 2 BrickLink calls per part and market, up to 100 calls a click.">Fetch BrickLink prices</button>{% else %}.{% endif %}{% endif %}</div>{% endif %}
 <nav class="ptabs" id="ptabs">
   <a href="#receipts" data-pane="receipts">Receipts <span class="count">{{ receipts|length }}</span></a>
@@ -98,7 +98,7 @@
   <span class="small muted">{{ r.lines|length }} line{{ r.lines|length|pluralize }}, {{ r.units }} piece{{ r.units|pluralize }}</span>
   <span class="sp"></span>
   {% if r.stockroom %}<button form="main" class="btn soft" name="action" value="publish:{{ r.no }}" title="Put them on your marketplaces">Publish {{ r.stockroom }} lot{{ r.stockroom|pluralize }} from the stockroom</button>{% endif %}
-  {% if r.figs and is_open %}<button form="main" class="btn soft" name="action" value="splitfigs:{{ r.no }}" title="Like BrickStore's Part out item: every minifig line becomes its parts (head, torso, legs, ...)" onclick="return confirm('Part out the {{ r.figs }} minifig line{{ r.figs|pluralize }} of receipt {{ r.no }}?')">Part out {{ r.figs }} minifig{{ r.figs|pluralize }}</button>{% endif %}
+  {% if r.figs and is_open %}<button form="main" class="btn soft" name="action" value="splitfigs:{{ r.no }}" title="Like BrickStore's Part out item: every minifig line becomes its parts (head, torso, legs, ...)" data-what="all {{ r.figs }} minifig line{{ r.figs|pluralize }} of receipt {{ r.no }}" onclick="return askPartOut(this)">Part out {{ r.figs }} minifig{{ r.figs|pluralize }}</button>{% endif %}
   {% if r.waiting and is_open %}{% if not r.received_at %}<button form="main" class="linkbtn" name="action" value="dropreceipt:{{ r.no }}" onclick="return confirm('Remove receipt {{ r.no }} and its lines?')">Remove</button>{% endif %}
   <button form="main" class="btn go" name="action" value="post:{{ r.no }}">Put receipt {{ r.no }} in stock</button>{% endif %}
 </div>
@@ -121,7 +121,7 @@
     <td class="num">{% if l.has_batch %}<input class="cell" form="costs" name="c{{ l.pk }}" inputmode="decimal" value="{{ l.stock_batch.unit_cost|amount }}" placeholder="–" aria-label="Cost per piece" title="{% if l.extra_cost %}incl. {{ l.extra_cost|unit_money }} extra costs{% endif %}">{% else %}{% include "inventory/_line_cost.html" %}{% endif %}</td>
     <td class="num">{% if l.sell_price is not None %}{{ l.sell_price|money }}{% else %}–{% endif %}</td>
     <td>{% if l.location_code %}<span class="loc">{{ l.location_code }}</span>{% endif %}</td>{% endif %}
-    <td class="small" title="{{ l.stock_tip }}">{% if l.item.item_type == "S" and not l.has_batch and is_open and not sources %}<label class="po" title="Bought to part out: it waits in stock, never for sale, until you part it out"><input form="main" type="checkbox" name="po{{ l.pk }}" value="1" {% if l.for_part_out %}checked{% endif %}> To part out</label>{% if not l.for_part_out %} · {% endif %}{% endif %}{% if l.for_part_out and not l.has_batch %}{% elif l.has_batch and l.stock_batch.lot.for_part_out %}<span class="tag">To part out</span>{% elif l.lot %}<a href="{% url 'inventory:lot' l.lot.pk %}">lot {{ l.lot.pk }}</a>{% if not l.has_batch %} <span class="muted">has {{ l.lot.qty|default:0 }} at €{{ l.lot.price|floatformat:2 }}</span>{% elif not l.lot.is_listed %} <span class="tag">Stockroom</span>{% endif %}{% elif is_open and not l.has_batch %}<span class="tag new">New lot</span>{% else %}–{% endif %}{% if l.quantity > 1 and not l.has_batch and is_open %} <button form="main" class="linkbtn pol" name="action" value="splitqty:{{ l.pk }}" data-qty="{{ l.quantity }}" data-item="{{ l.item.item_type }} {{ l.item.number }} {{ l.item.name|truncatechars:40 }}" onclick="return askSplit(this)" title="Put some of these on a line of their own: to part out only some, or to store them in another bin">Split</button>{% endif %}{% if l.item.item_type in partable and not l.has_batch and is_open %} <button form="main" class="linkbtn pol" name="action" value="split:{{ l.pk }}" title="Replace this line by its parts, in this receipt ({{ l.quantity }} × the inventory from BrickLink)">Part out</button>{% elif l.item.item_type in partable and l.has_batch and l.stock_batch.quantity_remaining %} <a class="pol" href="{% url 'inventory:part_out' %}?batch={{ l.stock_batch.pk }}">Part out →</a>{% endif %}</td>
+    <td class="small" title="{{ l.stock_tip }}">{% if l.item.item_type == "S" and not l.has_batch and is_open and not sources %}<label class="po" title="Bought to part out: it waits in stock, never for sale, until you part it out"><input form="main" type="checkbox" name="po{{ l.pk }}" value="1" {% if l.for_part_out %}checked{% endif %}> To part out</label>{% if not l.for_part_out %} · {% endif %}{% endif %}{% if l.for_part_out and not l.has_batch %}{% elif l.has_batch and l.stock_batch.lot.for_part_out %}<span class="tag">To part out</span>{% elif l.lot %}<a href="{% url 'inventory:lot' l.lot.pk %}">lot {{ l.lot.pk }}</a>{% if not l.has_batch %} <span class="muted">has {{ l.lot.qty|default:0 }} at €{{ l.lot.price|floatformat:2 }}</span>{% elif not l.lot.is_listed %} <span class="tag">Stockroom</span>{% endif %}{% elif is_open and not l.has_batch %}<span class="tag new">New lot</span>{% else %}–{% endif %}{% if l.quantity > 1 and not l.has_batch and is_open %} <button form="main" class="linkbtn pol" name="action" value="splitqty:{{ l.pk }}" data-qty="{{ l.quantity }}" data-item="{{ l.item.item_type }} {{ l.item.number }} {{ l.item.name|truncatechars:40 }}" onclick="return askSplit(this)" title="Put some of these on a line of their own: to part out only some, or to store them in another bin">Split</button>{% endif %}{% if l.item.item_type in partable and not l.has_batch and is_open %} <button form="main" class="linkbtn pol" name="action" value="split:{{ l.pk }}" data-what="{{ l.quantity }} × {{ l.item.item_type }} {{ l.item.number }} {{ l.item.name|truncatechars:50 }}" onclick="return askPartOut(this)" title="Replace this line by its parts, in this receipt ({{ l.quantity }} × the inventory from BrickLink)">Part out</button>{% elif l.item.item_type in partable and l.has_batch and l.stock_batch.quantity_remaining %} <a class="pol" href="{% url 'inventory:part_out' %}?batch={{ l.stock_batch.pk }}">Part out →</a>{% endif %}</td>
   </tr>{% endfor %}
 </table></div>
 {% empty %}<div class="card muted" style="text-align:center;padding:24px">No receipts yet. Add one above when the parts arrive.</div>{% endfor %}
@@ -215,6 +215,13 @@
   }
 })();
 </script>
+<dialog id="podlg" style="border:2px solid var(--ink);border-radius:12px;padding:18px 20px;max-width:420px">
+  <b style="display:block;margin-bottom:8px">Part out <span id="powhat"></span>?</b>
+  <p class="small muted" style="margin:0">The line is replaced by its parts (head, torso, legs, pieces...) from the BrickLink inventory, in this receipt and condition. There is no undo: to keep it whole, delete the parts and add the item again.</p>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+    <button type="button" class="btn soft" onclick="document.getElementById('podlg').close()">Keep it whole</button>
+    <button type="button" class="btn primary" id="pogo">Yes, part it out</button></div>
+</dialog>
 <dialog id="splitdlg" style="border:2px solid var(--ink);border-radius:12px;padding:18px 20px;max-width:360px">
   <b id="splititem" style="display:block;margin-bottom:8px"></b>
   <p class="small muted" style="margin:0 0 12px">How do you want to split the <span id="splittotal"></span> pieces?</p>
@@ -239,6 +246,17 @@
     dlg.showModal(); add.focus(); add.select();
     return false;
   };
+  const podlg = document.getElementById("podlg");
+  let poBtn = null;
+  window.askPartOut = function (b) {
+    poBtn = b; document.getElementById("powhat").textContent = b.dataset.what;
+    podlg.showModal(); document.getElementById("pogo").focus(); return false;
+  };
+  document.getElementById("pogo").addEventListener("click", () => {
+    const go = document.createElement("input");
+    go.type = "hidden"; go.name = "action"; go.value = poBtn.value;
+    const form = document.getElementById("main"); form.appendChild(go); podlg.close(); form.submit();
+  });
   keep.addEventListener("input", () => { add.value = Math.max(0, total - (parseInt(keep.value, 10) || 0)); });
   add.addEventListener("input", () => { keep.value = Math.max(0, total - (parseInt(add.value, 10) || 0)); });
   document.getElementById("splitgo").addEventListener("click", () => {

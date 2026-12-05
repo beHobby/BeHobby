@@ -5,11 +5,15 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "Part-out prices fetched for you",
+     "After a part-out, or after parting out a minifig on a purchase, BeSync now fetches the missing BrickLink "
+     "prices in the background (about 100 parts every 5 minutes). Parting out a minifig or sub-set asks you to "
+     "confirm first. Turn the background fetch off in Settings › Inventory › Part-outs.", "sales:settings", ()),
     (date(2026, 12, 5), "Part-out defaults in Settings",
      "Settings › Inventory › Part-outs: choose once how new parts get their price, the fallback, rounding and "
      "whether new lots start in the stockroom. The Part out page starts from these. The parts' condition now follows "
-     "the sets you tick (new sets give new parts). Minifigs and small sets inside come in whole; take them apart on "
-     "the purchase with Part out on their line, or Part out all minifigs for a receipt, like in BrickStore. "
+     "the sets you tick (new sets give new parts). Choose to keep minifigs whole, take them apart, or take "
+     "everything apart; or later, part out one minifig with Part out on its line, like in BrickStore. "
      "Split a line in two (you choose how many go on the new line) to part out only some, or to put some "
      "pieces in another bin.",
      "sales:settings", ()),

@@ -325,3 +325,21 @@ def test_split_a_line_in_two(setup, staff):
     assert new.price_paid == line.price_paid and new.receipt_no == line.receipt_no and new.location_code == ""
     staff.post(reverse("inventory:purchase", args=[bol.pk]), {"action": f"splitqty:{new.pk}:1"})  # can't take all
     assert bol.lines.count() == 2
+
+
+def test_prices_are_fetched_in_the_background(setup):
+    from apps.inventory.models import InventorySettings, PricingFormula
+
+    PricingFormula.objects.filter(pk=PricingFormula.current().pk).update(market="eu")
+    po = draft_purchase_from_bsx([BsxRow(item_type="P", number="3001", name="Brick", color_id=11, color_name="Black",
+                                         quantity=10, price=None, cost=None, condition="U", completeness="",
+                                         location="", comments="")], supplier_name="Part-out")
+    bl = FakeBL({"eu": {"unit_quantity": 30, "total_quantity": 90, "qty_avg_price": "0.12", "avg_price": "0.12"}})
+    assert part_out.auto_fetch(adapter=bl) == []  # not a part-out: no price source
+    po.price_source = "smart"
+    po.save()
+    InventorySettings.objects.update_or_create(pk=InventorySettings.current().pk, defaults={"part_out_auto_prices": False})
+    assert part_out.auto_fetch(adapter=bl) == [] and not bl.calls
+    InventorySettings.objects.filter(pk=InventorySettings.current().pk).update(part_out_auto_prices=True)
+    assert part_out.auto_fetch(adapter=bl) == [f"#{po.number}: 1 priced, 0 without a price"]
+    assert po.lines.get().sell_price is not None
