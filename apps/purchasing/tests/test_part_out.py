@@ -343,3 +343,11 @@ def test_prices_are_fetched_in_the_background(setup):
     InventorySettings.objects.filter(pk=InventorySettings.current().pk).update(part_out_auto_prices=True)
     assert part_out.auto_fetch(adapter=bl) == [f"#{po.number}: 1 priced, 0 without a price"]
     assert po.lines.get().sell_price is not None
+
+
+def test_progress_is_reported_while_parting_out(setup, staff):
+    batch = StockBatch.objects.get(purchase_line__purchase=setup[0])
+    staff.post(reverse("inventory:part_out"), {f"b{batch.pk}": "1", "figs": "whole", "progress_key": "abcdef123456"})
+    page = staff.get(reverse("inventory:progress") + "?key=abcdef123456")
+    assert page.json() == {"done": 1, "total": 1, "text": "Inventories from BrickLink"}
+    assert staff.get(reverse("inventory:progress") + "?key=nope").json()["total"] == 0

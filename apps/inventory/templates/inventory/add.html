@@ -83,6 +83,10 @@
       sec.querySelectorAll("input, select, textarea").forEach(i => i.disabled = !on);
     });
     if (name) go.textContent = labels[name];
+    const waits = {order: ["Getting the order…", "BeSync reads the order from the marketplace."],
+                   invoice: ["Reading the invoice…", "Claude reads every line of the invoice. This takes 20 seconds to a minute."]};
+    if (waits[name]) { form.dataset.waitTitle = waits[name][0]; form.dataset.wait = waits[name][1]; }
+    else { delete form.dataset.wait; delete form.dataset.waitTitle; }
   }
   form.querySelectorAll(".ways button").forEach(b => b.addEventListener("click", () => way(b.dataset.way)));
   way({% if form.errors %}"empty"{% else %}null{% endif %});
@@ -95,4 +99,5 @@
   });
 })();
 </script>
+{% include "inventory/_wait.html" %}
 {% endblock %}

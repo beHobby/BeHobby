@@ -289,3 +289,14 @@ class AiPrice(models.Model):
 
     def __str__(self):
         return f"{self.model}: ${self.input_per_m} / ${self.output_per_m}"
+
+
+class Progress(models.Model):
+    """How far a long request has got (BrickLink calls for a part-out, prices...), for the "please wait" bar:
+    the browser polls it while the request runs. Rows are small and short-lived; old ones are cleaned on start."""
+
+    key = models.CharField(max_length=40, unique=True)
+    done = models.PositiveIntegerField(default=0)
+    total = models.PositiveIntegerField(default=0)
+    text = models.CharField(max_length=200, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)

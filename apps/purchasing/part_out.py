@@ -140,7 +140,8 @@ SPLIT_HINTS = {
 
 
 def parts(sets: dict, *, figs: str = "whole", extras: bool = True, counterparts: bool = False,
-          alternates: bool = False, instructions: bool = False, box: bool = False, adapter=None) -> "OrderedDict":
+          alternates: bool = False, instructions: bool = False, box: bool = False, adapter=None,
+          progress=None) -> "OrderedDict":
     """{(item, color_id): quantity} for {set item: number of sets}. figs ('whole', 'figs', 'all') says what is taken
     apart further: minifigs ('figs'), or minifigs and sub-sets ('all'). Instructions and box are BrickLink's I and O
     items with the set's number."""
@@ -153,18 +154,28 @@ def parts(sets: dict, *, figs: str = "whole", extras: bool = True, counterparts:
             return figs in ("figs", "all")
         return child.item_type == ItemType.SET and figs == "all"
 
+    seen: set = set()
+
     def add(item, times, depth=0):
-        for row in inventory(item, adapter=adapter):
+        rows = inventory(item, adapter=adapter)
+        if progress is not None and item.pk not in seen:
+            seen.add(item.pk)
+            progress(add=1)
+        for row in rows:
             if (row.is_counterpart and not counterparts) or (row.is_alternate and not alternates) \
                     or (row.is_extra and not extras):
                 continue
             qty = row.quantity * times
             if depth < 3 and deeper(row.child):
+                if progress is not None and row.child.pk not in seen:
+                    progress(total=progress.total + 1)
                 add(row.child, qty, depth + 1)
                 continue
             key = (row.child, row.color_id)
             out[key] = out.get(key, 0) + qty
 
+    if progress is not None:
+        progress(done=0, total=len(sets), text="Inventories from BrickLink")
     for item, times in sets.items():
         add(item, times)
         if item.item_type != ItemType.SET:
@@ -249,7 +260,8 @@ def new_lines(purchase: Purchase) -> list[PurchaseLine]:
     return [l for l in waiting if (l.item_id, l.color_id, l.condition) not in have]
 
 
-def fetch_prices(purchase: Purchase, *, calls: int = 100, adapter=None, stats: dict | None = None) -> tuple[int, int]:
+def fetch_prices(purchase: Purchase, *, calls: int = 100, adapter=None, stats: dict | None = None,
+                 progress=None) -> tuple[int, int]:
     """Fetch BrickLink price guides for new parts still without a selling price (2 calls per market, going up from
     your market only as far as needed), then price them. Stops at `calls`. Returns (priced, still without a price)."""
     from apps.channels import market as bl
@@ -261,7 +273,11 @@ def fetch_prices(purchase: Purchase, *, calls: int = 100, adapter=None, stats: d
         raise PartOutError("This part-out uses your own prices: fill them in on the lines")
     todo = [l for l in new_lines(purchase) if not l.sell_price]
     used = priced = 0
+    if progress is not None:
+        progress(done=0, total=len(todo), text="Parts priced from BrickLink")
     for line in todo:
+        if progress is not None and line is not todo[0]:
+            progress(add=1)
         price = None
         fetched = set()
         for src, market in steps(source, fallback, formula):

@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from apps.bricqer.importer import _split_locations
 from apps.catalog.models import Category, Color, ItemType
-from apps.core import vat
+from apps.core import progress, vat
 from apps.core.vat import excl_vat
 from apps.purchasing.brickstore import BrickStoreError, add_receipt, draft_purchase_from_bsx, parse_bsx
 from apps.channels import market
@@ -844,10 +844,13 @@ def purchase_detail(request, pk):
             else:
                 todo = list(waiting.filter(receipt_no=int(ref) if ref.isdigit() else 0, item__item_type="M"))
             done = parts_made = 0
+            track = progress.tracker(request)
+            track(done=0, total=len(todo[:50]), text="Items parted out")
             try:
                 for line in todo[:50]:
                     parts_made += part_out.split_line(line)
                     done += 1
+                    track(done=done)
             except part_out.PartOutError as exc:
                 messages.error(request, str(exc))
             if done:
@@ -859,7 +862,7 @@ def purchase_detail(request, pk):
             return redirect(reverse("inventory:purchase", args=[pk]) + "#receipts")
         if action == "fetchprices":
             try:
-                priced, left = part_out.fetch_prices(purchase)
+                priced, left = part_out.fetch_prices(purchase, progress=progress.tracker(request))
             except part_out.PartOutError as exc:
                 messages.error(request, str(exc))
             else:
@@ -975,6 +978,12 @@ def purchase_detail(request, pk):
 
 
 @staff_member_required
+def progress_view(request):
+    """How far a long request has got: {done, total, text} for the please-wait bar."""
+    return JsonResponse(progress.read(request.GET.get("key", "")))
+
+
+@staff_member_required
 def part_out_view(request):
     """Inventory › Part out: tick sets (in stock or still waiting on a purchase, from any purchase), choose how, and
     BeSync opens a part-out purchase with every part, its cost spread from what the sets cost."""
@@ -1009,7 +1018,8 @@ def part_out_view(request):
                 raise part_out.PartOutError("Tick at least one set and say how many to part out")
             post = request.POST
             figs = post.get("figs") if post.get("figs") in dict(part_out.SPLITS) else "whole"
-            found = {cond: part_out.parts(sets, figs=figs, extras=bool(post.get("extras")),
+            track = progress.tracker(request)
+            found = {cond: part_out.parts(sets, figs=figs, extras=bool(post.get("extras")), progress=track,
                                           counterparts=bool(post.get("counterparts")),
                                           alternates=bool(post.get("alternates")),
                                           instructions=bool(post.get("instructions")), box=bool(post.get("box")))
