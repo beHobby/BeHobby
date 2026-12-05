@@ -568,10 +568,20 @@ def set_aside(lot, quantity: int, *, to_part_out: bool = True, user=None):
         if not left:
             break
         take = min(left, b.quantity_remaining)
-        b.quantity_remaining -= take
-        b.save(update_fields=["quantity_remaining", "updated_at"])
-        new = StockBatch.objects.create(lot=target, received_at=b.received_at, quantity_received=take,
-                                        quantity_remaining=take, unit_cost=b.unit_cost, moved_from=b)
+        origin = (StockBatch.objects.select_for_update().filter(pk=b.moved_from_id, lot=target).first()
+                  if b.moved_from_id else None)
+        if origin is not None:  # going back where they came from: the original batch gets them back, no new batch
+            b.quantity_remaining -= take
+            b.quantity_received -= take
+            b.save(update_fields=["quantity_remaining", "quantity_received", "updated_at"])
+            origin.quantity_remaining += take
+            origin.save(update_fields=["quantity_remaining", "updated_at"])
+            new = origin
+        else:
+            b.quantity_remaining -= take
+            b.save(update_fields=["quantity_remaining", "updated_at"])
+            new = StockBatch.objects.create(lot=target, received_at=b.received_at, quantity_received=take,
+                                            quantity_remaining=take, unit_cost=b.unit_cost, moved_from=b)
         StockMovement.objects.create(lot=lot, batch=b, kind=StockMovement.Kind.PART_OUT, quantity=-take,
                                      unit_cost=b.unit_cost, reference=f"lot:{target.pk}", user=user, reason=why)
         StockMovement.objects.create(lot=target, batch=new, kind=StockMovement.Kind.PART_OUT, quantity=take,

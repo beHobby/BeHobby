@@ -385,3 +385,31 @@ def test_four_ways_to_part_out(setup):
     assert {"3001", "sw0001a"} <= numbers("sets") and "10365-1" not in numbers("sets")  # sub-set apart, fig whole
     assert numbers("figs") == {"10365-1", "973"}  # fig apart, sub-set whole
     assert "sw0001a" not in numbers("all") and "10365-1" not in numbers("all") and "973" in numbers("all")
+
+
+def test_moving_there_and_back_keeps_batches_costs_and_sold_right(setup, staff):
+    from apps.purchasing import costs, landed
+
+    sale = Lot.objects.get(item__number="10365-1", for_part_out=False)
+    batches_before = StockBatch.objects.count()
+    value = lambda: sum(b.quantity_remaining * b.unit_cost for b in StockBatch.objects.all())  # noqa: E731
+    value_before = value()
+    staff.post(reverse("inventory:lot", args=[sale.pk]), {"action": "aside", "quantity": "3", "tab": "stock"})
+    aside = Lot.objects.get(item__number="10365-1", for_part_out=True)
+    assert value() == value_before  # same pieces, same cost: the stock value doesn't move
+    staff.post(reverse("inventory:lot", args=[aside.pk]), {"action": "back", "quantity": "3", "tab": "stock"})
+    assert value() == value_before
+    # back in their own batches: nothing left over in extra batches, the purchase batches are whole again
+    assert StockBatch.objects.filter(quantity_remaining__gt=0).count() == batches_before
+    de = StockBatch.objects.get(purchase_line__purchase=setup[0])
+    assert (de.quantity_received, de.quantity_remaining, costs.moved_out(de)) == (2, 2, 0)
+
+    # put aside again, then correct the purchase cost: the moved sets follow, and nothing counts as sold
+    staff.post(reverse("inventory:lot", args=[sale.pk]), {"action": "aside", "quantity": "1", "tab": "stock"})
+    costs.correct_batch_cost(de, Decimal("170"), reason="Invoice credit")
+    assert aside.batches.get(quantity_remaining=1).unit_cost == Decimal("170")
+    line = de.purchase_line
+    line.price_paid = Decimal("150")
+    line.save()
+    plan = landed.compute(setup[0])
+    assert all(c["sold"] == 0 for c in plan.changes())

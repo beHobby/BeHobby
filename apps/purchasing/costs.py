@@ -43,7 +43,17 @@ def correct_batch_cost(batch: StockBatch, new_cost: Decimal, *, reason: str, use
     from apps.sales.models import OrderLineCost  # sales depends on inventory, not the other way round
 
     OrderLineCost.objects.filter(batch=batch).update(unit_cost=new_cost)
+    # Pieces moved to another lot (sets put aside to part out, or back) are the same pieces: same cost
+    for moved in StockBatch.objects.filter(moved_from=batch).exclude(unit_cost=new_cost):
+        correct_batch_cost(moved, new_cost, reason=f"Follows batch {batch.pk}: {reason.strip()}"[:300], user=user)
     return True
+
+
+def moved_out(batch: StockBatch) -> int:
+    """Pieces of this batch now in another lot (moved, not sold)."""
+    from django.db.models import Sum
+
+    return StockBatch.objects.filter(moved_from=batch).aggregate(n=Sum("quantity_received"))["n"] or 0
 
 
 @transaction.atomic

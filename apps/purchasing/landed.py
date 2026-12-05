@@ -74,7 +74,9 @@ class Plan:
             if batch is None or c.cost is None or batch.unit_cost is None:
                 continue
             if abs(c.cost - batch.unit_cost) >= TOLERANCE:
-                sold = batch.quantity_received - batch.quantity_remaining
+                from .costs import moved_out
+
+                sold = batch.quantity_received - batch.quantity_remaining - moved_out(batch)
                 out.append({"line": c.line, "batch": batch, "old": batch.unit_cost, "new": c.cost,
                             "diff": c.cost - batch.unit_cost, "sold": sold,
                             "profit": -(c.cost - batch.unit_cost) * sold})
