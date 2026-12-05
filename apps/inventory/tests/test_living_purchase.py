@@ -137,3 +137,31 @@ def test_purchase_line_columns_are_chosen_per_user_and_hidden_fields_keep_their_
 
     staff.post(reverse("inventory:columns"), {"kind": "purchase", "action": "reset", "next": url})
     assert [c.key for c in staff.get(url).context["receipts"][0]["columns"]] == columns.PURCHASE_DEFAULT
+
+
+def test_put_away_ticks_lines_off_without_putting_them_in_stock(staff, db):
+    purchase, url = _start(staff)
+    staff.post(url, {"action": "receipt", "file": SimpleUploadedFile("a.bsx", BSX)})
+    part, set_ = purchase.lines.order_by("id")
+    page = staff.get(url)
+    r = page.context["receipts"][0]
+    assert {c[1] for c in r["colors"]} == {"Black", "No colour"} and r["done"] == 0
+    html = page.content.decode()
+    assert f'value="putaway:{part.pk}"' in html and f'id="line{part.pk}" data-color="11"' in html
+
+    resp = staff.post(url, {"action": f"putaway:{part.pk}", "line": [part.pk, set_.pk], f"i{part.pk}": "1",
+                            f"i{set_.pk}": "1", f"l{part.pk}": "A12"})
+    assert resp.url.endswith(f"#line{set_.pk}")  # on to the next line
+    part.refresh_from_db()
+    purchase.refresh_from_db()
+    assert part.put_away_at is not None and part.location_code == "A12"  # the page was saved too
+    assert purchase.status == Purchase.Status.DRAFT and not StockBatch.objects.exists()  # nothing in stock, nothing on sale
+    page = staff.get(url)
+    r = page.context["receipts"][0]
+    assert (r["done"], r["checked"]) == (1, 1)
+    html = page.content.decode()
+    assert "Show the 1 line already put away" in html and "1 put away" in html and "only 1 are put away" in html
+
+    staff.post(url, {"action": f"putaway:{part.pk}"})  # Undo
+    part.refresh_from_db()
+    assert part.put_away_at is None
