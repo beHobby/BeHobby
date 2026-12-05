@@ -109,8 +109,11 @@ def inventory(request):
     params.pop("page", None)
     by_type = browse.type_counts(f)
     colors = browse.color_counts(f)
-    tabs = [("", "All", sum(by_type.values()))] + [(v, label + "s", by_type[v]) for v, label in ItemType.choices
-                                                     if by_type.get(v) or f.type == v]
+    rest = _without(request.GET, "page", "type")
+    tabs = [("", "All", sum(by_type.values()), not f.type, rest)] + [
+        (v, TYPE_TABS.get(v, label + "s"), by_type.get(v, 0), v in f.type,
+         rest + "".join(f"type={t}&" for t in browse.toggle_type(f.type, v)))
+        for v, label in ItemType.choices if by_type.get(v) or v in f.type]
     return render(request, "inventory/list.html", {
         "f": f, "page": page, "rows": rows, "totals": browse.totals(qs), "tabs": tabs,
         "types": ItemType.choices, "stocks": browse.STOCK_FILTERS, "sorts": browse.SORTS,
@@ -124,7 +127,56 @@ def inventory(request):
         "color_name": _picked_name(colors, "color_id", "color__name", f.color) if f.color is not None else "",
         "category_name": (Category.objects.filter(pk=f.category).values_list("name", flat=True).first() or "")
         if f.category else "",
+        "chips": _filter_chips(request.GET, f, colors),
     })
+
+
+TYPE_TABS = {"G": "Gear", "O": "Original boxes", "C": "Catalogs"}
+
+
+def _filter_chips(get, f, colors) -> list[tuple[str, str]]:
+    """The filters in use (item types aside, the tabs show those), each with the link that takes it off."""
+    chips = []
+
+    def add(label, *names):
+        chips.append((label, _without(get, "page", *names)))
+
+    if f.q:
+        add(f"“{f.q}”", "q")
+    if f.condition:
+        add("New" if f.condition == "N" else "Used", "condition")
+    if f.stock != "in":
+        add(dict(browse.STOCK_FILTERS)[f.stock], "stock")
+    if f.listed:
+        add({"listed": "Listed for sale", "stockroom": "Stockroom", "partout": "Part-out stock"}[f.listed], "listed")
+    if f.managed:
+        add("Still in Bricqer" if f.managed == "bricqer" else "BeSync lots", "managed")
+    if f.location:
+        add(f"Location {f.location}…", "location")
+    if f.color is not None:
+        add(_picked_name(colors, "color_id", "color__name", f.color) or f"Colour {f.color}", "color")
+    if f.category:
+        add(Category.objects.filter(pk=f.category).values_list("name", flat=True).first() or "Category", "category")
+    if f.qty_active:
+        parts = [f"≥ {f.qmin}" if f.qmin is not None else "", f"≤ {f.qmax}" if f.qmax is not None else "",
+                 {"yes": "bulk", "no": "no bulk"}.get(f.bulk, ""), "low stock" if f.low else ""]
+        add("Quantity " + " · ".join(p for p in parts if p), "qmin", "qmax", "bulk", "low")
+    if f.price_active:
+        parts = [f"≥ €{f.pmin}" if f.pmin is not None else "", f"≤ €{f.pmax}" if f.pmax is not None else "",
+                 {"yes": "on sale", "no": "not on sale"}.get(f.sale, ""),
+                 {"yes": "locked", "no": "not locked"}.get(f.locked, ""), "below floor" if f.floor else ""]
+        add("Price " + " · ".join(p for p in parts if p), "pmin", "pmax", "sale", "locked", "floor")
+    if f.smart_active:
+        parts = [{"higher": "higher", "lower": "lower", "same": "same", "none": "none"}.get(f.smart, ""),
+                 f"sell-through ≥ {f.str_min}%" if f.str_min is not None else "",
+                 f"sell-through ≤ {f.str_max}%" if f.str_max is not None else ""]
+        add("Smart price " + " · ".join(p for p in parts if p), "smart", "smart_pct", "str_min", "str_max")
+    if f.purchase:
+        add(f"Purchase #{f.purchase}", "purchase")
+    if f.note_active:
+        add(f"Notes “{f.note}”" if f.note else ("With notes" if f.has_note == "yes" else "Without notes"),
+            "note", "has_note")
+    return chips
 
 
 def _sort_heads(f, query: str) -> dict:

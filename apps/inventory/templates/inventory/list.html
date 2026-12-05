@@ -77,10 +77,32 @@
   .colguess { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px; font-size:13px; } .colguess span { display:inline-flex; align-items:center; padding:2px 8px; border:1.5px solid var(--line); border-radius:999px; }
   @media (max-width:760px) { .scan .body { grid-template-columns:1fr; } .scan .cam { min-height:220px; } }
   .phead { align-items:center; } .linkbtn { background:none; border:0; font-family:var(--title); font-weight:500; font-size:15px; color:var(--ink); cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:8px; }
-  .ttabs { display:flex; gap:4px; margin:6px 0 16px; padding:5px; background:#fff; border:2px solid var(--ink); border-radius:var(--brick-sm); overflow-x:auto; box-shadow:3px 3px 0 rgba(26,26,34,.12); }
-  .ttabs a { flex:1; text-align:center; padding:8px 16px; border-radius:8px; color:var(--ink); font-family:var(--title); font-weight:500; font-size:16px; white-space:nowrap; }
-  .ttabs a:hover { background:var(--pale); text-decoration:none; } .ttabs a.on { background:var(--yellow); color:var(--ink); font-weight:700; box-shadow:inset 0 0 0 2px var(--ink); }
-  .ttabs span { color:var(--muted); font-weight:500; } .ttabs a.on span { color:var(--ink); }
+  /* Calm filters: one quiet bar, details behind "Filters", what is in use as chips you can take off. */
+  .fbar { background:#fff; border:1px solid #E4E0D6; border-radius:16px; padding:12px; margin-bottom:12px; }
+  .frow { display:flex; gap:8px; align-items:center; }
+  .sbox { flex:1; display:flex; align-items:center; gap:10px; padding:0 14px; border:1px solid #E4E0D6; border-radius:12px; background:#FBFAF7; color:#8A857A; }
+  .sbox:focus-within { border-color:#B9B2A2; background:#fff; }
+  .sbox .search { flex:1; border:0 !important; outline:0; background:transparent; font:inherit; font-size:15px; padding:11px 0; color:var(--text); min-width:0; }
+  .ghost { display:inline-flex; align-items:center; gap:7px; padding:10px 14px; border:1px solid #E4E0D6; border-radius:12px; background:#fff; font:inherit; font-size:14.5px; color:var(--ink); cursor:pointer; white-space:nowrap; }
+  .ghost:hover, .ghost[aria-expanded="true"] { background:#F5F3EE; } .ghost .nb { font-size:12px; min-width:20px; padding:1px 6px; border-radius:999px; background:var(--ink); color:#fff; text-align:center; }
+  @media (max-width:620px) { .ghost span { display:none; } }
+  .active { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:10px; }
+  .achip { display:inline-flex; align-items:center; gap:6px; padding:4px 6px 4px 12px; border-radius:999px; background:#F3F1EB; color:var(--ink); font-size:13.5px; }
+  .achip i { font-style:normal; width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; color:#8A857A; }
+  .achip:hover { text-decoration:none; background:#ECE9E1; } .achip:hover i { background:#fff; color:var(--ink); }
+  .active .clear { font-size:13.5px; color:#8A857A; margin-left:4px; }
+  .fmore { border-top:1px solid #EEEBE4; margin-top:12px; padding:14px 4px 2px; } .fmore[hidden] { display:none; }
+  .fgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:12px 14px; }
+  .fgrid label span { display:block; font-size:12.5px; color:#8A857A; margin-bottom:4px; letter-spacing:.2px; }
+  .fgrid select, .fgrid input { width:100%; font:inherit; font-size:14px; padding:8px 10px; border:1px solid #E4E0D6; border-radius:10px; background:#fff; color:var(--text); }
+  .fgrid .on { border-color:var(--ink); }
+  .fsub { margin:16px 0 8px; font-size:12.5px; color:#8A857A; letter-spacing:.2px; }
+  .fmore .tools { margin:0; } .fmore .dd > summary { border:1px solid #E4E0D6; padding:7px 14px; } .fmore .dd > summary.on { border-color:var(--ink); background:#F5F3EE; }
+  .fact { text-align:right; margin-top:14px; }
+  .ttabs { display:flex; gap:2px; margin:0 0 14px; padding:4px; background:#F3F1EB; border-radius:12px; overflow-x:auto; }
+  .ttabs a { flex:1; text-align:center; padding:7px 14px; border-radius:9px; color:#5E5A52; font-size:14.5px; white-space:nowrap; }
+  .ttabs a:hover { color:var(--ink); text-decoration:none; } .ttabs a.on { background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 3px rgba(26,26,34,.08); }
+  .ttabs span { color:#A09A8E; font-size:12.5px; margin-left:3px; } .ttabs i { font-style:normal; color:var(--ok); }
   .total { display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:10px; align-items:center; padding:14px 18px; background:var(--pale); }
   .total b { font-family:var(--title); font-size:18px; } .total .title { font-size:16px; letter-spacing:.5px; } .total > span { font-size:13px; line-height:1.35; }
   @media (max-width:700px) { .total { grid-template-columns:1fr 1fr; } }
@@ -88,7 +110,6 @@
 {% block content %}
 <div class="phead"><div class="t"><h2>Inventory</h2>
   <p class="muted">{{ totals.lots|floatformat:"g" }} lot{{ totals.lots|pluralize }} · {{ totals.units|floatformat:"g" }} pieces{% if f.active %} matching your filters{% endif %}</p></div>
-  <button type="button" class="linkbtn" id="togglefilters"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg> <span>Hide filters</span></button>
   <details class="dd exp"><summary class="linkbtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg> Export</summary>
     <div class="pop list expop"><p class="ph">The {{ totals.lots|floatformat:"g" }} lot{{ totals.lots|pluralize }} {% if f.active %}matching your filters{% else %}in stock{% endif %}, every page.</p>
       {% for v, label, help in export_formats %}<a class="opt" href="{% url 'inventory:export' %}?{{ export_query }}format={{ v }}"><span><b>{{ label }}</b><br><small class="muted">{{ help }}</small></span></a>{% endfor %}</div></details>
@@ -96,18 +117,27 @@
   <a class="btn primary" href="{% url 'inventory:add' %}">＋ Add stock</a></div>
 {% include "inventory/_subnav.html" %}
 
-<form method="get" id="filters" class="card fpanel">
-  {% if f.type %}<input type="hidden" name="type" value="{{ f.type }}">{% endif %}
-  <input class="search" type="search" name="q" value="{{ f.q }}" placeholder="Filter: item number, name, colour or location (e.g. 3001 red, P3001, A12)" autocomplete="off">
-  <div class="tools">
-    <select name="condition" {% if f.condition %}class="on"{% endif %}><option value="">Any condition</option><option value="N" {% if f.condition == "N" %}selected{% endif %}>New</option><option value="U" {% if f.condition == "U" %}selected{% endif %}>Used</option></select>
-    <select name="stock" {% if f.stock != "in" %}class="on"{% endif %}>{% for v, l in stocks %}<option value="{{ v }}" {% if f.stock == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-    <select name="listed" {% if f.listed %}class="on"{% endif %}><option value="">For sale, stockroom and part-out</option><option value="listed" {% if f.listed == "listed" %}selected{% endif %}>Listed for sale</option><option value="stockroom" {% if f.listed == "stockroom" %}selected{% endif %}>Stockroom (not published yet)</option><option value="partout" {% if f.listed == "partout" %}selected{% endif %}>Part-out stock</option></select>
-    <select name="managed" {% if f.managed %}class="on"{% endif %}><option value="">Bricqer and BeSync lots</option><option value="bricqer" {% if f.managed == "bricqer" %}selected{% endif %}>Still in Bricqer</option><option value="own" {% if f.managed == "own" %}selected{% endif %}>Added in BeSync</option></select>
-    <input type="text" name="location" value="{{ f.location }}" placeholder="Location starts with…" size="14" {% if f.location %}class="on"{% endif %}>
-    <select name="sort">{% for v, l in sorts %}<option value="{{ v }}" {% if f.sort == v %}selected{% endif %}>Sort: {{ l }}</option>{% endfor %}</select>
+<form method="get" id="filters" class="fbar">
+  {% for t in f.type %}<input type="hidden" name="type" value="{{ t }}">{% endfor %}
+  <div class="frow">
+    <label class="sbox"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input class="search" type="search" name="q" value="{{ f.q }}" placeholder="Item number, name, colour or location (3001 red, P3001, A12)" autocomplete="off" aria-label="Filter the stock"></label>
+    <button type="button" class="ghost" id="openscan" title="Photo search with Brickognize"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Photo</span></button>
+    <button type="button" class="ghost" id="togglefilters" aria-expanded="false" aria-controls="fmore"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>Filters</span>{% if chips %}<b class="nb">{{ chips|length }}</b>{% endif %}</button>
   </div>
-  <div class="tools chipsrow">
+  {% if chips %}<div class="active">{% for label, href in chips %}<a class="achip" href="?{{ href }}" title="Take this filter off">{{ label }}<i aria-hidden="true">×</i></a>{% endfor %}
+    <a class="clear" href="{% url 'inventory:list' %}{% if f.type %}?{% for t in f.type %}type={{ t }}&{% endfor %}{% endif %}">Clear all</a></div>{% endif %}
+  <div class="fmore" id="fmore" hidden>
+    <div class="fgrid">
+      <label><span>Condition</span><select name="condition" {% if f.condition %}class="on"{% endif %}><option value="">Any</option><option value="N" {% if f.condition == "N" %}selected{% endif %}>New</option><option value="U" {% if f.condition == "U" %}selected{% endif %}>Used</option></select></label>
+      <label><span>Stock</span><select name="stock" {% if f.stock != "in" %}class="on"{% endif %}>{% for v, l in stocks %}<option value="{{ v }}" {% if f.stock == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+      <label><span>Sale status</span><select name="listed" {% if f.listed %}class="on"{% endif %}><option value="">All</option><option value="listed" {% if f.listed == "listed" %}selected{% endif %}>Listed for sale</option><option value="stockroom" {% if f.listed == "stockroom" %}selected{% endif %}>Stockroom (not published yet)</option><option value="partout" {% if f.listed == "partout" %}selected{% endif %}>Part-out stock</option></select></label>
+      <label><span>Managed by</span><select name="managed" {% if f.managed %}class="on"{% endif %}><option value="">Bricqer and BeSync</option><option value="bricqer" {% if f.managed == "bricqer" %}selected{% endif %}>Still in Bricqer</option><option value="own" {% if f.managed == "own" %}selected{% endif %}>Added in BeSync</option></select></label>
+      <label><span>Location</span><input type="text" name="location" value="{{ f.location }}" placeholder="Starts with…" {% if f.location %}class="on"{% endif %}></label>
+      <label><span>Sort by</span><select name="sort">{% for v, l in sorts %}<option value="{{ v }}" {% if f.sort == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    </div>
+    <p class="fsub">More</p>
+    <div class="tools">
     <details class="dd"><summary {% if f.color is not None %}class="on"{% endif %}>{% if f.color is not None %}Colour: {{ color_name|default:f.color }}{% else %}Colour{% endif %} ▾</summary>
       <div class="pop list"><input type="search" class="find" placeholder="Search colours…" autocomplete="off">
         <div class="opts"><label class="opt{% if f.color is None %} cur{% endif %}"><input type="radio" name="color" value="" {% if f.color is None %}checked{% endif %}>All colours</label>
@@ -147,12 +177,12 @@
         <label>Contains <input type="text" name="note" value="{{ f.note }}" placeholder="e.g. scratches"></label>
         <label>Show <select name="has_note"><option value="">All lots</option><option value="yes" {% if f.has_note == "yes" %}selected{% endif %}>Lots with comments or remarks</option><option value="no" {% if f.has_note == "no" %}selected{% endif %}>Lots without</option></select></label>
         <div class="act"><button class="btn primary" type="submit">Search</button></div></div></details>
-    <button type="button" class="scanbtn" id="openscan" title="Photo search with Brickognize"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> Photo search</button>
-    {% if f.active %}<a class="small" href="{% url 'inventory:list' %}">Clear filters</a>{% endif %}
+    </div>
+    <div class="fact"><button class="btn primary" type="submit">Show results</button></div>
   </div>
 </form>
 
-<nav class="ttabs">{% for v, label, n in tabs %}<a href="?{{ base_query }}{% if v %}type={{ v }}{% endif %}" {% if f.type == v %}class="on"{% endif %}>{{ label }} <span>({{ n|floatformat:"g" }})</span></a>{% endfor %}</nav>
+<nav class="ttabs" aria-label="Item types">{% for v, label, n, on, href in tabs %}<a href="?{{ href }}" {% if on %}class="on" aria-current="true"{% endif %}{% if v %} title="{% if on %}Take {{ label|lower }} off{% else %}Add {{ label|lower }}: you can pick several types{% endif %}"{% endif %}>{% if v and on and f.type|length > 1 %}<i aria-hidden="true">✓</i> {% endif %}{{ label }} <span>{{ n|floatformat:"g" }}</span></a>{% endfor %}</nav>
 
 <div class="tablecard">
   <div class="total"><b class="title">TOTAL</b>
@@ -417,11 +447,11 @@
     autoOn = !autoOn; store.set('besync.autoScan', autoOn ? '1' : '0'); paintAuto();
     if (autoOn) startAuto(); else stopAuto();
   });
-  // Hide filters (remembered on this device), like BL Metrics.
-  const tog = document.getElementById('togglefilters');
-  const setHidden = h => { form.hidden = h; tog.querySelector('span').textContent = h ? 'Show filters' : 'Hide filters'; };
-  let hidden = false; try { hidden = localStorage.getItem('besync.hideFilters') === '1'; } catch (e) {}
-  setHidden(hidden);
-  tog.addEventListener('click', () => { setHidden(!form.hidden); try { localStorage.setItem('besync.hideFilters', form.hidden ? '1' : '0'); } catch (e) {} });
+  // The Filters panel opens and closes; open or closed is remembered on this device.
+  const tog = document.getElementById('togglefilters'), more = document.getElementById('fmore');
+  const setOpen = o => { more.hidden = !o; tog.setAttribute('aria-expanded', o ? 'true' : 'false'); };
+  let open = false; try { open = localStorage.getItem('besync.filtersOpen') === '1'; } catch (e) {}
+  setOpen(open);
+  tog.addEventListener('click', () => { setOpen(more.hidden); try { localStorage.setItem('besync.filtersOpen', more.hidden ? '0' : '1'); } catch (e) {} });
 </script>
 {% endblock %}

@@ -5,6 +5,9 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "Calmer stock filters, several item types at once",
+     "Inventory › Stock has one quiet search bar. The other filters sit behind Filters, and the ones you use show as "
+     "chips you can take off with ×. Item types combine: click Gear and Books to see both.", "inventory:list", ()),
     (date(2026, 12, 5), "Part-out prices fetched for you",
      "After a part-out, or after parting out a minifig on a purchase, BeSync now fetches the missing BrickLink "
      "prices in the background (about 100 parts every 5 minutes). Parting out a minifig or sub-set asks you to "

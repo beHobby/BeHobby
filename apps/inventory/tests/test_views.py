@@ -37,11 +37,22 @@ def test_list_shows_stock_with_totals_and_filters(staff, stock):
 
 def test_type_tabs_count_lots_with_the_other_filters(staff, stock):
     resp = staff.get(reverse("inventory:list"), {"type": "P", "condition": "U"})
-    assert [(v, n) for v, _, n in resp.context["tabs"]] == [("", 2), ("S", 1), ("P", 1)]
+    assert [(v, n, on) for v, _, n, on, _ in resp.context["tabs"]] == [("", 2, False), ("S", 1, False), ("P", 1, True)]
     assert [lot.pk for lot in resp.context["rows"]] == [stock["part"].pk]
     assert resp.context["base_query"] == "condition=U&"  # the tabs keep the filters but not the type
     page = resp.content.decode()
-    assert 'href="?condition=U&amp;type=S"' in page and "Hide filters" in page
+    # clicking Sets adds it to Parts (several types at once); clicking Parts again takes it off
+    assert 'href="?condition=U&amp;type=S&amp;type=P&amp;"' in page and 'href="?condition=U&amp;"' in page
+    assert ("Used", "type=P&") in resp.context["chips"]  # the chip takes the condition off, keeps the type
+
+
+def test_several_item_types_together(staff, stock):
+    both = staff.get(reverse("inventory:list"), {"type": ["S", "P"]}).context
+    assert {lot.pk for lot in both["rows"]} == {stock["set"].pk, stock["part"].pk}
+    assert both["f"].type == "SP"
+    assert {lot.pk for lot in staff.get(reverse("inventory:list"), {"type": "PS"}).context["rows"]} == {
+        stock["set"].pk, stock["part"].pk}
+    assert staff.get(reverse("inventory:list"), {"type": "G"}).context["rows"] == []
 
 
 def test_sold_out_filter(staff, stock):
@@ -341,7 +352,8 @@ def test_bricqer_style_filters(staff, stock):
     assert [c["item__category__name"] for c in resp.context["categories"]] == ["Brick, Plain"]
     assert [p["purchase_line__purchase__number"] for p in resp.context["purchases"]] == [1]
     page = staff.get(url, {"color": 11}).content.decode()
-    assert "Colour: Black" in page and "Photo search" in page and "Clear filters" in page
+    assert "Colour: Black" in page and "Photo search" in page and "Clear all" in page
+    assert 'class="achip" href="?"' in page  # the Black chip takes the colour off
 
 
 class FakeResponse:
