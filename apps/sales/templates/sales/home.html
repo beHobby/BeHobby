@@ -11,13 +11,13 @@
   .hsec a { font-size:14px; }
   .nums { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-bottom:22px; }
   .num { margin:0; padding:12px 14px; display:block; color:var(--ink); }
-  a.num:hover { text-decoration:none; background:var(--pale); }
+  a.num:hover { text-decoration:none; background:var(--soft); }
   .num b { display:block; font-family:var(--title); font-size:28px; line-height:1.1; }
   .num span { font-size:13px; color:var(--muted); } .num em { display:block; font-style:normal; font-size:12px; color:var(--muted); margin-top:2px; }
-  .num.hot { background:var(--yellow); } .num.hot span, .num.hot em { color:var(--ink); }
+  .num.hot { background:#fff; box-shadow:inset 4px 0 0 var(--yellow); } .num.hot span, .num.hot em { color:var(--ink); }
   .menus { display:grid; grid-template-columns:repeat(auto-fill, minmax(165px, 1fr)); gap:12px; margin-bottom:22px; }
   .menu { margin:0; padding:14px; display:flex; flex-direction:column; gap:4px; color:var(--ink); min-height:104px; position:relative; }
-  a.menu:hover { text-decoration:none; transform:translate(-1px,-1px); box-shadow:5px 5px 0 var(--yellow); }
+  a.menu:hover { text-decoration:none; transform:translate(-1px,-1px); box-shadow:0 12px 32px rgba(26,26,34,.14); }
   .menu .ic { font-size:24px; line-height:1; } .menu b { font-family:var(--title); font-size:17px; }
   .menu small { color:var(--muted); font-size:12.5px; line-height:1.35; }
   .menu.soon { background:repeating-linear-gradient(-45deg, #fff, #fff 10px, #FAF6EA 10px, #FAF6EA 20px); border-style:dashed; color:var(--muted); }

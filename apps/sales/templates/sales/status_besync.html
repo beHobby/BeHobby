@@ -5,7 +5,7 @@
 {% block head %}<style>
   .tbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 14px; }
   .tbar p { margin:0; flex:1; min-width:240px; font-size:14px; color:var(--muted); }
-  .periods { display:inline-flex; border:2px solid var(--ink); border-radius:999px; overflow:hidden; background:#fff; }
+  .periods { display:inline-flex; border:1px solid var(--hair); border-radius:999px; overflow:hidden; background:#fff; }
   .periods a { padding:4px 14px; font-weight:700; font-size:14px; color:var(--ink); }
   .periods a.on { background:var(--ink); color:#fff; } .periods a:hover { text-decoration:none; background:var(--pale); } .periods a.on:hover { background:var(--ink); }
   .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin:0 0 14px; }
@@ -20,7 +20,7 @@
   .dayaxis { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-top:4px; }
   .legend { display:flex; flex-wrap:wrap; gap:14px; font-size:13px; color:var(--muted); margin-top:8px; }
   .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:4px; }
-  table.ot { width:100%; border-collapse:collapse; font-size:14px; } .ot th { text-align:left; font-family:var(--title); font-weight:500; color:var(--muted); font-size:13px; padding:6px 8px; border-bottom:2px solid var(--ink); }
+  table.ot { width:100%; border-collapse:collapse; font-size:14px; } .ot th { text-align:left; font-family:var(--title); font-weight:500; color:var(--muted); font-size:13px; padding:6px 8px; border-bottom:1px solid var(--hair); }
   .ot td { padding:8px; border-bottom:1px solid var(--line); vertical-align:top; } .ot small { color:var(--muted); } .ot td.n { text-align:right; }
   .inc { border-left:6px solid var(--warn); padding:10px 14px; margin:0 0 10px; background:#fff; border-radius:8px; border:1.5px solid var(--line); border-left-width:6px; }
   .inc.incident.open { border-left-color:var(--bad); } .inc.maintenance { border-left-color:#3F5B8C; } .inc.closed { border-left-color:var(--ok); }

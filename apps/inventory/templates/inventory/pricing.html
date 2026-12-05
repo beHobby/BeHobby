@@ -3,9 +3,9 @@
 {% block title %}Price formula · Settings{% endblock %}
 {% block header %}<h1>Settings</h1>{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
-  .ttabs { display:flex; gap:4px; margin:6px 0 12px; padding:5px; background:#fff; border:2px solid var(--ink); border-radius:var(--brick-sm); overflow-x:auto; box-shadow:3px 3px 0 rgba(26,26,34,.12); }
-  .ttabs a { flex:1; text-align:center; padding:8px 14px; border-radius:8px; color:var(--ink); font-family:var(--title); font-weight:500; font-size:16px; white-space:nowrap; }
-  .ttabs a:hover { background:var(--pale); text-decoration:none; } .ttabs a.on { background:var(--yellow); font-weight:700; box-shadow:inset 0 0 0 2px var(--ink); }
+  .ttabs { display:flex; gap:4px; margin:6px 0 12px; padding:5px; background:var(--soft); border-radius:12px; overflow-x:auto; }
+  .ttabs a { flex:1; text-align:center; padding:8px 14px; border-radius:9px; color:#3D3A34; font-size:15px; white-space:nowrap; }
+  .ttabs a:hover { color:var(--ink); text-decoration:none; } .ttabs a.on { background:#fff; color:var(--ink); font-weight:700; box-shadow:0 1px 3px rgba(26,26,34,.08); }
   .ttabs span { color:var(--muted); font-weight:500; } .ttabs a.on span { color:var(--ink); }
   .stats .card { padding:14px 16px; } .stats .card span { color:var(--muted); font-size:13px; }
   .stats b.up { color:var(--ok); } .stats b.down { color:var(--bad); }
@@ -16,7 +16,7 @@
   .pts td { padding:3px 4px; } .pts input { width:100%; text-align:right; }
   .fcard .field { padding:7px 10px; } .fcard label.f { margin-top:10px; }
   .prow { display:grid; grid-template-columns:52px minmax(180px,2fr) 40px 60px 84px 84px 72px 84px minmax(120px,1fr); gap:10px; align-items:center; padding:8px 14px; border-top:1px solid var(--line); color:var(--text); }
-  .prow.head { border-top:2px solid var(--ink); background:#FAF8F3; font-family:var(--title); font-size:14px; color:var(--muted); }
+  .prow.head { border-top:1px solid var(--hair); background:#FAF8F3; font-family:var(--title); font-size:14px; color:var(--muted); }
   .prow.head .vat { display:block; width:max-content; margin:2px 0 0 auto; font-size:9px; line-height:14px; }
   .prow:not(.head):hover { background:#FFFAEA; text-decoration:none; }
   .prow .nm { display:block; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
