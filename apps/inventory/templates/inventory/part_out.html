@@ -55,7 +55,7 @@
     <span class="small muted" id="condnote" style="display:block;margin-top:4px">Like the sets you tick: parts of a new set are new, parts of a used set are used. Change it here if they are not.</span></fieldset>
   <fieldset><legend>Part out into</legend>
     {% for v, label, hint in splits %}<label><input type="radio" name="figs" value="{{ v }}"{% if forloop.first %} checked{% endif %}> {{ label }}<span class="small muted" style="display:block;margin-left:22px">{{ hint }}</span></label>{% endfor %}
-    <span class="small muted" style="display:block;margin-top:6px">You can still part out a single minifig later, with <b>Part out</b> on its line.</span></fieldset>
+    <span class="small muted" style="display:block;margin-top:6px">You can still part out a single minifig or sub-set later, with <b>Part out</b> on its line in the purchase.</span></fieldset>
   <fieldset><legend>Include</legend>
     <label><input type="checkbox" name="extras" value="1" checked> Extra pieces (the spares LEGO adds)</label>
     <label><input type="checkbox" name="counterparts" value="1"> Counterparts</label>
