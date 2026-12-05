@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "BrickLink prices come in faster",
+     "Fetching BrickLink prices for parted-out parts now asks BrickLink for several parts at the same time "
+     "instead of one by one, so the Part out page and Fetch BrickLink prices finish several times faster. "
+     "It uses the same number of BrickLink calls.", "inventory:part_out", ()),
     (date(2026, 12, 5), "See how far it got",
      "Part out, Fetch BrickLink prices, reading an invoice and bringing in an order now show a please-wait window "
      "with a moving bar and, where BeSync can count, how far it is (e.g. 9 / 20 inventories).", "inventory:part_out", ()),
