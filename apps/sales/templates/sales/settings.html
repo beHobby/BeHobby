@@ -126,6 +126,8 @@
       <select class="field" name="part_out_decimals" style="margin:6px 0;max-width:180px"><option value="2" {% if inv.part_out_decimals == 2 %}selected{% endif %}>2 decimals (€0.12)</option><option value="3" {% if inv.part_out_decimals == 3 %}selected{% endif %}>3 decimals (€0.123)</option></select></span></label>
     <label class="opt"><input type="checkbox" name="part_out_stockroom" value="1" {% if inv.part_out_stockroom %}checked{% endif %}>
       <span><b>Keep new lots from a part-out in the stockroom</b><small>So you can check prices and bins before they go on your marketplaces.</small></span></label>
+    <label class="opt"><input type="checkbox" name="part_out_auto_prices" value="1" {% if inv.part_out_auto_prices %}checked{% endif %}>
+      <span><b>Fetch BrickLink prices automatically</b><small>After a part-out, and after you part out a minifig or sub-set on a purchase, BeSync fetches the missing prices in the background (up to 300 BrickLink calls every 5 minutes, 2 per part and market). Off: use the Fetch BrickLink prices button.</small></span></label>
   </div>
   <div><h2>Prices</h2><p class="small muted">A safety net under your prices.</p></div>
   <div class="opts">

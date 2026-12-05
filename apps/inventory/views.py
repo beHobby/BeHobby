@@ -834,6 +834,10 @@ def purchase_detail(request, pk):
         if action.startswith("split:") or action.startswith("splitfigs:"):
             kind, _, ref = action.partition(":")
             _save_lines(purchase, request.POST)  # keep what was typed on the page
+            if not purchase.price_source:  # the new parts get prices like a part-out (in the background too)
+                purchase.price_source = InventorySettings.current().part_out_price_source
+                purchase.price_fallback = InventorySettings.current().part_out_price_fallback
+                purchase.save(update_fields=["price_source", "price_fallback"])
             waiting = purchase.lines.filter(stock_batch__isnull=True).select_related("item", "purchase")
             if kind == "split":
                 todo = list(waiting.filter(pk=int(ref) if ref.isdigit() else 0))
@@ -965,6 +969,7 @@ def purchase_detail(request, pk):
         "sets_waiting": 0 if purchase.part_out_sources.exists() else sum(1 for l in waiting if l.item.item_type == "S"),
         "sets_marked": sum(1 for l in waiting if l.item.item_type == "S" and l.for_part_out),
         "price_source": dict(part_out.PRICE_SOURCES).get(purchase.price_source or "smart"),
+        "auto_prices": bool(purchase.price_source) and InventorySettings.current().part_out_auto_prices,
         "price_fallback": dict(part_out.FALLBACKS).get(purchase.price_fallback) if purchase.price_fallback else "",
     })
 

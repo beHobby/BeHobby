@@ -249,7 +249,7 @@ def new_lines(purchase: Purchase) -> list[PurchaseLine]:
     return [l for l in waiting if (l.item_id, l.color_id, l.condition) not in have]
 
 
-def fetch_prices(purchase: Purchase, *, calls: int = 100, adapter=None) -> tuple[int, int]:
+def fetch_prices(purchase: Purchase, *, calls: int = 100, adapter=None, stats: dict | None = None) -> tuple[int, int]:
     """Fetch BrickLink price guides for new parts still without a selling price (2 calls per market, going up from
     your market only as far as needed), then price them. Stops at `calls`. Returns (priced, still without a price)."""
     from apps.channels import market as bl
@@ -276,6 +276,8 @@ def fetch_prices(purchase: Purchase, *, calls: int = 100, adapter=None) -> tuple
                 except Exception as exc:  # noqa: BLE001 - budget or network: keep what was priced so far
                     raise PartOutError(f"BrickLink stopped answering ({exc}). {priced} parts got a price.") from None
                 used += 2
+                if stats is not None:
+                    stats["calls"] = stats.get("calls", 0) + 2
             fetched.add(market)
             price = _one_price(line.item, line.color_id, line.condition, src, formula, market)
             if price is not None and price > 0:
@@ -285,6 +287,31 @@ def fetch_prices(purchase: Purchase, *, calls: int = 100, adapter=None) -> tuple
             line.save(update_fields=["sell_price"])
             priced += 1
     return priced, len(todo) - priced
+
+
+def auto_fetch(*, calls: int = 300, adapter=None) -> list[str]:
+    """Background run (with the outbox, every 5 minutes): fetch BrickLink prices for open part-outs and purchases
+    with parted-out lines, up to `calls` API calls. Settings › Inventory › Part-outs can turn it off."""
+    from apps.inventory.models import InventorySettings
+
+    if not InventorySettings.current().part_out_auto_prices:
+        return []
+    out = []
+    open_ = Purchase.objects.filter(status__in=[Purchase.Status.DRAFT, Purchase.Status.PARTIAL]).exclude(
+        price_source="").exclude(price_source="own", price_fallback="").order_by("id")
+    for purchase in open_:
+        if calls < 2:
+            break
+        stats = {}
+        try:
+            priced, left = fetch_prices(purchase, calls=calls, adapter=adapter, stats=stats)
+        except PartOutError as exc:
+            out.append(f"#{purchase.number}: {exc}")
+            break
+        calls -= stats.get("calls", 0)
+        if priced or left:
+            out.append(f"#{purchase.number}: {priced} priced, {left} without a price")
+    return out
 
 
 def sheet_rows(found: dict, condition: str, *, source: str = "smart", fallback: str = "", decimals: int = 2,
