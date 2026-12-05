@@ -123,6 +123,8 @@ class PurchaseLine(TimeStamped):
                              help_text="Paid per piece, purchase currency excl. VAT; empty: a share of the invoice")
     extra_cost = money_field(default=0, help_text="Share of the extra costs per piece, EUR excl. VAT")
     included = models.BooleanField(default=True)
+    put_away_at = models.DateTimeField(null=True, blank=True, help_text="Ticked off while putting the pieces in "
+                                       "their bin; stock only changes with Put receipt in stock")
     for_part_out = models.BooleanField(default=False, help_text="A set bought to part out: in stock it waits in a "
                                                                 "part-out lot, never for sale")
     note = models.CharField(max_length=300, blank=True)

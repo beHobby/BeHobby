@@ -139,7 +139,7 @@ def test_purchase_line_columns_are_chosen_per_user_and_hidden_fields_keep_their_
     assert [c.key for c in staff.get(url).context["receipts"][0]["columns"]] == columns.PURCHASE_DEFAULT
 
 
-def test_put_away_line_by_line_with_colour_filter_and_done_lines(staff, db):
+def test_put_away_ticks_lines_off_without_putting_them_in_stock(staff, db):
     purchase, url = _start(staff)
     staff.post(url, {"action": "receipt", "file": SimpleUploadedFile("a.bsx", BSX)})
     part, set_ = purchase.lines.order_by("id")
@@ -150,16 +150,18 @@ def test_put_away_line_by_line_with_colour_filter_and_done_lines(staff, db):
     assert f'value="putaway:{part.pk}"' in html and f'id="line{part.pk}" data-color="11"' in html
 
     resp = staff.post(url, {"action": f"putaway:{part.pk}", "line": [part.pk, set_.pk], f"i{part.pk}": "1",
-                            f"i{set_.pk}": "1", f"p{set_.pk}": "169.99", f"p{part.pk}": "0.06", f"l{part.pk}": "A12"})
-    from django.contrib.messages import get_messages
-    assert resp.url.endswith(f"#line{set_.pk}"), [str(m) for m in get_messages(resp.wsgi_request)]  # on to the next line
+                            f"i{set_.pk}": "1", f"l{part.pk}": "A12"})
+    assert resp.url.endswith(f"#line{set_.pk}")  # on to the next line
+    part.refresh_from_db()
     purchase.refresh_from_db()
-    assert purchase.status == Purchase.Status.PARTIAL
-    assert StockBatch.objects.filter(purchase_line=part).exists() and not StockBatch.objects.filter(purchase_line=set_).exists()
+    assert part.put_away_at is not None and part.location_code == "A12"  # the page was saved too
+    assert purchase.status == Purchase.Status.DRAFT and not StockBatch.objects.exists()  # nothing in stock, nothing on sale
     page = staff.get(url)
-    assert page.context["receipts"][0]["done"] == 1 and "Show the 1 line already put away" in page.content.decode()
+    r = page.context["receipts"][0]
+    assert (r["done"], r["checked"]) == (1, 1)
+    html = page.content.decode()
+    assert "Show the 1 line already put away" in html and "1 put away" in html and "only 1 are put away" in html
 
-    resp = staff.post(url, {"action": f"putaway:{set_.pk}", "line": [set_.pk], f"i{set_.pk}": "1",
-                            f"p{set_.pk}": "169.99"})
-    purchase.refresh_from_db()
-    assert purchase.status == Purchase.Status.POSTED and resp.url.endswith("#r1")
+    staff.post(url, {"action": f"putaway:{part.pk}"})  # Undo
+    part.refresh_from_db()
+    assert part.put_away_at is None
