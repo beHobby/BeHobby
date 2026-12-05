@@ -105,7 +105,7 @@
   <details class="dd exp"><summary class="linkbtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg> Export</summary>
     <div class="pop list expop"><p class="ph">The {{ totals.lots|floatformat:"g" }} lot{{ totals.lots|pluralize }} {% if f.active %}matching your filters{% else %}in stock{% endif %}, every page.</p>
       {% for v, label, help in export_formats %}<a class="opt" href="{% url 'inventory:export' %}?{{ export_query }}format={{ v }}"><span><b>{{ label }}</b><br><small class="muted">{{ help }}</small></span></a>{% endfor %}</div></details>
-  <button type="button" class="linkbtn" id="opencols"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 4h18v16H3zM9 4v16M15 4v16"/></svg> <span>Columns</span></button>
+  <button type="button" class="toolbtn" id="opencols"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 4h18v16H3zM9 4v16M15 4v16"/></svg> <span>Columns</span></button>
   <a class="btn primary" href="{% url 'inventory:add' %}">＋ Add stock</a></div>
 {% include "inventory/_subnav.html" %}
 
