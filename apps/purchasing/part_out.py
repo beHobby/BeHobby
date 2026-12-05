@@ -42,6 +42,10 @@ class Pick:
     def item(self):
         return self.batch.lot.item if self.batch else self.line.item
 
+    @property
+    def condition(self) -> str:
+        return self.batch.lot.condition if self.batch else self.line.condition
+
 
 # --- What can be parted out ----------------------------------------------------------------------------------------
 
@@ -125,8 +129,14 @@ def store(item: CatalogItem, data) -> int:
     return len(totals)
 
 
-SPLITS = [("whole", "Whole sub-sets and minifigs"), ("figs", "Minifigs parted out"),
-          ("all", "Everything parted out, sub-sets too")]
+SPLITS = [("whole", "Keep minifigs whole"), ("figs", "Take minifigs apart too"),
+          ("all", "Take everything apart")]
+SPLIT_HINTS = {
+    "whole": "Minifigs (and any small set packed inside) stay complete, to sell as one item. Everything else "
+             "becomes parts.",
+    "figs": "Minifigs become parts too (head, torso, legs, accessories). A small set packed inside stays complete.",
+    "all": "Down to the last piece: minifigs and any small set packed inside become parts too.",
+}
 
 
 def parts(sets: dict, *, figs: str = "whole", extras: bool = True, counterparts: bool = False,
@@ -300,6 +310,75 @@ def sheet_rows(found: dict, condition: str, *, source: str = "smart", fallback: 
             "comments": comments if new else "",
         }))
     return rows
+
+
+# --- Parting out a line of a purchase, in place (like BrickStore) ---------------------------------------------------
+
+def split_line(line: PurchaseLine, *, extras: bool = True, adapter=None) -> int:
+    """Replace a waiting minifig / set line by what it contains, in the same receipt, condition and quantity
+    (Yves 5 Dec: BrickStore's "Part out item"). Parts already on the receipt are added to. What was paid for the
+    line is shared over the parts by their price (else per piece). Returns the number of part lines."""
+    if StockBatch.objects.filter(purchase_line=line).exists():
+        raise PartOutError("This line is in stock already: part it out from Inventory › Part out")
+    if line.item.item_type not in PARTABLE:
+        raise PartOutError(f"{line.item.item_type} {line.item.number} has nothing to part out")
+    found = parts({line.item: line.quantity}, extras=extras, adapter=adapter)
+    if not found:
+        raise PartOutError(f"BrickLink has no inventory for {line.item.item_type} {line.item.number}")
+    purchase = line.purchase
+    source, fallback = purchase.price_source or "smart", purchase.price_fallback
+    from apps.inventory.models import Lot
+
+    have = set(Lot.objects.filter(item_id__in={i.pk for (i, _c) in found}, condition=line.condition,
+                                  status=Lot.Status.ACTIVE, for_part_out=False).values_list("item_id", "color_id"))
+    prices = {key: price_for(key[0], key[1], line.condition, source, fallback=fallback) for key in found}
+    new_price = {key: None if (key[0].pk, key[1]) in have else prices[key] for key in found}
+    paid = {}
+    if line.price_paid is not None:  # share what the line cost over its parts
+        total = line.price_paid * line.quantity
+        weight = {k: (prices[k] or Decimal(0)) * q for k, q in found.items()}
+        if not all(weight.values()):
+            weight = {k: Decimal(q) for k, q in found.items()}
+        whole = sum(weight.values())
+        paid = {k: (total * weight[k] / whole / found[k]).quantize(Decimal("0.0001")) for k in found}
+    with transaction.atomic():
+        for (item, color_id), qty in found.items():
+            same = (purchase.lines.filter(receipt_no=line.receipt_no, item=item, color_id=color_id,
+                                          condition=line.condition, stock_batch__isnull=True)
+                    .exclude(pk=line.pk).first())
+            if same is not None and (same.price_paid is None) == (line.price_paid is None):
+                if line.price_paid is not None:
+                    same.price_paid = ((same.price_paid * same.quantity + paid[(item, color_id)] * qty)
+                                       / (same.quantity + qty)).quantize(Decimal("0.0001"))
+                same.quantity += qty
+                same.save(update_fields=["quantity", "price_paid", "updated_at"])
+                continue
+            PurchaseLine.objects.create(
+                purchase=purchase, receipt_no=line.receipt_no, item=item, color_id=color_id,
+                condition=line.condition, quantity=qty, price_paid=paid.get((item, color_id)),
+                sell_price=new_price[(item, color_id)], comments=line.comments, included=line.included,
+                note=f"From {line.item.item_type} {line.item.number}"[:300])
+        line.delete()
+    return len(found)
+
+
+def split_quantity(line: PurchaseLine, quantity: int) -> PurchaseLine:
+    """Take `quantity` off a waiting line onto a new line just like it (Yves 5 Dec): to part out only some minifigs
+    or sets, or to put some pieces in another bin. The new line has no bin yet."""
+    if StockBatch.objects.filter(purchase_line=line).exists():
+        raise PartOutError("This line is in stock already")
+    if not 0 < quantity < line.quantity:
+        raise PartOutError(f"Split off between 1 and {line.quantity - 1} of the {line.quantity}")
+    with transaction.atomic():
+        line.quantity -= quantity
+        line.save(update_fields=["quantity", "updated_at"])
+        new = PurchaseLine.objects.get(pk=line.pk)
+        new.pk = None
+        new.id = None
+        new.quantity, new.location_code, new.bricqer_batch_item_no = quantity, "", None
+        new.expected_quantity = None
+        new.save()
+    return new
 
 
 # --- Taking the sets out -------------------------------------------------------------------------------------------

@@ -783,6 +783,7 @@ def _receipts(purchase, lines):
     for r in out.values():
         r["in_stock"] = r["received_at"] is not None and not r["waiting"]
         r["stockroom"] = stockroom_lots(purchase, r["no"]).count() if r["received_at"] else 0
+        r["figs"] = sum(1 for l in r["lines"] if not l.has_batch and l.item.item_type == "M")
     return list(out.values())
 
 
@@ -815,6 +816,43 @@ def purchase_detail(request, pk):
             messages.success(request, f"Purchase #{number} deleted. Nothing was in stock yet."
                              + (f" {back} set{'s' if back != 1 else ''} went back in stock." if back else ""))
             return redirect("inventory:add")
+        if action.startswith("splitqty:"):
+            _save_lines(purchase, request.POST)
+            _, line_id, qty = (action.split(":") + ["", ""])[:3]
+            line = purchase.lines.filter(pk=int(line_id) if line_id.isdigit() else 0).first()
+            try:
+                if line is None or not qty.strip().isdigit():
+                    raise part_out.PartOutError("Say how many pieces go on the new line")
+                new = part_out.split_quantity(line, int(qty))
+            except part_out.PartOutError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, f"{line.item.item_type} {line.item.number}: split into {line.quantity} and "
+                                          f"{new.quantity}. Give the new line its own bin, or part it out.")
+                landed.apply_auto(purchase, user=request.user)
+            return redirect(reverse("inventory:purchase", args=[pk]) + "#receipts")
+        if action.startswith("split:") or action.startswith("splitfigs:"):
+            kind, _, ref = action.partition(":")
+            _save_lines(purchase, request.POST)  # keep what was typed on the page
+            waiting = purchase.lines.filter(stock_batch__isnull=True).select_related("item", "purchase")
+            if kind == "split":
+                todo = list(waiting.filter(pk=int(ref) if ref.isdigit() else 0))
+            else:
+                todo = list(waiting.filter(receipt_no=int(ref) if ref.isdigit() else 0, item__item_type="M"))
+            done = parts_made = 0
+            try:
+                for line in todo[:50]:
+                    parts_made += part_out.split_line(line)
+                    done += 1
+            except part_out.PartOutError as exc:
+                messages.error(request, str(exc))
+            if done:
+                left = len(todo) - done
+                messages.success(request, f"{done} item{'s' if done != 1 else ''} parted out into {parts_made} part "
+                                          f"line{'s' if parts_made != 1 else ''}."
+                                 + (f" {left} more: click again." if left else ""))
+                landed.apply_auto(purchase, user=request.user)
+            return redirect(reverse("inventory:purchase", args=[pk]) + "#receipts")
         if action == "fetchprices":
             try:
                 priced, left = part_out.fetch_prices(purchase)
@@ -954,18 +992,23 @@ def part_out_view(request):
                     line = PurchaseLine.objects.filter(pk=int(key[1:])).select_related("item", "purchase").first()
                     if line:
                         picks.append(part_out.Pick(qty, line=line))
-        condition = request.POST.get("default_condition") if request.POST.get("default_condition") in ("N", "U") else "U"
+        # N or U for every part; "set" (or nothing) = each set's parts get that set's condition (Yves 5 Dec)
+        chosen = request.POST.get("default_condition") if request.POST.get("default_condition") in ("N", "U") else ""
         try:
-            counts = {}
+            counts = {}  # {condition: {set item: number of sets}}
             for p in picks:
-                counts[p.item] = counts.get(p.item, 0) + p.quantity
+                cond = chosen or p.condition
+                counts.setdefault(cond, {})
+                counts[cond][p.item] = counts[cond].get(p.item, 0) + p.quantity
             if not counts:
                 raise part_out.PartOutError("Tick at least one set and say how many to part out")
             post = request.POST
             figs = post.get("figs") if post.get("figs") in dict(part_out.SPLITS) else "whole"
-            found = part_out.parts(counts, figs=figs, extras=bool(post.get("extras")),
-                                   counterparts=bool(post.get("counterparts")), alternates=bool(post.get("alternates")),
-                                   instructions=bool(post.get("instructions")), box=bool(post.get("box")))
+            found = {cond: part_out.parts(sets, figs=figs, extras=bool(post.get("extras")),
+                                          counterparts=bool(post.get("counterparts")),
+                                          alternates=bool(post.get("alternates")),
+                                          instructions=bool(post.get("instructions")), box=bool(post.get("box")))
+                     for cond, sets in sorted(counts.items())}
             source = post.get("price_source") if post.get("price_source") in dict(part_out.PRICE_SOURCES) else "smart"
             fallback = post.get("price_fallback") if post.get("price_fallback") in dict(part_out.FALLBACKS) else ""
             decimals = 3 if post.get("decimals") == "3" else 2
@@ -976,9 +1019,13 @@ def part_out_view(request):
         except part_out.PartOutError as exc:
             messages.error(request, str(exc))
             return redirect(reverse("inventory:part_out") + (f"?q={query}" if query else ""))
-        return _receive_sheet(request, purchase, part_out.sheet_rows(
-            found, condition, source=source, fallback=fallback, decimals=decimals,
-            comments=post.get("lot_comments", "").strip()[:500]))
+        rows = []
+        for cond, parts in found.items():
+            rows += part_out.sheet_rows(parts, cond, source=source, fallback=fallback, decimals=decimals,
+                                        comments=post.get("lot_comments", "").strip()[:500])
+        for n, row in enumerate(rows, start=1):
+            row.line = n
+        return _receive_sheet(request, purchase, rows)
     picked_batch = {int(x) for x in request.GET.getlist("batch") if x.isdigit()}
     picked_line = {int(x) for x in request.GET.getlist("line") if x.isdigit()}
     show_all = request.GET.get("show") == "all"
@@ -993,8 +1040,8 @@ def part_out_view(request):
         "batches": sorted(batches[:300], key=lambda b: (not b.lot.for_part_out, b.lot.item.number)),
         "picked_batch": picked_batch, "picked_line": picked_line, "drafts": _drafts(),
         "open_part_outs": Purchase.objects.filter(part_out_sources__isnull=False, status__in=OPEN).distinct(),
-        "splits": part_out.SPLITS, "price_sources": part_out.PRICE_SOURCES, "fallbacks": part_out.FALLBACKS,
-        "stockroom_first": not InventorySettings.current().new_lots_listed,
+        "splits": [(v, label, part_out.SPLIT_HINTS[v]) for v, label in part_out.SPLITS], "price_sources": part_out.PRICE_SOURCES, "fallbacks": part_out.FALLBACKS,
+        "defaults": InventorySettings.current(),
     })
 
 

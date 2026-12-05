@@ -315,6 +315,13 @@ class InventorySettings(TimeStamped):
                   "quantity of lots without their own, by the market's sell-through rate (null = no alert)")
     archive_after_months = models.PositiveSmallIntegerField(
         default=0, help_text="Archive lots sold out for this many months (0 = never)")
+    # Part-out defaults (Yves 5 Dec: chosen once here, not on every part-out)
+    part_out_price_source = models.CharField(max_length=10, default="smart",
+                                             help_text="Selling price of new parts (purchasing.part_out.PRICE_SOURCES)")
+    part_out_price_fallback = models.CharField(max_length=10, blank=True, default="",
+                                               help_text="Tried when the first gives no price; empty = left to fill in")
+    part_out_decimals = models.PositiveSmallIntegerField(default=2, help_text="Round new part prices to 2 or 3 decimals")
+    part_out_stockroom = models.BooleanField(default=True, help_text="New lots from a part-out start in the stockroom")
 
     @classmethod
     def current(cls) -> "InventorySettings":

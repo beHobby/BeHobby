@@ -35,14 +35,14 @@
     <td class="small">{% if b.purchase_line %}<a href="{% url 'inventory:purchase' b.purchase_line.purchase_id %}">#{{ b.purchase_line.purchase.number }}</a> {{ b.purchase_line.purchase.supplier|default:"" }}{% else %}<span class="muted">{% if b.moved_from_id %}put aside{% else %}opening stock{% endif %}</span>{% endif %}<br><span class="muted">{{ b.received_at|date:"d/m/Y" }}</span></td>
     <td class="num">{% if b.unit_cost is not None %}{{ b.unit_cost|money }}{% else %}<span class="muted">no cost</span>{% endif %}</td>
     <td class="num">{{ b.quantity_remaining }}</td>
-    <td class="num"><input class="qty" type="number" min="0" max="{{ b.quantity_remaining }}" name="b{{ b.pk }}" value="{% if b.pk in picked_batch %}{{ b.quantity_remaining }}{% endif %}" placeholder="0" data-cost="{{ b.unit_cost|default_if_none:'' }}" aria-label="How many to part out"></td></tr>{% endfor %}
+    <td class="num"><input class="qty" type="number" min="0" max="{{ b.quantity_remaining }}" name="b{{ b.pk }}" data-cond="{{ b.lot.condition }}" value="{% if b.pk in picked_batch %}{{ b.quantity_remaining }}{% endif %}" placeholder="0" data-cost="{{ b.unit_cost|default_if_none:'' }}" aria-label="How many to part out"></td></tr>{% endfor %}
   {% for l in lines %}<tr {% if l.pk in picked_line %}class="picked"{% endif %}>
     <td class="it"><b>{{ l.item.item_type }} {{ l.item.number }}</b> {{ l.condition|cond }}<span class="nm">{{ l.item.name }}</span></td>
     <td><span class="tag warn">Waiting</span>{% if l.for_part_out %} <span class="tag po">To part out</span>{% endif %}</td>
     <td class="small"><a href="{% url 'inventory:purchase' l.purchase_id %}#r{{ l.receipt_no }}">#{{ l.purchase.number }}</a> {{ l.purchase.supplier|default:"" }}<br><span class="muted">receipt {{ l.receipt_no }}</span></td>
     <td class="num">{% if l.price_paid is not None %}{{ l.price_paid|money:l.purchase.currency }}{% else %}<span class="muted">share of the invoice</span>{% endif %}</td>
     <td class="num">{{ l.quantity }}</td>
-    <td class="num"><input class="qty" type="number" min="0" max="{{ l.quantity }}" name="l{{ l.pk }}" value="{% if l.pk in picked_line %}{{ l.quantity }}{% endif %}" placeholder="0" data-cost="{% if l.purchase.currency == 'EUR' and l.price_paid is not None %}{{ l.price_paid }}{% endif %}" aria-label="How many to part out"></td></tr>{% endfor %}
+    <td class="num"><input class="qty" type="number" min="0" max="{{ l.quantity }}" name="l{{ l.pk }}" data-cond="{{ l.condition }}" value="{% if l.pk in picked_line %}{{ l.quantity }}{% endif %}" placeholder="0" data-cost="{% if l.purchase.currency == 'EUR' and l.price_paid is not None %}{{ l.price_paid }}{% endif %}" aria-label="How many to part out"></td></tr>{% endfor %}
 </table></div>
 <p class="small muted">Sets still waiting on a purchase go in stock and straight out again, so their cost comes from that purchase.</p>
 {% else %}<div class="card muted" style="text-align:center;padding:24px">{% if q %}No set matches “{{ q }}”{% if not show_all %} in the sets marked to part out{% endif %}.{% elif show_all %}No sets in stock or waiting on a purchase.{% else %}No sets marked to part out. Mark them on their purchase or lot page, or <a href="?show=all">pick from all sets</a>.{% endif %}</div>{% endif %}
@@ -50,10 +50,11 @@
 <h3 class="sec">2. Choose how</h3>
 <div class="card how">
   <fieldset><legend>Condition of the parts</legend>
-    <label><input type="radio" name="default_condition" value="U" checked> Used</label>
-    <label><input type="radio" name="default_condition" value="N"> New (sealed sets)</label></fieldset>
-  <fieldset><legend>Part out into</legend>
-    {% for v, label in splits %}<label><input type="radio" name="figs" value="{{ v }}"{% if forloop.first %} checked{% endif %}> {{ label }}</label>{% endfor %}</fieldset>
+    <label><input type="radio" name="default_condition" value="N"> New</label>
+    <label><input type="radio" name="default_condition" value="U"> Used</label>
+    <span class="small muted" id="condnote" style="display:block;margin-top:4px">Like the sets you tick: parts of a new set are new, parts of a used set are used. Change it here if they are not.</span></fieldset>
+  <fieldset><legend>Minifigs and small sets inside</legend>
+    <span class="small muted" style="display:block">They come in whole. To take one apart, use <b>Part out</b> on its line in the part-out purchase, or <b>Part out all minifigs</b> for the whole receipt, like BrickStore.</span></fieldset>
   <fieldset><legend>Include</legend>
     <label><input type="checkbox" name="extras" value="1" checked> Extra pieces (the spares LEGO adds)</label>
     <label><input type="checkbox" name="counterparts" value="1"> Counterparts</label>
@@ -63,15 +64,16 @@
 </div>
 <div class="card how">
   <fieldset><legend>Selling price of new parts</legend>
-    <select class="field" name="price_source">{% for v, label in price_sources %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select>
+    <select class="field" name="price_source">{% for v, label in price_sources %}<option value="{{ v }}" {% if defaults.part_out_price_source == v %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
     <span class="small muted" style="display:block;margin-top:4px">Parts you already stock keep their lot price. BeSync goes from your price guide market up to worldwide (e.g. Belgium → EU → Europe → worldwide).</span></fieldset>
   <fieldset><legend>If there is still no price</legend>
-    <select class="field" name="price_fallback">{% for v, label in fallbacks %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select>
-    <label class="small" style="margin-top:8px">Round to <select name="decimals"><option value="2">2 decimals</option><option value="3">3 decimals</option></select></label></fieldset>
+    <select class="field" name="price_fallback">{% for v, label in fallbacks %}<option value="{{ v }}" {% if defaults.part_out_price_fallback == v %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <label class="small" style="margin-top:8px">Round to <select name="decimals"><option value="2">2 decimals</option><option value="3" {% if defaults.part_out_decimals == 3 %}selected{% endif %}>3 decimals</option></select></label></fieldset>
   <fieldset><legend>New lots</legend>
-    <label><input type="checkbox" name="stockroom" value="1"{% if stockroom_first %} checked{% endif %}> Keep them in the stockroom until you publish</label>
+    <label><input type="checkbox" name="stockroom" value="1"{% if defaults.part_out_stockroom %} checked{% endif %}> Keep them in the stockroom until you publish</label>
     <label class="small muted" style="margin-top:8px">Lot description <input class="field" name="lot_comments" maxlength="500" placeholder="e.g. From set 10365-1, washed" style="margin-top:4px"></label>
     <label class="small muted" style="margin-top:8px">Purchase name <input class="field" name="description" placeholder="e.g. Part-out 10365 Q4" style="margin-top:4px"></label></fieldset>
+  <p class="small muted" style="grid-column:1/-1;margin:0">Your defaults for these are in <a href="{% url 'sales:settings' %}#inventory">Settings › Inventory</a>.</p>
 </div>
 
 <div class="bar"><div class="sum"><b id="total">No sets ticked</b><span class="small muted">BeSync gets each set's inventory from BrickLink (once per set, then kept) and shows every part to check. The sets leave stock; delete the part-out before any part is in stock and they come back.</span></div>
@@ -90,7 +92,20 @@
       sets += n;
       if (i.dataset.cost) cost += n * parseFloat(i.dataset.cost); else known = false;
     });
+    syncCondition();
     total.textContent = sets ? sets + " set" + (sets > 1 ? "s" : "") + " to part out" + (known ? ", " + euro(cost) + " excl. VAT" : ", cost of the waiting sets from their purchase") : "No sets ticked";
+  }
+  // Condition follows the ticked sets until you choose one yourself
+  let touched = false;
+  const radios = document.querySelectorAll('input[name="default_condition"]'), note = document.getElementById("condnote");
+  radios.forEach(r => r.addEventListener("change", () => { touched = true; note.textContent = "Every part gets this condition."; }));
+  function syncCondition() {
+    if (touched) return;
+    const conds = new Set();
+    document.querySelectorAll("#po input.qty").forEach(i => { if ((parseInt(i.value || "0", 10) || 0) > 0) conds.add(i.dataset.cond); });
+    radios.forEach(r => { r.checked = conds.size === 1 && conds.has(r.value); });
+    note.textContent = conds.size > 1 ? "You ticked new and used sets: each set's parts get that set's condition."
+      : "Like the sets you tick: parts of a new set are new, parts of a used set are used. Change it here if they are not.";
   }
   document.querySelectorAll("#po input.qty").forEach(i => i.addEventListener("input", sum));
   sum();

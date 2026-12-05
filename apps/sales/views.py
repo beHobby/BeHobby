@@ -324,8 +324,16 @@ def picker_settings(request):
             inv.new_lot_price = p["new_lot_price"]
         if p.get("cost_spread") in InventorySettings.CostSpread.values:
             inv.cost_spread = p["cost_spread"]
+        from apps.purchasing import part_out
+
+        if p.get("part_out_price_source") in dict(part_out.PRICE_SOURCES):
+            inv.part_out_price_source = p["part_out_price_source"]
+        if p.get("part_out_price_fallback", None) in dict(part_out.FALLBACKS):
+            inv.part_out_price_fallback = p["part_out_price_fallback"]
+        if p.get("part_out_decimals") in ("2", "3"):
+            inv.part_out_decimals = int(p["part_out_decimals"])
         for name in ("uppercase_locations", "suggest_old_location", "lock_price_with_comment", "new_lots_listed",
-                     "auto_fix_sync", "low_stock_alerts"):
+                     "auto_fix_sync", "low_stock_alerts", "part_out_stockroom"):
             setattr(inv, name, p.get(name) == "1")
         try:
             inv.safety_pct = _setting_number(p.get("safety_pct"), "Safety margin", 0, 50)
@@ -385,6 +393,7 @@ def picker_settings(request):
         "markets": MARKETS, "marketplaces": channel_pricing.percentages(), "shop": shop, "inv": inv,
         "location_strategies": InventorySettings.LocationStrategy.choices, "new_lot_prices": InventorySettings.NewLotPrice.choices,
         "cost_spreads": InventorySettings.CostSpread.choices, "formula": PricingFormula.current(),
+        "price_sources": _part_out_choices()[0], "fallbacks": _part_out_choices()[1],
         **_vat_context(),
         "low_rules": [list(r) for r in low_stock_rules(inv)] + [[None, None, None, None]],
         "next": request.GET.get("next", "")})
@@ -940,3 +949,9 @@ def status_site(request, pk):
         "late_jobs": ctx["late_jobs"], "back": "marketplaces", "channel": channel,
         "h": sitecheck.history(channel, day, request.GET.get("period", "month")), "slow_ms": sitecheck.SLOW_MS, "keep_days": sitecheck.KEEP_DAYS,
         "periods": [("month", "Month"), ("quarter", "Quarter"), ("year", "Year")]})
+
+
+def _part_out_choices():
+    from apps.purchasing import part_out
+
+    return part_out.PRICE_SOURCES, part_out.FALLBACKS
