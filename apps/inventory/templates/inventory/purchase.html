@@ -30,7 +30,7 @@
   .cpick .pop { position:absolute; z-index:20; top:calc(100% + 6px); left:0; width:280px; background:#fff; border:1px solid var(--hair); border-radius:14px; box-shadow:0 10px 30px rgba(26,26,34,.15); padding:10px; }
   .cpick .clist { max-height:300px; overflow:auto; margin:8px 0; } .cpick .clist label { display:grid; grid-template-columns:18px 16px 1fr auto; gap:8px; align-items:center; padding:5px 4px; cursor:pointer; font-size:14px; }
   .rtools .sw, .cpick .sw { display:inline-block; width:14px; height:14px; border-radius:4px; border:1px solid rgba(0,0,0,.15); }
-  tr.done td { opacity:.55; } table.grid th.pa, table.grid td.pa { text-align:right; white-space:nowrap; }
+  tr.done td:not(.pa) { opacity:.55; } table.grid th.pa, table.grid td.pa { text-align:right; white-space:nowrap; }
   .putaway { padding:6px 12px; font-size:14px; }
   tr.hidden-row { display:none; } .ok { color:var(--good, #237841); }
   .linkbtn { background:none; border:0; color:var(--bad); font:inherit; cursor:pointer; padding:6px; }
@@ -127,7 +127,7 @@
   {% for l in r.lines %}<tr id="line{{ l.pk }}" data-color="{{ l.color_id }}" class="{% if not l.included %}off{% endif %}{% if l.has_batch or l.put_away_at %} done{% endif %}">
     {% if is_open %}<td>{% if not l.has_batch %}<input form="main" type="hidden" name="line" value="{{ l.pk }}"><input form="main" type="checkbox" name="i{{ l.pk }}" value="1" {% if l.included %}checked{% endif %} aria-label="Include">{% if "price" not in r.colkeys %}<input form="main" type="hidden" name="p{{ l.pk }}" value="{{ l.sell_price|amount }}">{% endif %}{% if "location" not in r.colkeys %}<input form="main" type="hidden" name="l{{ l.pk }}" value="{{ l.location_code }}">{% endif %}{% if l.item.item_type == "S" and l.for_part_out and "goes" not in r.colkeys %}<input form="main" type="hidden" name="po{{ l.pk }}" value="1">{% endif %}{% endif %}</td>{% endif %}
     {% for c in r.columns %}{% include "inventory/_pline_cell.html" %}{% endfor %}
-    {% if is_open %}<td class="pa">{% if l.has_batch %}<span class="ok small">✓ In stock</span>{% elif l.put_away_at %}<span class="ok small" title="Put away {{ l.put_away_at|date:'d/m/Y H:i' }}">✓ Put away</span> <button form="main" class="linkbtn small" name="action" value="unputaway:{{ l.pk }}" title="Not put away after all">Undo</button>{% else %}<button form="main" class="btn soft putaway" name="action" value="putaway:{{ l.pk }}" title="These pieces are in their bin: tick the line off. Nothing goes in stock or on sale until you put the receipt in stock.">Put away</button>{% endif %}</td>{% endif %}
+    {% if is_open %}<td class="pa">{% if l.has_batch %}<span class="ok small">✓ In stock</span>{% elif l.put_away_at %}<span class="ok small" title="Put away {{ l.put_away_at|date:'d/m/Y H:i' }}">✓ Put away</span> <button form="main" class="btn soft putaway" name="action" value="unputaway:{{ l.pk }}" title="Not put away after all">Undo</button>{% else %}<button form="main" class="btn soft putaway" name="action" value="putaway:{{ l.pk }}" title="These pieces are in their bin: tick the line off. Nothing goes in stock or on sale until you put the receipt in stock.">Put away</button>{% endif %}</td>{% endif %}
   </tr>{% endfor %}
 </table></div>
 {% empty %}<div class="card muted" style="text-align:center;padding:24px">No receipts yet. Add one above when the parts arrive.</div>{% endfor %}
@@ -277,7 +277,7 @@
 
   // Put away / Undo without reloading the page, so you stay where you are. The page's edits are saved too.
   const cellHtml = (pk, done) => done
-    ? `<span class="ok small">✓ Put away</span> <button form="main" class="linkbtn small" name="action" value="unputaway:${pk}" title="Not put away after all">Undo</button>`
+    ? `<span class="ok small">✓ Put away</span> <button form="main" class="btn soft putaway" name="action" value="unputaway:${pk}" title="Not put away after all">Undo</button>`
     : `<button form="main" class="btn soft putaway" name="action" value="putaway:${pk}" title="These pieces are in their bin: tick the line off. Nothing goes in stock or on sale until you put the receipt in stock.">Put away</button>`;
   document.addEventListener('click', async e => {
     const btn = e.target.closest('button[value^="putaway:"], button[value^="unputaway:"]');
