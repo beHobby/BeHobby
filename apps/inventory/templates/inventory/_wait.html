@@ -1,0 +1,51 @@
+{# "Please wait" overlay for actions that call BrickLink or Claude: a button or form with data-wait="text" shows it on submit. #}
+<div id="waitbox" hidden style="position:fixed;inset:0;z-index:1000;background:rgba(26,26,34,.45);display:flex;align-items:center;justify-content:center">
+  <div style="background:var(--card,#fff);border:2px solid var(--ink,#1A1A22);border-radius:14px;padding:22px 26px;max-width:440px;width:90%;box-shadow:6px 6px 0 var(--ink,#1A1A22)">
+    <b id="waittitle" style="display:block;font-size:18px;margin-bottom:6px">Working on it…</b>
+    <p id="waittext" class="small muted" style="margin:0 0 14px"></p>
+    <p id="waitcount" style="margin:0 0 8px;font-weight:700;font-variant-numeric:tabular-nums" hidden></p>
+    <div style="height:10px;border-radius:6px;background:#EEE9DC;overflow:hidden"><div class="waitbar" id="waitbar"></div></div>
+    <p class="small muted" style="margin:10px 0 0"><span id="waitsecs">0</span> s · keep this page open</p>
+  </div>
+</div>
+<style>
+  #waitbox[hidden] { display:none !important; }
+  .waitbar { height:100%; width:35%; border-radius:6px; background:var(--yellow,#FFC21A); animation:waitslide 1.3s ease-in-out infinite; }
+  .waitbar.known { animation:none; margin-left:0; transition:width .4s; }
+  @keyframes waitslide { 0% { margin-left:-35%; } 100% { margin-left:100%; } }
+</style>
+<script>
+(function () {
+  const box = document.getElementById("waitbox"), secs = document.getElementById("waitsecs");
+  let timer = null, poll = null;
+  const count = document.getElementById("waitcount"), bar = document.getElementById("waitbar");
+  window.showWait = function (title, text, form) {
+    document.getElementById("waittitle").textContent = title || "Working on it…";
+    document.getElementById("waittext").textContent = text || "";
+    box.hidden = false; const t0 = Date.now();
+    clearInterval(timer); timer = setInterval(() => { secs.textContent = Math.round((Date.now() - t0) / 1000); }, 500);
+    if (!form) return;
+    // a key for this request: the server reports "9 / 120" under it while it works
+    const key = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    let input = form.querySelector('input[name="progress_key"]');
+    if (!input) { input = document.createElement("input"); input.type = "hidden"; input.name = "progress_key"; form.appendChild(input); }
+    input.value = key;
+    clearInterval(poll);
+    poll = setInterval(() => {
+      fetch("{% url 'inventory:progress' %}?key=" + key, {credentials: "same-origin"}).then(r => r.json()).then(p => {
+        if (!p.total) return;
+        count.hidden = false;
+        count.textContent = p.done + " / " + p.total + (p.text ? " · " + p.text : "");
+        bar.classList.add("known"); bar.style.width = Math.min(100, Math.round(p.done * 100 / p.total)) + "%";
+      }).catch(() => {});
+    }, 1000);
+  };
+  // the page is shown again from the browser cache (Back): no overlay
+  window.addEventListener("pageshow", () => { box.hidden = true; clearInterval(timer); clearInterval(poll); });
+  document.addEventListener("submit", e => {
+    const b = e.submitter, f = e.target;
+    const el = (b && b.dataset.wait) ? b : (f.dataset && f.dataset.wait ? f : null);
+    if (el && !e.defaultPrevented) showWait(el.dataset.waitTitle, el.dataset.wait, f);
+  });
+})();
+</script>

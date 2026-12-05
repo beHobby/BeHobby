@@ -58,7 +58,7 @@
 {% if no_cost or no_price %}<div class="card small" style="border-color:var(--warn)">
   {% if no_cost %}⚠ {{ no_cost }} line{{ no_cost|pluralize }} without a cost{% if purchase.invoice_total is not None %}{% else %}: enter what you paid per piece, or the goods total of the invoice (BeSync then spreads it {{ spread_label }}){% endif %}.<br>{% endif %}
   {% if no_price %}⚠ {{ no_price }} new lot{{ no_price|pluralize }} without a selling price: fill it in before putting in stock{% if sources or auto_prices %}, {% if auto_prices %}BeSync is fetching them from BrickLink in the background, about 100 parts every 5 minutes: reload the page later. Price: {{ price_source }}{% if price_fallback %}, else {{ price_fallback|lower }}{% endif %}. Or fetch some now:{% else %}or let BeSync fetch them from BrickLink. Price: {{ price_source }}{% if price_fallback %}, else {{ price_fallback|lower }}{% endif %}.{% endif %}
-    <button form="main" class="btn soft" name="action" value="fetchprices" style="margin-left:6px" title="From your price guide market up to worldwide. 2 BrickLink calls per part and market, up to 100 calls a click.">Fetch BrickLink prices</button>{% else %}.{% endif %}{% endif %}</div>{% endif %}
+    <button form="main" class="btn soft" name="action" value="fetchprices" data-wait-title="Fetching BrickLink prices…" data-wait="2 calls per part and market, up to 100 calls. This can take a minute." style="margin-left:6px" title="From your price guide market up to worldwide. 2 BrickLink calls per part and market, up to 100 calls a click.">Fetch BrickLink prices</button>{% else %}.{% endif %}{% endif %}</div>{% endif %}
 <nav class="ptabs" id="ptabs">
   <a href="#receipts" data-pane="receipts">Receipts <span class="count">{{ receipts|length }}</span></a>
   <a href="#details" data-pane="details">Details</a>
@@ -77,11 +77,11 @@
     <select class="field" name="order_kind" style="width:auto" aria-label="Marketplace">{% for k, label in order_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
     <input class="field" name="order_ref" inputmode="numeric" placeholder="Order no." style="width:150px" aria-label="Order number" required>
     <span class="grow small muted">Items become a receipt; shipping and charges extra costs on that receipt.</span>
-    <button class="btn" name="action" value="order">Add order</button></form>
+    <button class="btn" name="action" value="order" data-wait-title="Getting the order…" data-wait="BeSync reads the order from the marketplace.">Add order</button></form>
   <form method="post" enctype="multipart/form-data" class="way" data-way="invoice">{% csrf_token %}
     <input type="file" name="invoice" accept=".pdf,.jpg,.jpeg,.png,.webp" required aria-label="Invoice">
     <span class="grow small muted">BeSync reads lines, prices and shipping; you check every line before it becomes a receipt.</span>
-    <button class="btn" name="action" value="invoice">Read it</button></form>
+    <button class="btn" name="action" value="invoice" data-wait-title="Reading the invoice…" data-wait="Claude reads every line of the invoice. This takes 20 seconds to a minute.">Read it</button></form>
   <form method="post" enctype="multipart/form-data" class="way" data-way="file">{% csrf_token %}
     <input type="file" name="file" accept=".bsx,.xml,.xlsx,.csv,.txt" required aria-label="File">
     <span class="grow small muted">.bsx, Excel or CSV (<a href="{% url 'inventory:purchase_template' %}">download the template</a>)</span>
@@ -255,7 +255,9 @@
   document.getElementById("pogo").addEventListener("click", () => {
     const go = document.createElement("input");
     go.type = "hidden"; go.name = "action"; go.value = poBtn.value;
-    const form = document.getElementById("main"); form.appendChild(go); podlg.close(); form.submit();
+    const form = document.getElementById("main"); form.appendChild(go); podlg.close();
+    showWait("Parting out…", "BeSync gets the inventory from BrickLink (one call per item the first time), adds the parts to this receipt{% if auto_prices_setting %} and fetches their prices{% endif %}.", form);
+    form.submit();
   });
   keep.addEventListener("input", () => { add.value = Math.max(0, total - (parseInt(keep.value, 10) || 0)); });
   add.addEventListener("input", () => { keep.value = Math.max(0, total - (parseInt(add.value, 10) || 0)); });
@@ -268,4 +270,5 @@
   });
 })();
 </script>
+{% include "inventory/_wait.html" %}
 {% endblock %}

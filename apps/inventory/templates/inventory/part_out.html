@@ -22,7 +22,7 @@
 {% if open_part_outs %}<div class="card small"><b>Part-outs in progress:</b> {% for p in open_part_outs %}<a href="{% url 'inventory:purchase' p.pk %}">#{{ p.number }} {{ p.description }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
 
 <form method="get" class="search"><input class="field" name="q" value="{{ q }}" placeholder="Set number or name, e.g. 10365" aria-label="Search sets">{% if show_all %}<input type="hidden" name="show" value="all">{% endif %}<button class="btn">Search</button>{% if q %}<a class="btn soft" href="{% url 'inventory:part_out' %}{% if show_all %}?show=all{% endif %}">Clear</a>{% endif %}</form>
-<form method="post" id="po">{% csrf_token %}
+<form method="post" id="po" data-wait-title="Preparing the part-out…" data-wait="BeSync gets each set's inventory from BrickLink (one call per set the first time) and lists every part with its price. A big set can take up to a minute.">{% csrf_token %}
 <h3 class="sec">1. Pick the sets</h3>
 <div class="seg" role="group" aria-label="Which sets">
   <a href="?{% if q %}q={{ q|urlencode }}{% endif %}" {% if not show_all %}class="on"{% endif %}>Marked to part out <span class="count">{{ counts.marked }}</span></a>
@@ -55,7 +55,7 @@
     <span class="small muted" id="condnote" style="display:block;margin-top:4px">Like the sets you tick: parts of a new set are new, parts of a used set are used. Change it here if they are not.</span></fieldset>
   <fieldset><legend>Part out into</legend>
     {% for v, label, hint in splits %}<label><input type="radio" name="figs" value="{{ v }}"{% if forloop.first %} checked{% endif %}> {{ label }}<span class="small muted" style="display:block;margin-left:22px">{{ hint }}</span></label>{% endfor %}
-    <span class="small muted" style="display:block;margin-top:6px">You can still part out a single minifig later, with <b>Part out</b> on its line.</span></fieldset>
+    <span class="small muted" style="display:block;margin-top:6px">You can still part out a single minifig or sub-set later, with <b>Part out</b> on its line in the purchase.</span></fieldset>
   <fieldset><legend>Include</legend>
     <label><input type="checkbox" name="extras" value="1" checked> Extra pieces (the spares LEGO adds)</label>
     <label><input type="checkbox" name="counterparts" value="1"> Counterparts</label>
@@ -113,4 +113,5 @@
   sum();
 })();
 </script>
+{% include "inventory/_wait.html" %}
 {% endblock %}

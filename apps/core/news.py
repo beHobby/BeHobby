@@ -5,6 +5,9 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "See how far it got",
+     "Part out, Fetch BrickLink prices, reading an invoice and bringing in an order now show a please-wait window "
+     "with a moving bar and, where BeSync can count, how far it is (e.g. 9 / 20 inventories).", "inventory:part_out", ()),
     (date(2026, 12, 5), "A calmer look everywhere",
      "Orders, purchases, lots, settings, status and the home page now share the calm look of the stock list: thin "
      "borders, soft tabs, quiet pop-ups and fewer yellow blocks, so the main action stands out.", "", ()),

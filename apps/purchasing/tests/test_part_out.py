@@ -343,3 +343,45 @@ def test_prices_are_fetched_in_the_background(setup):
     InventorySettings.objects.filter(pk=InventorySettings.current().pk).update(part_out_auto_prices=True)
     assert part_out.auto_fetch(adapter=bl) == [f"#{po.number}: 1 priced, 0 without a price"]
     assert po.lines.get().sell_price is not None
+
+
+def test_progress_is_reported_while_parting_out(setup, staff):
+    batch = StockBatch.objects.get(purchase_line__purchase=setup[0])
+    staff.post(reverse("inventory:part_out"), {f"b{batch.pk}": "1", "figs": "whole", "progress_key": "abcdef123456"})
+    page = staff.get(reverse("inventory:progress") + "?key=abcdef123456")
+    assert page.json() == {"done": 1, "total": 1, "text": "Inventories from BrickLink"}
+    assert staff.get(reverse("inventory:progress") + "?key=nope").json()["total"] == 0
+
+
+def test_parting_out_a_line_fetches_prices_right_away(setup, staff, monkeypatch):
+    part_out.store(CatalogItem.objects.get(number="sw0001a"), FIG_SUBSETS)
+    po = draft_purchase_from_bsx([BsxRow(item_type="M", number="sw0001a", name="Luke", color_id=0, color_name="",
+                                         quantity=2, price=None, cost=None, condition="U", completeness="",
+                                         location="", comments="")], supplier_name="Brickfan")
+    seen = {}
+
+    def fake_fetch(purchase, *, calls=100, adapter=None, stats=None, progress=None):
+        seen["calls"], seen["progress"] = calls, progress
+        return 1, 0
+    monkeypatch.setattr(part_out, "fetch_prices", fake_fetch)
+    page = staff.post(reverse("inventory:purchase", args=[po.pk]),
+                      {"action": f"split:{po.lines.get().pk}", "progress_key": "abcdef123456"}, follow=True)
+    assert seen["calls"] == 200 and seen["progress"].key == "abcdef123456"
+    assert "1 new part priced from BrickLink" in " ".join(str(m) for m in page.context["messages"])
+
+
+def test_four_ways_to_part_out(setup):
+    bigger = CatalogItem.objects.create(item_type="S", number="9999-1", name="Box with a set inside")
+    part_out.store(bigger, [
+        {"match_no": 0, "entries": [{"item": {"no": "10365-1", "type": "SET", "name": "Café"}, "color_id": 0,
+                                     "quantity": 1, "extra_quantity": 0, "is_alternate": False, "is_counterpart": False}]},
+        {"match_no": 0, "entries": [{"item": {"no": "sw0001a", "type": "MINIFIG", "name": "Luke"}, "color_id": 0,
+                                     "quantity": 1, "extra_quantity": 0, "is_alternate": False, "is_counterpart": False}]}])
+    part_out.store(CatalogItem.objects.get(number="sw0001a"), FIG_SUBSETS)
+
+    def numbers(mode):
+        return {i.number for (i, _c) in part_out.parts({bigger: 1}, figs=mode)}
+    assert numbers("whole") == {"10365-1", "sw0001a"}
+    assert {"3001", "sw0001a"} <= numbers("sets") and "10365-1" not in numbers("sets")  # sub-set apart, fig whole
+    assert numbers("figs") == {"10365-1", "973"}  # fig apart, sub-set whole
+    assert "sw0001a" not in numbers("all") and "10365-1" not in numbers("all") and "973" in numbers("all")

@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from apps.bricqer.importer import _split_locations
 from apps.catalog.models import Category, Color, ItemType
-from apps.core import vat
+from apps.core import progress, vat
 from apps.core.vat import excl_vat
 from apps.purchasing.brickstore import BrickStoreError, add_receipt, draft_purchase_from_bsx, parse_bsx
 from apps.channels import market
@@ -896,22 +896,33 @@ def purchase_detail(request, pk):
             else:
                 todo = list(waiting.filter(receipt_no=int(ref) if ref.isdigit() else 0, item__item_type="M"))
             done = parts_made = 0
+            track = progress.tracker(request)
+            track(done=0, total=len(todo[:50]), text="Items parted out")
             try:
                 for line in todo[:50]:
                     parts_made += part_out.split_line(line)
                     done += 1
+                    track(done=done)
             except part_out.PartOutError as exc:
                 messages.error(request, str(exc))
             if done:
                 left = len(todo) - done
-                messages.success(request, f"{done} item{'s' if done != 1 else ''} parted out into {parts_made} part "
-                                          f"line{'s' if parts_made != 1 else ''}."
-                                 + (f" {left} more: click again." if left else ""))
+                msg = (f"{done} item{'s' if done != 1 else ''} parted out into {parts_made} part "
+                       f"line{'s' if parts_made != 1 else ''}." + (f" {left} more: click again." if left else ""))
+                if InventorySettings.current().part_out_auto_prices:  # Yves 5 Dec: prices right away, with the bar
+                    try:
+                        priced, unpriced = part_out.fetch_prices(purchase, calls=200, progress=track)
+                        msg += f" {priced} new part{'s' if priced != 1 else ''} priced from BrickLink."
+                        if unpriced:
+                            msg += f" {unpriced} still without a price: BeSync keeps fetching in the background."
+                    except part_out.PartOutError as exc:
+                        msg += f" Prices not fetched: {exc}"
+                messages.success(request, msg)
                 landed.apply_auto(purchase, user=request.user)
             return redirect(reverse("inventory:purchase", args=[pk]) + "#receipts")
         if action == "fetchprices":
             try:
-                priced, left = part_out.fetch_prices(purchase)
+                priced, left = part_out.fetch_prices(purchase, progress=progress.tracker(request))
             except part_out.PartOutError as exc:
                 messages.error(request, str(exc))
             else:
@@ -1022,8 +1033,15 @@ def purchase_detail(request, pk):
         "sets_marked": sum(1 for l in waiting if l.item.item_type == "S" and l.for_part_out),
         "price_source": dict(part_out.PRICE_SOURCES).get(purchase.price_source or "smart"),
         "auto_prices": bool(purchase.price_source) and InventorySettings.current().part_out_auto_prices,
+        "auto_prices_setting": InventorySettings.current().part_out_auto_prices,
         "price_fallback": dict(part_out.FALLBACKS).get(purchase.price_fallback) if purchase.price_fallback else "",
     })
+
+
+@staff_member_required
+def progress_view(request):
+    """How far a long request has got: {done, total, text} for the please-wait bar."""
+    return JsonResponse(progress.read(request.GET.get("key", "")))
 
 
 @staff_member_required
@@ -1061,7 +1079,8 @@ def part_out_view(request):
                 raise part_out.PartOutError("Tick at least one set and say how many to part out")
             post = request.POST
             figs = post.get("figs") if post.get("figs") in dict(part_out.SPLITS) else "whole"
-            found = {cond: part_out.parts(sets, figs=figs, extras=bool(post.get("extras")),
+            track = progress.tracker(request)
+            found = {cond: part_out.parts(sets, figs=figs, extras=bool(post.get("extras")), progress=track,
                                           counterparts=bool(post.get("counterparts")),
                                           alternates=bool(post.get("alternates")),
                                           instructions=bool(post.get("instructions")), box=bool(post.get("box")))
