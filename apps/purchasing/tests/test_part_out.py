@@ -258,3 +258,30 @@ def test_part_out_lines_hide_cost_columns_and_tell_the_stock(setup, staff):
     assert b"Not in stock yet: these pieces start a new lot" in page.content
     normal = staff.get(reverse("inventory:purchase", args=[setup[2].pk]))
     assert b">Paid per piece <span" in normal.content and b"In stock: 4 pieces in lot" in normal.content
+
+
+def test_parts_take_the_condition_of_their_set(setup, staff):
+    amazon_de = setup[0]
+    batch = StockBatch.objects.get(purchase_line__purchase=amazon_de)  # new sets
+    used = draft_purchase_from_bsx([BsxRow(item_type="S", number="10365-1", name="Café", color_id=0, color_name="",
+                                           quantity=1, price=Decimal("250"), cost=Decimal("150"), condition="U",
+                                           completeness="C", location="", comments="")], supplier_name="Vinted")
+    line = used.lines.get()
+    staff.post(reverse("inventory:part_out"), {f"b{batch.pk}": "1", f"l{line.pk}": "1", "figs": "whole"})
+    po = Purchase.objects.filter(part_out_sources__isnull=False).distinct().get()
+    bricks = {l.condition: l.quantity for l in po.lines.filter(item__number="3001")}
+    assert bricks == {"N": 10, "U": 10}
+
+
+def test_part_out_defaults_come_from_settings(setup, staff):
+    from apps.inventory.models import InventorySettings
+
+    staff.post(reverse("sales:settings"), {"action": "inventory", "part_out_price_source": "sold_qty",
+                                           "part_out_price_fallback": "stock_avg", "part_out_decimals": "3",
+                                           "safety_pct": "0", "safety_min_qty": "50", "archive_after_months": "0",
+                                           "price_floor": "0"})
+    inv = InventorySettings.current()
+    assert (inv.part_out_price_source, inv.part_out_price_fallback, inv.part_out_decimals) == ("sold_qty", "stock_avg", 3)
+    assert inv.part_out_stockroom is False  # unticked
+    page = staff.get(reverse("inventory:part_out"))
+    assert b'<option value="sold_qty" selected>' in page.content and b'<option value="3" selected>' in page.content

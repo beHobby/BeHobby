@@ -954,18 +954,23 @@ def part_out_view(request):
                     line = PurchaseLine.objects.filter(pk=int(key[1:])).select_related("item", "purchase").first()
                     if line:
                         picks.append(part_out.Pick(qty, line=line))
-        condition = request.POST.get("default_condition") if request.POST.get("default_condition") in ("N", "U") else "U"
+        # N or U for every part; "set" (or nothing) = each set's parts get that set's condition (Yves 5 Dec)
+        chosen = request.POST.get("default_condition") if request.POST.get("default_condition") in ("N", "U") else ""
         try:
-            counts = {}
+            counts = {}  # {condition: {set item: number of sets}}
             for p in picks:
-                counts[p.item] = counts.get(p.item, 0) + p.quantity
+                cond = chosen or p.condition
+                counts.setdefault(cond, {})
+                counts[cond][p.item] = counts[cond].get(p.item, 0) + p.quantity
             if not counts:
                 raise part_out.PartOutError("Tick at least one set and say how many to part out")
             post = request.POST
             figs = post.get("figs") if post.get("figs") in dict(part_out.SPLITS) else "whole"
-            found = part_out.parts(counts, figs=figs, extras=bool(post.get("extras")),
-                                   counterparts=bool(post.get("counterparts")), alternates=bool(post.get("alternates")),
-                                   instructions=bool(post.get("instructions")), box=bool(post.get("box")))
+            found = {cond: part_out.parts(sets, figs=figs, extras=bool(post.get("extras")),
+                                          counterparts=bool(post.get("counterparts")),
+                                          alternates=bool(post.get("alternates")),
+                                          instructions=bool(post.get("instructions")), box=bool(post.get("box")))
+                     for cond, sets in sorted(counts.items())}
             source = post.get("price_source") if post.get("price_source") in dict(part_out.PRICE_SOURCES) else "smart"
             fallback = post.get("price_fallback") if post.get("price_fallback") in dict(part_out.FALLBACKS) else ""
             decimals = 3 if post.get("decimals") == "3" else 2
@@ -976,9 +981,13 @@ def part_out_view(request):
         except part_out.PartOutError as exc:
             messages.error(request, str(exc))
             return redirect(reverse("inventory:part_out") + (f"?q={query}" if query else ""))
-        return _receive_sheet(request, purchase, part_out.sheet_rows(
-            found, condition, source=source, fallback=fallback, decimals=decimals,
-            comments=post.get("lot_comments", "").strip()[:500]))
+        rows = []
+        for cond, parts in found.items():
+            rows += part_out.sheet_rows(parts, cond, source=source, fallback=fallback, decimals=decimals,
+                                        comments=post.get("lot_comments", "").strip()[:500])
+        for n, row in enumerate(rows, start=1):
+            row.line = n
+        return _receive_sheet(request, purchase, rows)
     picked_batch = {int(x) for x in request.GET.getlist("batch") if x.isdigit()}
     picked_line = {int(x) for x in request.GET.getlist("line") if x.isdigit()}
     show_all = request.GET.get("show") == "all"
@@ -993,8 +1002,8 @@ def part_out_view(request):
         "batches": sorted(batches[:300], key=lambda b: (not b.lot.for_part_out, b.lot.item.number)),
         "picked_batch": picked_batch, "picked_line": picked_line, "drafts": _drafts(),
         "open_part_outs": Purchase.objects.filter(part_out_sources__isnull=False, status__in=OPEN).distinct(),
-        "splits": part_out.SPLITS, "price_sources": part_out.PRICE_SOURCES, "fallbacks": part_out.FALLBACKS,
-        "stockroom_first": not InventorySettings.current().new_lots_listed,
+        "splits": [(v, label, part_out.SPLIT_HINTS[v]) for v, label in part_out.SPLITS], "price_sources": part_out.PRICE_SOURCES, "fallbacks": part_out.FALLBACKS,
+        "defaults": InventorySettings.current(),
     })
 
 

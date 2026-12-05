@@ -42,6 +42,10 @@ class Pick:
     def item(self):
         return self.batch.lot.item if self.batch else self.line.item
 
+    @property
+    def condition(self) -> str:
+        return self.batch.lot.condition if self.batch else self.line.condition
+
 
 # --- What can be parted out ----------------------------------------------------------------------------------------
 
@@ -125,8 +129,14 @@ def store(item: CatalogItem, data) -> int:
     return len(totals)
 
 
-SPLITS = [("whole", "Whole sub-sets and minifigs"), ("figs", "Minifigs parted out"),
-          ("all", "Everything parted out, sub-sets too")]
+SPLITS = [("whole", "Keep minifigs whole"), ("figs", "Take minifigs apart too"),
+          ("all", "Take everything apart")]
+SPLIT_HINTS = {
+    "whole": "Minifigs (and any small set packed inside) stay complete, to sell as one item. Everything else "
+             "becomes parts.",
+    "figs": "Minifigs become parts too (head, torso, legs, accessories). A small set packed inside stays complete.",
+    "all": "Down to the last piece: minifigs and any small set packed inside become parts too.",
+}
 
 
 def parts(sets: dict, *, figs: str = "whole", extras: bool = True, counterparts: bool = False,

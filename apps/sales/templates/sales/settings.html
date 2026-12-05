@@ -115,6 +115,18 @@
     {% for value, label in cost_spreads %}<label class="opt"><input type="radio" name="cost_spread" value="{{ value }}" {% if inv.cost_spread == value %}checked{% endif %}>
       <span><b>{{ label|capfirst }}</b><small>{% if value == "price" %}Expensive pieces carry more of the cost (your selling price, or the lot's price).{% elif value == "guide" %}By the BrickLink 6-month average in the price formula's market; the selling price where BrickLink has no data. Shipping and fees in the total are spread the same way.{% else %}Every piece gets the same cost, whatever it is.{% endif %}</small></span></label>{% endfor %}
   </div>
+  <div><h2>Part-outs</h2><p class="small muted">What a part-out uses unless you change it on the Part out page.</p></div>
+  <div class="opts">
+    <label class="opt"><span style="flex:1"><b>Selling price of new parts</b>
+      <select class="field" name="part_out_price_source" style="margin:6px 0">{% for v, label in price_sources %}<option value="{{ v }}" {% if inv.part_out_price_source == v %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <small>Parts you already stock keep their lot price. BeSync starts with your price guide market and steps up to worldwide (e.g. Belgium → EU → Europe → worldwide).</small></span></label>
+    <label class="opt"><span style="flex:1"><b>If there is still no price</b>
+      <select class="field" name="part_out_price_fallback" style="margin:6px 0">{% for v, label in fallbacks %}<option value="{{ v }}" {% if inv.part_out_price_fallback == v %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></span></label>
+    <label class="opt"><span style="flex:1"><b>Round prices to</b>
+      <select class="field" name="part_out_decimals" style="margin:6px 0;max-width:180px"><option value="2" {% if inv.part_out_decimals == 2 %}selected{% endif %}>2 decimals (€0.12)</option><option value="3" {% if inv.part_out_decimals == 3 %}selected{% endif %}>3 decimals (€0.123)</option></select></span></label>
+    <label class="opt"><input type="checkbox" name="part_out_stockroom" value="1" {% if inv.part_out_stockroom %}checked{% endif %}>
+      <span><b>Keep new lots from a part-out in the stockroom</b><small>So you can check prices and bins before they go on your marketplaces.</small></span></label>
+  </div>
   <div><h2>Prices</h2><p class="small muted">A safety net under your prices.</p></div>
   <div class="opts">
     <label class="opt"><span style="flex:1"><b>Price floor: never below cost +</b>
