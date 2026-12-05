@@ -32,6 +32,13 @@
   .rtools .sw, .cpick .sw { display:inline-block; width:14px; height:14px; border-radius:4px; border:1px solid rgba(0,0,0,.15); }
   tr.done td:not(.pa) { opacity:.55; } table.grid th.pa, table.grid td.pa { text-align:right; white-space:nowrap; }
   .putaway { padding:6px 12px; font-size:14px; }
+  tr.sechead td { background:#FAF8F3; padding:14px 16px 10px; border-top:1px solid var(--hair); }
+  tr.sechead b { font-family:var(--title); font-size:16px; margin-right:4px; } tr.sechead .small { margin-left:6px; }
+  tr.sechead .secn { display:inline-block; min-width:22px; padding:0 7px; border-radius:999px; background:var(--ink); color:#fff; font-size:12px; text-align:center; }
+  .addrow { padding:12px 16px; border-top:1px solid var(--hair-soft, #eee); display:flex; flex-direction:column; gap:6px; }
+  .addline { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .addline .field { width:auto; min-height:36px; padding:6px 10px; font-size:14px; } .addline input[name$=_number] { width:150px; }
+  .addline input[name$=_color] { width:170px; } .addline .num { width:110px; text-align:right; } .addline input[name$=_location] { width:110px; }
   tr.hidden-row { display:none; } .ok { color:var(--good, #237841); }
   .linkbtn { background:none; border:0; color:var(--bad); font:inherit; cursor:pointer; padding:6px; }
   .ptabs { display:flex; gap:4px; margin:14px 0 12px; padding:5px; background:var(--soft); border-radius:12px; overflow-x:auto; }
@@ -43,7 +50,7 @@
   .kpis > div:first-child { border-left:0; } .kpis b { font-family:var(--title); font-size:20px; } .kpis .small { font-size:12px; }
   .way[hidden], #costs[hidden] { display:none !important; }
   .addbox { margin:0 0 12px; } .addbox > summary { list-style:none; cursor:pointer; display:inline-flex; } .addbox > summary::-webkit-details-marker { display:none; }
-  .ways { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin:10px 0; } @media (max-width:820px) { .ways { grid-template-columns:1fr 1fr; } }
+  .ways { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:8px; margin:10px 0; } @media (max-width:820px) { .ways { grid-template-columns:1fr 1fr; } }
   .ways button { text-align:left; background:#fff; border:2px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; cursor:pointer; color:var(--text); }
   .ways button b { display:block; font-family:var(--title); font-size:15px; color:var(--ink); } .ways button span { font-size:12px; color:var(--muted); }
   .ways button:hover { border-color:var(--ink); } .ways button.on { border-color:var(--ink); background:var(--pale); box-shadow:inset 0 0 0 1px var(--ink); }
@@ -84,6 +91,7 @@
     <button type="button" data-way="invoice"><b>Invoice or summary</b><span>PDF, photo or screenshot, read for you</span></button>
     <button type="button" data-way="file"><b>File</b><span>BrickStore, Excel or CSV</span></button>
     <button type="button" data-way="paste"><b>Paste rows</b><span>from a sheet or an e-mail</span></button>
+    <button type="button" data-way="hand"><b>Type a line</b><span>one item by hand, add more after</span></button>
   </div>
   <form method="post" class="way" data-way="order">{% csrf_token %}
     <select class="field" name="order_kind" style="width:auto" aria-label="Marketplace">{% for k, label in order_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
@@ -99,6 +107,8 @@
     <span class="grow small muted">.bsx, Excel or CSV (<a href="{% url 'inventory:purchase_template' %}">download the template</a>)</span>
     <label class="small">Condition when empty <select class="field" name="default_condition" style="display:inline-block;width:auto;min-height:32px;padding:4px 8px"><option value="U">Used</option><option value="N">New</option></select></label>
     <button class="btn" name="action" value="receipt">Add receipt</button></form>
+  <form method="post" class="way" data-way="hand">{% csrf_token %}
+    {% include "inventory/_add_line.html" with px="nlnew" fattr="" action="addline:new" %}</form>
   <form method="post" class="way" data-way="paste" style="align-items:flex-start">{% csrf_token %}
     <textarea class="field" name="paste" rows="4" required style="flex:1 1 100%;font-family:ui-monospace,Menlo,monospace;font-size:13px" placeholder="Item no.&#9;Colour&#9;Condition&#9;Qty&#9;Paid per piece&#10;3001&#9;Black&#9;U&#9;50&#9;0.02"></textarea>
     <label class="small grow">Condition when empty <select class="field" name="default_condition" style="display:inline-block;width:auto;min-height:32px;padding:4px 8px"><option value="U">Used</option><option value="N">New</option></select></label>
@@ -124,12 +134,14 @@
 </div>
 <div class="tablecard"><table class="grid">
   <tr>{% if is_open %}<th title="Include">✓</th>{% endif %}{% for c in r.columns %}<th{% if c.num %} class="num"{% endif %} title="{{ c.help }}">{% if c.key != "picture" %}{{ c.label }}{% endif %}{% if c.key == "paid" %} <span class="vat">{{ purchase.currency }} excl. VAT</span>{% elif c.key in "cost profit" %} <span class="vat">€ excl. VAT</span>{% elif c.vat == "incl" %} <span class="vat">€ incl. VAT</span>{% endif %}</th>{% endfor %}{% if is_open %}<th class="pa">Put away</th>{% endif %}</tr>
-  {% for l in r.lines %}<tr id="line{{ l.pk }}" data-color="{{ l.color_id }}" class="{% if not l.included %}off{% endif %}{% if l.has_batch or l.put_away_at %} done{% endif %}">
+  {% for l in r.lines %}{% if l.section_head %}<tr class="sechead" data-section="{{ l.section }}"><td colspan="99"><b>{{ l.section_head.0 }}</b> <span class="secn">{{ l.section_head.1 }}</span> <span class="small muted">not included until you tick them</span>{% if is_open %} <button type="button" class="linkbtn small tickall">Tick all</button>{% endif %}</td></tr>{% endif %}<tr id="line{{ l.pk }}" data-section="{{ l.section }}" data-color="{{ l.color_id }}" class="{% if not l.included %}off{% endif %}{% if l.has_batch or l.put_away_at %} done{% endif %}">
     {% if is_open %}<td>{% if not l.has_batch %}<input form="main" type="hidden" name="line" value="{{ l.pk }}"><input form="main" type="checkbox" name="i{{ l.pk }}" value="1" {% if l.included %}checked{% endif %} aria-label="Include">{% if "price" not in r.colkeys %}<input form="main" type="hidden" name="p{{ l.pk }}" value="{{ l.sell_price|amount }}">{% endif %}{% if "location" not in r.colkeys %}<input form="main" type="hidden" name="l{{ l.pk }}" value="{{ l.location_code }}">{% endif %}{% if l.item.item_type == "S" and l.for_part_out and "goes" not in r.colkeys %}<input form="main" type="hidden" name="po{{ l.pk }}" value="1">{% endif %}{% endif %}</td>{% endif %}
     {% for c in r.columns %}{% include "inventory/_pline_cell.html" %}{% endfor %}
     {% if is_open %}<td class="pa">{% if l.has_batch %}<span class="ok small">✓ In stock</span>{% elif l.put_away_at %}<span class="ok small" title="Put away {{ l.put_away_at|date:'d/m/Y H:i' }}">✓ Put away</span> <button form="main" class="btn soft putaway" name="action" value="unputaway:{{ l.pk }}" title="Not put away after all">Undo</button>{% else %}<button form="main" class="btn soft putaway" name="action" value="putaway:{{ l.pk }}" title="These pieces are in their bin: tick the line off. Nothing goes in stock or on sale until you put the receipt in stock.">Put away</button>{% endif %}</td>{% endif %}
   </tr>{% endfor %}
-</table></div>
+</table>
+{% if is_open and not r.in_stock %}<div class="addrow"><span class="small muted">Add a line to receipt {{ r.no }}:</span>{% with no=r.no|stringformat:"s" %}{% include "inventory/_add_line.html" with px="nl"|add:no fattr='form="main"' action="addline:"|add:no %}{% endwith %}</div>{% endif %}
+</div>
 {% empty %}<div class="card muted" style="text-align:center;padding:24px">No receipts yet. Add one above when the parts arrive.</div>{% endfor %}
 {% if can_correct %}<form method="post" id="costs" class="card small" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px">{% csrf_token %}<input type="hidden" name="action" value="costs">
   <span class="grow" style="flex:1 1 100%">Cost wrong on pieces already in stock? Type the right cost per piece in the table, then give the reason. Pieces already sold get the corrected cost too.</span>
@@ -303,6 +315,16 @@
     if (bar.apply) bar.apply();
   });
 })();
+document.addEventListener('click', e => {  // Tick all the lines of a section (counterparts, extras, alternates)
+  const b = e.target.closest('.tickall'); if (!b) return;
+  const head = b.closest('tr'), sec = head.dataset.section;
+  let tr = head.nextElementSibling;
+  const boxes = [];
+  while (tr && !tr.classList.contains('sechead')) { if (tr.dataset.section === sec) boxes.push(...tr.querySelectorAll('input[type=checkbox][name^=i]')); tr = tr.nextElementSibling; }
+  const on = !boxes.every(x => x.checked);
+  boxes.forEach(x => { x.checked = on; x.closest('tr').classList.toggle('off', !on); });
+  b.textContent = on ? 'Untick all' : 'Tick all';
+});
 function confirmPost(btn) {
   const table = document.querySelector(`.rtools[data-receipt="${btn.dataset.receipt}"]`).nextElementSibling.querySelector('table');
   const open = table.querySelectorAll('button[value^="putaway:"]').length, ticked = table.querySelectorAll('button[value^="unputaway:"]').length;
@@ -310,6 +332,7 @@ function confirmPost(btn) {
 }
 </script>
 {% if receipts %}{% include "inventory/_columns_dialog.html" with columns_kind="purchase" %}{% endif %}
+<datalist id="colornames">{% for c in color_names %}<option value="{{ c }}">{% endfor %}</datalist>
 <script>
 (function () {
   const dlg = document.getElementById("splitdlg"), keep = document.getElementById("splitkeep"), add = document.getElementById("splitnew");

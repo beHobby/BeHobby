@@ -188,6 +188,25 @@ def parts(sets: dict, *, figs: str = "whole", extras: bool = True, counterparts:
     return out
 
 
+SECTIONS = [("", "Parts"), ("counterpart", "Counterpart items"), ("extra", "Extra items"),
+            ("alternate", "Alternate items")]
+
+
+def sectioned(sets: dict, *, progress=None, adapter=None, **options) -> "OrderedDict":
+    """Like parts(), but counterparts, extra pieces and alternates come apart: {section: {(item, color): qty}}
+    with section "" for the regular parts (Yves 5 Dec: listed in their own sections, not included by default)."""
+    base = parts(sets, extras=False, counterparts=False, alternates=False, progress=progress, adapter=adapter,
+                 **options)
+    out = OrderedDict([("", base)])
+    for section, flag in (("counterpart", "counterparts"), ("extra", "extras"), ("alternate", "alternates")):
+        more = parts(sets, adapter=adapter, **{**options, "extras": False, "counterparts": False,
+                                               "alternates": False, flag: True})
+        diff = OrderedDict((k, q - base.get(k, 0)) for k, q in more.items() if q > base.get(k, 0))
+        if diff:
+            out[section] = diff
+    return out
+
+
 # --- Selling prices for new parts ----------------------------------------------------------------------------------
 
 PRICE_SOURCES = [
@@ -254,7 +273,7 @@ def new_lines(purchase: Purchase) -> list[PurchaseLine]:
     """Lines still waiting that would make a new lot (no lot of that part, colour and condition yet)."""
     from apps.inventory.models import Lot
 
-    waiting = list(purchase.lines.filter(stock_batch__isnull=True).select_related("item"))
+    waiting = list(purchase.lines.filter(stock_batch__isnull=True, included=True).select_related("item"))
     have = set(Lot.objects.filter(item_id__in={l.item_id for l in waiting}, status=Lot.Status.ACTIVE,
                                   for_part_out=False).values_list("item_id", "color_id", "condition"))
     return [l for l in waiting if (l.item_id, l.color_id, l.condition) not in have]
@@ -350,7 +369,7 @@ def auto_fetch(*, calls: int = 300, adapter=None) -> list[str]:
 
 
 def sheet_rows(found: dict, condition: str, *, source: str = "smart", fallback: str = "", decimals: int = 2,
-               comments: str = "") -> list[SheetRow]:
+               comments: str = "", section: str = "") -> list[SheetRow]:
     """The parts as sheet rows for the check page (no price paid: the goods total is spread over them). New parts
     get a selling price from `source` (or `fallback`) where BrickLink data was fetched before: no API calls here."""
     from apps.inventory.models import Lot, PricingFormula
@@ -369,7 +388,7 @@ def sheet_rows(found: dict, condition: str, *, source: str = "smart", fallback: 
             "type": item.item_type, "number": item.number, "name": item.name or "",
             "color": str(color_id) if item.item_type == ItemType.PART else "", "condition": condition,
             "quantity": str(qty), "price": str(price) if price is not None else "",
-            "comments": comments if new else "",
+            "comments": comments if new else "", "section": section,
         }))
     return rows
 
@@ -384,44 +403,49 @@ def split_line(line: PurchaseLine, *, extras: bool = True, adapter=None) -> int:
         raise PartOutError("This line is in stock already: part it out from Inventory › Part out")
     if line.item.item_type not in PARTABLE:
         raise PartOutError(f"{line.item.item_type} {line.item.number} has nothing to part out")
-    found = parts({line.item: line.quantity}, extras=extras, adapter=adapter)
-    if not found:
+    by_section = sectioned({line.item: line.quantity}, adapter=adapter)
+    found = OrderedDict(((ic, sec), q) for sec, d in by_section.items() for ic, q in d.items())  # ((item, colour), section)
+    if not by_section.get(""):
         raise PartOutError(f"BrickLink has no inventory for {line.item.item_type} {line.item.number}")
     purchase = line.purchase
     source, fallback = purchase.price_source or "smart", purchase.price_fallback
     from apps.inventory.models import Lot
 
-    have = set(Lot.objects.filter(item_id__in={i.pk for (i, _c) in found}, condition=line.condition,
+    keys = {ic for ic, _sec in found}
+    have = set(Lot.objects.filter(item_id__in={i.pk for (i, _c) in keys}, condition=line.condition,
                                   status=Lot.Status.ACTIVE, for_part_out=False).values_list("item_id", "color_id"))
-    prices = {key: price_for(key[0], key[1], line.condition, source, fallback=fallback) for key in found}
-    new_price = {key: None if (key[0].pk, key[1]) in have else prices[key] for key in found}
+    prices = {ic: price_for(ic[0], ic[1], line.condition, source, fallback=fallback) for ic in keys}
+    new_price = {ic: None if (ic[0].pk, ic[1]) in have else prices[ic] for ic in keys}
     paid = {}
-    if line.price_paid is not None:  # share what the line cost over its parts
+    regular = by_section[""]
+    if line.price_paid is not None:  # share what the line cost over its parts (counterparts etc. are not included)
         total = line.price_paid * line.quantity
-        weight = {k: (prices[k] or Decimal(0)) * q for k, q in found.items()}
+        weight = {k: (prices[k] or Decimal(0)) * q for k, q in regular.items()}
         if not all(weight.values()):
-            weight = {k: Decimal(q) for k, q in found.items()}
+            weight = {k: Decimal(q) for k, q in regular.items()}
         whole = sum(weight.values())
-        paid = {k: (total * weight[k] / whole / found[k]).quantize(Decimal("0.0001")) for k in found}
+        paid = {k: (total * weight[k] / whole / regular[k]).quantize(Decimal("0.0001")) for k in regular}
     with transaction.atomic():
-        for (item, color_id), qty in found.items():
-            same = (purchase.lines.filter(receipt_no=line.receipt_no, item=item, color_id=color_id,
+        for ((item, color_id), section), qty in found.items():
+            same = (purchase.lines.filter(receipt_no=line.receipt_no, item=item, color_id=color_id, section=section,
                                           condition=line.condition, stock_batch__isnull=True)
                     .exclude(pk=line.pk).first())
-            if same is not None and (same.price_paid is None) == (line.price_paid is None):
-                if line.price_paid is not None:
-                    same.price_paid = ((same.price_paid * same.quantity + paid[(item, color_id)] * qty)
+            share = paid.get((item, color_id)) if not section else None
+            if same is not None and (same.price_paid is None) == (share is None):
+                if share is not None:
+                    same.price_paid = ((same.price_paid * same.quantity + share * qty)
                                        / (same.quantity + qty)).quantize(Decimal("0.0001"))
                 same.quantity += qty
                 same.save(update_fields=["quantity", "price_paid", "updated_at"])
                 continue
             PurchaseLine.objects.create(
                 purchase=purchase, receipt_no=line.receipt_no, item=item, color_id=color_id,
-                condition=line.condition, quantity=qty, price_paid=paid.get((item, color_id)),
-                sell_price=new_price[(item, color_id)], comments=line.comments, included=line.included,
+                condition=line.condition, quantity=qty, price_paid=share,
+                sell_price=new_price[(item, color_id)], comments=line.comments,
+                included=line.included and not section, section=section,
                 note=f"From {line.item.item_type} {line.item.number}"[:300])
         line.delete()
-    return len(found)
+    return len(regular)
 
 
 def split_quantity(line: PurchaseLine, quantity: int) -> PurchaseLine:

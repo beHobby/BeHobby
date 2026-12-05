@@ -700,6 +700,38 @@ def _fixed_rows(request):
     return rows
 
 
+ADD_LINE_TYPES = [("P", "Part"), ("M", "Minifig"), ("S", "Set"), ("G", "Gear"), ("B", "Book"),
+                  ("I", "Instructions"), ("O", "Original box"), ("C", "Catalog")]
+
+
+def _add_line(purchase, data, prefix: str, receipt_no: int | None) -> int:
+    """One line typed by hand (item, colour, condition, qty, paid, price), into a receipt or a new one."""
+    from apps.purchasing.brickstore import BsxRow
+
+    get = lambda k: (data.get(f"{prefix}_{k}") or "").strip()  # noqa: E731
+    number = get("number")
+    if not number:
+        raise ValueError("Type the item number of the new line")
+    item_type = get("type") if get("type") in dict(ADD_LINE_TYPES) else "P"
+    item = table_import.find_item(item_type, number)
+    if item is None:
+        raise ValueError(f"{dict(ADD_LINE_TYPES)[item_type]} {number} is not in the BrickLink catalogue")
+    color = None
+    if item.item_type == ItemType.PART:
+        color = table_import.find_color(get("color"))
+        if color is None:
+            raise ValueError(f"Colour \"{get('color')}\" is unknown: use the BrickLink colour name" if get("color")
+                             else f"Choose the colour of {item.item_type} {item.number}")
+    qty = _whole(get("qty") or "1", "Quantity")
+    if qty < 1:
+        raise ValueError("Quantity must be at least 1")
+    row = BsxRow(item_type=item.item_type, number=item.number, name=item.name, color_id=color.pk if color else 0,
+                 color_name=color.name if color else "", quantity=qty, price=_money(get("price")),
+                 cost=_money(get("paid")), condition="N" if get("cond") == "N" else "U", completeness="",
+                 location=get("location"), comments="")
+    return add_receipt(purchase, [row], receipt_no=receipt_no)
+
+
 def _receive_sheet(request, purchase, rows):
     """Matched rows become a new receipt; with a problem left, the check page shows every row first."""
     condition = request.POST.get("default_condition", "U") if request.POST.get("default_condition") in ("N", "U") else "U"
@@ -782,7 +814,9 @@ def purchases(request):
 def _line_rows(purchase):
     """The purchase lines, each with the lot it goes into: its batch's lot once posted, else the lot posting
     would add it to (same item, colour, condition, completeness), or None for a new lot."""
-    lines = list(purchase.lines.select_related("item", "color", "stock_batch__lot").order_by("receipt_no", "id"))
+    order = {k: i for i, (k, _l) in enumerate(part_out.SECTIONS)}
+    lines = sorted(purchase.lines.select_related("item", "color", "stock_batch__lot"),
+                   key=lambda l: (l.receipt_no, order.get(l.section, 0), l.pk))
     keys = {(l.item_id, l.color_id, l.condition, l.completeness) for l in lines}
     existing = {}
     if keys and purchase.is_open:
@@ -970,6 +1004,11 @@ def purchase_detail(request, pk):
                 return _receive_order(request, purchase, new=False)
             if action == "invoice":
                 return _receive_invoice(request, purchase, new=False)
+            if action == "addline:new":  # a new receipt, started with a line typed by hand
+                no = _add_line(purchase, request.POST, "nlnew", None)
+                landed.apply_auto(purchase, user=request.user)
+                messages.success(request, f"Receipt {no} added with 1 line. Add more lines at the bottom of it.")
+                return redirect(f"{reverse('inventory:purchase', args=[pk])}#r{no}")
             if action == "receipt":
                 upload = request.FILES.get("file")
                 sheet = _sheet_rows(request)
@@ -1008,6 +1047,16 @@ def purchase_detail(request, pk):
                 messages.success(request, f"{what} is in stock: {len(lots)} lot{'s' if len(lots) != 1 else ''}."
                                  + (f" {held} wait in the stockroom until you press Publish." if held else "")
                                  + ("" if done else " The other receipts are still waiting."))
+            elif action.startswith("addline:"):
+                no = _receipt_no(action)
+                if not purchase.lines.filter(receipt_no=no).exists():
+                    raise ValueError(f"There is no receipt {no}")
+                _add_line(purchase, request.POST, f"nl{no}", no)
+                landed.apply_auto(purchase, user=request.user)
+                line = purchase.lines.order_by("-id").first()
+                messages.success(request, f"Line added to receipt {no}: {line.quantity} × {line.item.item_type} "
+                                          f"{line.item.number}" + (f" {line.color.name}" if line.color_id else "") + ".")
+                return redirect(f"{reverse('inventory:purchase', args=[pk])}#line{line.pk}")
             elif action.startswith("putaway:") or action.startswith("unputaway:"):  # a check mark only
                 line = purchase.lines.filter(pk=_receipt_no(action), stock_batch__isnull=True).first()
                 if line is None:
@@ -1054,9 +1103,17 @@ def purchase_detail(request, pk):
             counts[key] = counts.get(key, 0) + 1
         r["colors"] = sorted(((cid, name, rgb, n) for (cid, name, rgb), n in counts.items()), key=lambda c: (-c[3], c[1]))
         r["done"] = sum(1 for l in r["lines"] if l.has_batch or l.put_away_at)
+        sec_count = {}
+        for l in r["lines"]:
+            sec_count[l.section] = sec_count.get(l.section, 0) + 1
+        prev = ""
+        for l in r["lines"]:  # a heading row where a section starts
+            l.section_head = (dict(part_out.SECTIONS)[l.section], sec_count[l.section]) if l.section and l.section != prev else None
+            prev = l.section
         r["checked"] = sum(1 for l in r["lines"] if l.included and not l.has_batch and l.put_away_at)
     return render(request, "inventory/purchase.html", {
         "chooser": columns.chooser(shown, purchase=True), "next": request.get_full_path(),
+        "line_types": ADD_LINE_TYPES, "color_names": Color.objects.exclude(pk=0).order_by("name").values_list("name", flat=True),
         "waiting_receipts": sum(1 for r in receipts if r["waiting"]),
         "purchase": purchase, "is_open": purchase.is_open, "is_draft": purchase.status == Purchase.Status.DRAFT,
         "lines": lines, "receipts": receipts, "can_correct": bool(with_batch),
@@ -1129,10 +1186,8 @@ def part_out_view(request):
             post = request.POST
             figs = post.get("figs") if post.get("figs") in dict(part_out.SPLITS) else "whole"
             track = progress.tracker(request)
-            found = {cond: part_out.parts(sets, figs=figs, extras=bool(post.get("extras")), progress=track,
-                                          counterparts=bool(post.get("counterparts")),
-                                          alternates=bool(post.get("alternates")),
-                                          instructions=bool(post.get("instructions")), box=bool(post.get("box")))
+            found = {cond: part_out.sectioned(sets, figs=figs, progress=track,
+                                              instructions=bool(post.get("instructions")), box=bool(post.get("box")))
                      for cond, sets in sorted(counts.items())}
             source = post.get("price_source") if post.get("price_source") in dict(part_out.PRICE_SOURCES) else "smart"
             fallback = post.get("price_fallback") if post.get("price_fallback") in dict(part_out.FALLBACKS) else ""
@@ -1145,9 +1200,12 @@ def part_out_view(request):
             messages.error(request, str(exc))
             return redirect(reverse("inventory:part_out") + (f"?q={query}" if query else ""))
         rows = []
-        for cond, parts in found.items():
-            rows += part_out.sheet_rows(parts, cond, source=source, fallback=fallback, decimals=decimals,
-                                        comments=post.get("lot_comments", "").strip()[:500])
+        for section, _label in part_out.SECTIONS:  # counterparts, extras, alternates after the parts, not ticked
+            for cond, by_section in found.items():
+                if by_section.get(section):
+                    rows += part_out.sheet_rows(by_section[section], cond, source=source, fallback=fallback,
+                                                decimals=decimals, section=section,
+                                                comments=post.get("lot_comments", "").strip()[:500])
         for n, row in enumerate(rows, start=1):
             row.line = n
         return _receive_sheet(request, purchase, rows)

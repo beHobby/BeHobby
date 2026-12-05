@@ -40,6 +40,7 @@ class BsxRow:
     completeness: str
     location: str
     comments: str
+    section: str = ""  # part-outs: counterpart / extra / alternate (not included until ticked)
 
 
 def _dec(text) -> Decimal | None:
@@ -109,9 +110,10 @@ def draft_purchase_from_bsx(rows: list[BsxRow], *, supplier_name: str = "", purc
     return purchase
 
 
-def add_receipt(purchase: Purchase, rows: list[BsxRow]) -> int:
-    """Add the rows to the purchase as a new receipt (delivery); returns its number. Nothing goes in stock."""
-    receipt = (purchase.lines.aggregate(n=Max("receipt_no"))["n"] or 0) + 1
+def add_receipt(purchase: Purchase, rows: list[BsxRow], receipt_no: int | None = None) -> int:
+    """Add the rows to the purchase as a new receipt (delivery), or to receipt `receipt_no`; returns its number.
+    Nothing goes in stock."""
+    receipt = receipt_no or (purchase.lines.aggregate(n=Max("receipt_no"))["n"] or 0) + 1
     if purchase.status == Purchase.Status.POSTED and rows:  # a late delivery: the purchase is open again
         purchase.status = Purchase.Status.PARTIAL
         purchase.save(update_fields=["status", "updated_at"])
@@ -129,6 +131,6 @@ def add_receipt(purchase: Purchase, rows: list[BsxRow]) -> int:
         PurchaseLine.objects.create(
             purchase=purchase, receipt_no=receipt, item=item, color=color, condition=r.condition, completeness=r.completeness,
             quantity=r.quantity, price_paid=r.cost, sell_price=r.price, location_code=r.location[:100],
-            comments=r.comments[:500],
+            comments=r.comments[:500], section=r.section, included=not r.section,
         )
     return receipt

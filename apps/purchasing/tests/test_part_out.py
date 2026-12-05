@@ -74,6 +74,13 @@ def test_eight_sets_from_three_shops_in_one_part_out(setup, staff):
     parts = {(l.item.number, l.color_id): l for l in po.lines.all()}
     assert parts[("3001", 11)].quantity == 80 and parts[("3001", 11)].condition == "N"
     assert "Bol.com" in po.notes and "Amazon.de" in po.notes
+    # the spare pieces and the alternate come in their own sections, not included until ticked (Yves 5 Dec)
+    sections = {(l.item.number, l.section): (l.quantity, l.included) for l in po.lines.all()}
+    assert sections[("3023", "")] == (32, True) and sections[("3023", "extra")] == (8, False)
+    assert sections[("3024", "alternate")] == (16, False)
+    html = staff.get(reverse("inventory:purchase", args=[po.pk])).content.decode()
+    assert "Extra items" in html and "Alternate items" in html and "not included until you tick them" in html
+    assert html.index("Extra items") < html.index("Alternate items")
 
     # Deleting the part-out before any part is in stock puts the sets back
     staff.post(reverse("inventory:purchase", args=[po.pk]), {"action": "delete"})

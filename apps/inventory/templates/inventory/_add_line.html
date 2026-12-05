@@ -1,0 +1,11 @@
+<div class="addline">
+  <select class="field" {{ fattr|safe }} name="{{ px }}_type" aria-label="Type">{% for v, l in line_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+  <input class="field" {{ fattr|safe }} name="{{ px }}_number" placeholder="Item no., e.g. 3001" aria-label="Item number" autocomplete="off">
+  <input class="field" {{ fattr|safe }} name="{{ px }}_color" placeholder="Colour (parts)" list="colornames" aria-label="Colour" autocomplete="off">
+  <select class="field" {{ fattr|safe }} name="{{ px }}_cond" aria-label="Condition"><option value="N">New</option><option value="U" selected>Used</option></select>
+  <input class="field num" {{ fattr|safe }} name="{{ px }}_qty" inputmode="numeric" placeholder="Qty" aria-label="Quantity">
+  <input class="field num" {{ fattr|safe }} name="{{ px }}_paid" inputmode="decimal" placeholder="Paid per piece" aria-label="Paid per piece ({{ purchase.currency }} excl. VAT)" title="{{ purchase.currency }} excl. VAT; empty = a share of the invoice">
+  <input class="field num" {{ fattr|safe }} name="{{ px }}_price" inputmode="decimal" placeholder="Price" aria-label="Selling price (€ incl. VAT)" title="Selling price € incl. VAT (new lots); empty = the lot's price">
+  <input class="field" {{ fattr|safe }} name="{{ px }}_location" placeholder="Location" aria-label="Location">
+  <button class="btn soft" {{ fattr|safe }} name="action" value="{{ action }}">＋ Add line</button>
+</div>
