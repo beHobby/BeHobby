@@ -53,8 +53,9 @@
     <label><input type="radio" name="default_condition" value="N"> New</label>
     <label><input type="radio" name="default_condition" value="U"> Used</label>
     <span class="small muted" id="condnote" style="display:block;margin-top:4px">Like the sets you tick: parts of a new set are new, parts of a used set are used. Change it here if they are not.</span></fieldset>
-  <fieldset><legend>Minifigs and small sets inside</legend>
-    <span class="small muted" style="display:block">They come in whole. To take one apart, use <b>Part out</b> on its line in the part-out purchase, or <b>Part out all minifigs</b> for the whole receipt, like BrickStore.</span></fieldset>
+  <fieldset><legend>Part out into</legend>
+    {% for v, label, hint in splits %}<label><input type="radio" name="figs" value="{{ v }}"{% if forloop.first %} checked{% endif %}> {{ label }}<span class="small muted" style="display:block;margin-left:22px">{{ hint }}</span></label>{% endfor %}
+    <span class="small muted" style="display:block;margin-top:6px">You can still part out a single minifig later, with <b>Part out</b> on its line.</span></fieldset>
   <fieldset><legend>Include</legend>
     <label><input type="checkbox" name="extras" value="1" checked> Extra pieces (the spares LEGO adds)</label>
     <label><input type="checkbox" name="counterparts" value="1"> Counterparts</label>
