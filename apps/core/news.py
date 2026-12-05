@@ -5,6 +5,9 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "Zoom on pictures",
+     "Hold the mouse over a small picture (purchase lines, stock list, orders) to see it big next to it. On a "
+     "phone or tablet, tap the picture; tap again to close.", "inventory:purchases", ()),
     (date(2026, 12, 5), "Choose what a part-out includes",
      "Counterpart items, alternate items and extra pieces each have a choice again: list them apart (not ticked) "
      "or leave them out. Extra pieces can also be added straight to the parts' quantities, with no Extra items "

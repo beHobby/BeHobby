@@ -125,6 +125,12 @@
   .info .tip::before { content:""; position:absolute; top:-7px; left:50%; margin-left:-6px; border:6px solid transparent; border-top:0; border-bottom-color:var(--hair); }
   .info:hover .tip, .info:focus .tip, .info:focus-within .tip { display:block; }
   .info.left .tip { left:auto; right:-8px; transform:none; } .info.left .tip::before { left:auto; right:10px; }
+  /* Picture zoom (Yves 5 Dec): hover a small picture (or tap it on a phone) to see it big */
+  .zoompic { position:fixed; z-index:200; width:260px; height:260px; padding:10px; background:#fff; border:1px solid var(--hair, #e6e1d6);
+             border-radius:14px; box-shadow:0 12px 32px rgba(26,26,34,.18); pointer-events:none; display:none; }
+  .zoompic img { width:100%; height:100%; object-fit:contain; image-rendering:auto; }
+  .zoompic.tap { pointer-events:auto; left:50% !important; top:50% !important; transform:translate(-50%,-50%); width:min(80vw,360px); height:min(80vw,360px); }
+  main td img, main img.thumb { cursor:zoom-in; }
 </style>
 {% block head %}{% endblock %}
 </head>
@@ -162,6 +168,39 @@
 <footer class="foot"><div><span>One stock. Every shop. <em>In sync.</em></span><span>BeSync by BeHobby</span></div></footer>
 <script>
   document.addEventListener('click', e => { document.querySelectorAll('details.usermenu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
+</script>
+<div class="zoompic" id="zoompic"><img alt=""></div>
+<script>
+  (function () { /* picture zoom: hover with a mouse, tap on a touch screen; tap again or anywhere to close */
+    const box = document.getElementById('zoompic'), big = box.querySelector('img');
+    const pick = t => t && t.matches && t.matches('main td img, main img.thumb') && t.style.visibility !== 'hidden' ? t : null;
+    let timer = null;
+    function place(x, y) {
+      const w = box.offsetWidth || 260, h = box.offsetHeight || 260;
+      let left = x + 24, top = y - h / 2;
+      if (left + w > innerWidth - 8) left = x - w - 24;
+      top = Math.max(8, Math.min(top, innerHeight - h - 8));
+      box.style.left = left + 'px'; box.style.top = top + 'px';
+    }
+    function hide() { clearTimeout(timer); box.style.display = 'none'; box.classList.remove('tap'); }
+    document.addEventListener('mouseover', e => {
+      const img = pick(e.target); if (!img || box.classList.contains('tap')) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => { big.src = img.currentSrc || img.src; box.style.display = 'block'; place(e.clientX, e.clientY); }, 120);
+    });
+    document.addEventListener('mousemove', e => { if (box.style.display === 'block' && !box.classList.contains('tap')) place(e.clientX, e.clientY); });
+    document.addEventListener('mouseout', e => { if (pick(e.target) && !box.classList.contains('tap')) hide(); });
+    document.addEventListener('click', e => {
+      if (box.classList.contains('tap')) { hide(); e.preventDefault(); e.stopPropagation(); return; }
+      const img = pick(e.target);
+      if (img && matchMedia('(hover: none)').matches) {
+        e.preventDefault(); e.stopPropagation();
+        big.src = img.currentSrc || img.src; box.classList.add('tap'); box.style.display = 'block';
+      }
+    }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+    addEventListener('scroll', () => { if (!box.classList.contains('tap')) hide(); }, {passive: true});
+  })();
 </script>
 </body>
 </html>
