@@ -77,8 +77,13 @@ def _percent(text) -> Decimal:
     return value
 
 
-def _market_for(user) -> str:
-    return settings_for(user).price_guide_market
+def _market_for(request) -> str:
+    """The one BrickLink market: Settings › Price formula (the shop's). The lot page can show another one for a
+    look (?market=), without changing the setting."""
+    choice = request.POST.get("market") if request.method == "POST" else request.GET.get("market")
+    if choice is not None and choice in dict(market.MARKETS):
+        return choice
+    return PricingFormula.current().market
 
 
 def _queue(lot):
@@ -441,21 +446,18 @@ def lot_detail(request, pk):
                 messages.success(request, ("Put aside to part out: " if action == "aside" else "Back for sale: ")
                                  + f"{request.POST.get('quantity')} in lot {target.pk}.")
                 return redirect("inventory:lot", pk=target.pk if action == "back" else lot.pk)
-            elif action == "set_market":
+            elif action == "set_market":  # a look at another market: nothing is saved
                 choice = request.POST.get("market", "")
                 if choice in dict(market.MARKETS):
-                    prefs = settings_for(request.user)
-                    prefs.price_guide_market = choice
-                    prefs.save()
                     if not market.cached(lot.item, lot.color_id, lot.condition, choice).get("sold"):
                         try:
                             market.refresh(lot.item, lot.color_id, lot.condition, market=choice)
                         except Exception as exc:  # see "market" below
                             messages.warning(request, f"Couldn't reach BrickLink: {exc}")
-                messages.success(request, f"Price guide market: {dict(market.MARKETS).get(choice, choice)}.")
+                    return redirect(reverse("inventory:lot", args=[lot.pk]) + f"?market={choice}#price-guide")
             elif action == "market":
                 try:
-                    market.refresh(lot.item, lot.color_id, lot.condition, market=_market_for(request.user))
+                    market.refresh(lot.item, lot.color_id, lot.condition, market=_market_for(request))
                     _store_smart(lot)
                     messages.success(request, "BrickLink price guide updated.")
                 except Exception as exc:  # no channel, no credentials, budget, BrickLink down: say so, change nothing
@@ -465,7 +467,10 @@ def lot_detail(request, pk):
         except (InsufficientStock, CostError) as exc:
             messages.warning(request, str(exc))
         tab = request.POST.get("tab", "")
-        return redirect(reverse("inventory:lot", args=[lot.pk]) + (f"#{tab}" if tab in LOT_TABS else ""))
+        look = _market_for(request)
+        return redirect(reverse("inventory:lot", args=[lot.pk])
+                        + (f"?market={look}" if look != PricingFormula.current().market else "")
+                        + (f"#{tab}" if tab in LOT_TABS else ""))
 
     from apps.sales.picker import OPEN
     from apps.sales.models import OrderLine
@@ -497,7 +502,7 @@ def lot_detail(request, pk):
         "listings": lot.listings.select_related("channel").order_by("channel__name"),
         "prices": lot.price_history.all()[:10],
         "cost_changes": CostAdjustment.objects.filter(batch__lot=lot).select_related("user", "batch").order_by("-at")[:20],
-        "market": market.panel(lot.item, lot.color_id, lot.condition, lot.price, _market_for(request.user)),
+        "market": market.panel(lot.item, lot.color_id, lot.condition, lot.price, _market_for(request)),
         "smart": _smart_price(lot),
         "cost_floor": ((avg_cost * vat.factor()).quantize(Decimal("0.01"), rounding="ROUND_CEILING")
                        if avg_cost else None),
