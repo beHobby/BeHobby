@@ -368,3 +368,20 @@ def test_parting_out_a_line_fetches_prices_right_away(setup, staff, monkeypatch)
                       {"action": f"split:{po.lines.get().pk}", "progress_key": "abcdef123456"}, follow=True)
     assert seen["calls"] == 200 and seen["progress"].key == "abcdef123456"
     assert "1 new part priced from BrickLink" in " ".join(str(m) for m in page.context["messages"])
+
+
+def test_four_ways_to_part_out(setup):
+    bigger = CatalogItem.objects.create(item_type="S", number="9999-1", name="Box with a set inside")
+    part_out.store(bigger, [
+        {"match_no": 0, "entries": [{"item": {"no": "10365-1", "type": "SET", "name": "Café"}, "color_id": 0,
+                                     "quantity": 1, "extra_quantity": 0, "is_alternate": False, "is_counterpart": False}]},
+        {"match_no": 0, "entries": [{"item": {"no": "sw0001a", "type": "MINIFIG", "name": "Luke"}, "color_id": 0,
+                                     "quantity": 1, "extra_quantity": 0, "is_alternate": False, "is_counterpart": False}]}])
+    part_out.store(CatalogItem.objects.get(number="sw0001a"), FIG_SUBSETS)
+
+    def numbers(mode):
+        return {i.number for (i, _c) in part_out.parts({bigger: 1}, figs=mode)}
+    assert numbers("whole") == {"10365-1", "sw0001a"}
+    assert {"3001", "sw0001a"} <= numbers("sets") and "10365-1" not in numbers("sets")  # sub-set apart, fig whole
+    assert numbers("figs") == {"10365-1", "973"}  # fig apart, sub-set whole
+    assert "sw0001a" not in numbers("all") and "10365-1" not in numbers("all") and "973" in numbers("all")

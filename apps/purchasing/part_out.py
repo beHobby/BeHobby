@@ -129,21 +129,21 @@ def store(item: CatalogItem, data) -> int:
     return len(totals)
 
 
-SPLITS = [("whole", "Keep minifigs whole"), ("figs", "Take minifigs apart too"),
-          ("all", "Take everything apart")]
+SPLITS = [("whole", "Keep minifigs and sub-sets whole"), ("sets", "Keep minifigs whole"),
+          ("figs", "Keep sub-sets whole"), ("all", "Take everything apart")]
 SPLIT_HINTS = {
-    "whole": "Minifigs (and any small set packed inside) stay complete, to sell as one item. Everything else "
-             "becomes parts.",
-    "figs": "Minifigs become parts too (head, torso, legs, accessories). A small set packed inside stays complete.",
-    "all": "Down to the last piece: minifigs and any small set packed inside become parts too.",
+    "whole": "Minifigs and small sets packed inside stay complete, to sell as one item. Everything else becomes parts.",
+    "sets": "Minifigs stay complete. Small sets packed inside become parts.",
+    "figs": "Small sets packed inside stay complete. Minifigs become parts (head, torso, legs, accessories).",
+    "all": "Down to the last piece: minifigs and small sets packed inside become parts too.",
 }
 
 
 def parts(sets: dict, *, figs: str = "whole", extras: bool = True, counterparts: bool = False,
           alternates: bool = False, instructions: bool = False, box: bool = False, adapter=None,
           progress=None) -> "OrderedDict":
-    """{(item, color_id): quantity} for {set item: number of sets}. figs ('whole', 'figs', 'all') says what is taken
-    apart further: minifigs ('figs'), or minifigs and sub-sets ('all'). Instructions and box are BrickLink's I and O
+    """{(item, color_id): quantity} for {set item: number of sets}. figs ('whole', 'sets', 'figs', 'all') says what is
+    taken apart further: sub-sets ('sets'), minifigs ('figs'), or both ('all'). Instructions and box are BrickLink's I and O
     items with the set's number."""
     if figs == "parts":
         figs = "figs"
@@ -152,7 +152,7 @@ def parts(sets: dict, *, figs: str = "whole", extras: bool = True, counterparts:
     def deeper(child) -> bool:
         if child.item_type == ItemType.MINIFIG:
             return figs in ("figs", "all")
-        return child.item_type == ItemType.SET and figs == "all"
+        return child.item_type == ItemType.SET and figs in ("sets", "all")
 
     seen: set = set()
 
