@@ -383,8 +383,6 @@ def picker_settings(request):
         prefs.condition = request.POST.get("condition", "") if request.POST.get("condition") in ("", "N", "U") else ""
         prefs.bins = request.POST.get("bins", "").strip()[:200]
         prefs.reverse_route = request.POST.get("reverse_route") == "1"
-        if request.POST.get("price_guide_market", "") in dict(MARKETS):
-            prefs.price_guide_market = request.POST.get("price_guide_market", "")
         prefs.save()
         messages.success(request, "Settings saved.")
         return redirect(request.POST.get("next") or "sales:orders")

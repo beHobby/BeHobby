@@ -118,6 +118,27 @@ class BrickLinkAdapter(ChannelAdapter):
             raise ChannelError(f"BrickLink {path}: {meta.get('code')} {meta.get('message')} {meta.get('description')}")
         return payload.get("data")
 
+    def _call_many(self, calls: list[tuple], *, workers: int = 6) -> list:
+        """Several GET calls at once, each (path, params, label): the HTTP runs in parallel threads, answers come
+        back in order. Raises like _call at the first failed answer."""
+        from apps.channels.http import ChannelError
+
+        requests_ = []
+        for path, params, label in calls:
+            url = self.base_url + path
+            requests_.append({"method": "GET", "url": url + (("?" + urlencode(params)) if params else ""),
+                              "headers": {"Authorization": oauth_header("GET", url, params or {}, self.creds)},
+                              "endpoint_label": label or path})
+        out = []
+        for (path, _p, _l), response in zip(calls, self.transport.request_many(requests_, workers=workers)):
+            payload = response.json()
+            meta = payload.get("meta", {})
+            if meta.get("code", 200) >= 400:
+                raise ChannelError(f"BrickLink {path}: {meta.get('code')} {meta.get('message')} "
+                                   f"{meta.get('description')}")
+            out.append(payload.get("data"))
+        return out
+
     # -- inventory -------------------------------------------------------------------------
 
     def fetch_inventory(self) -> list[RemoteLot]:

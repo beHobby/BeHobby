@@ -77,8 +77,13 @@ def _percent(text) -> Decimal:
     return value
 
 
-def _market_for(user) -> str:
-    return settings_for(user).price_guide_market
+def _market_for(request) -> str:
+    """The one BrickLink market: Settings › Price formula (the shop's). The lot page can show another one for a
+    look (?market=), without changing the setting."""
+    choice = request.POST.get("market") if request.method == "POST" else request.GET.get("market")
+    if choice is not None and choice in dict(market.MARKETS):
+        return choice
+    return PricingFormula.current().market
 
 
 def _queue(lot):
@@ -201,7 +206,10 @@ def _picked_name(rows, key, name, value) -> str:
 def save_columns(request):
     """Customize the view: the ticked columns in the order they were put in (or back to the default)."""
     prefs = settings_for(request.user)
-    prefs.inventory_columns = [] if request.POST.get("action") == "reset" else columns.clean(request.POST.getlist("col"))
+    purchase = request.POST.get("kind") == "purchase"
+    chosen = [] if request.POST.get("action") == "reset" else columns.clean(request.POST.getlist("col"),
+                                                                             purchase=purchase)
+    setattr(prefs, "purchase_columns" if purchase else "inventory_columns", chosen)
     prefs.save()
     back = request.POST.get("next", "")
     return redirect(back if back.startswith("/inventory/") else reverse("inventory:list"))
@@ -438,21 +446,18 @@ def lot_detail(request, pk):
                 messages.success(request, ("Put aside to part out: " if action == "aside" else "Back for sale: ")
                                  + f"{request.POST.get('quantity')} in lot {target.pk}.")
                 return redirect("inventory:lot", pk=target.pk if action == "back" else lot.pk)
-            elif action == "set_market":
+            elif action == "set_market":  # a look at another market: nothing is saved
                 choice = request.POST.get("market", "")
                 if choice in dict(market.MARKETS):
-                    prefs = settings_for(request.user)
-                    prefs.price_guide_market = choice
-                    prefs.save()
                     if not market.cached(lot.item, lot.color_id, lot.condition, choice).get("sold"):
                         try:
                             market.refresh(lot.item, lot.color_id, lot.condition, market=choice)
                         except Exception as exc:  # see "market" below
                             messages.warning(request, f"Couldn't reach BrickLink: {exc}")
-                messages.success(request, f"Price guide market: {dict(market.MARKETS).get(choice, choice)}.")
+                    return redirect(reverse("inventory:lot", args=[lot.pk]) + f"?market={choice}#price-guide")
             elif action == "market":
                 try:
-                    market.refresh(lot.item, lot.color_id, lot.condition, market=_market_for(request.user))
+                    market.refresh(lot.item, lot.color_id, lot.condition, market=_market_for(request))
                     _store_smart(lot)
                     messages.success(request, "BrickLink price guide updated.")
                 except Exception as exc:  # no channel, no credentials, budget, BrickLink down: say so, change nothing
@@ -462,7 +467,10 @@ def lot_detail(request, pk):
         except (InsufficientStock, CostError) as exc:
             messages.warning(request, str(exc))
         tab = request.POST.get("tab", "")
-        return redirect(reverse("inventory:lot", args=[lot.pk]) + (f"#{tab}" if tab in LOT_TABS else ""))
+        look = _market_for(request)
+        return redirect(reverse("inventory:lot", args=[lot.pk])
+                        + (f"?market={look}" if look != PricingFormula.current().market else "")
+                        + (f"#{tab}" if tab in LOT_TABS else ""))
 
     from apps.sales.picker import OPEN
     from apps.sales.models import OrderLine
@@ -494,7 +502,7 @@ def lot_detail(request, pk):
         "listings": lot.listings.select_related("channel").order_by("channel__name"),
         "prices": lot.price_history.all()[:10],
         "cost_changes": CostAdjustment.objects.filter(batch__lot=lot).select_related("user", "batch").order_by("-at")[:20],
-        "market": market.panel(lot.item, lot.color_id, lot.condition, lot.price, _market_for(request.user)),
+        "market": market.panel(lot.item, lot.color_id, lot.condition, lot.price, _market_for(request)),
         "smart": _smart_price(lot),
         "cost_floor": ((avg_cost * vat.factor()).quantize(Decimal("0.01"), rounding="ROUND_CEILING")
                        if avg_cost else None),
@@ -805,6 +813,22 @@ def _line_rows(purchase):
     return lines
 
 
+def _lot_figures(lines, keys: set) -> None:
+    """For the optional purchase columns: the lot's pieces in stock now, and price/cost figures per line."""
+    if "have" in keys:
+        ids = {l.lot.pk for l in lines if l.lot is not None}
+        have = dict(StockBatch.objects.filter(lot_id__in=ids).values("lot_id").annotate(q=Sum("quantity_remaining"))
+                    .values_list("lot_id", "q"))
+        for line in lines:
+            line.have = have.get(line.lot.pk, 0) if line.lot is not None else None
+    for line in lines:
+        price = line.sell_price if line.sell_price is not None else (line.lot.price if line.lot is not None else None)
+        cost = (line.stock_batch.unit_cost if line.has_batch else getattr(getattr(line, "plan", None), "cost", None))
+        line.value = price * line.quantity if price is not None else None
+        line.profit = (excl_vat(price) - cost) if price is not None and cost is not None else None
+        line.markup = (line.profit / cost * 100) if line.profit is not None and cost else None
+
+
 def _stock_tip(line) -> str:
     """Hover text: what you have in stock of this item, colour and condition before these pieces come in."""
     if line.has_batch:
@@ -1007,7 +1031,14 @@ def purchase_detail(request, pk):
     with_batch = [l for l in lines if l.has_batch and l.included]
     waiting = [l for l in included if not l.has_batch]
     receipts = _receipts(purchase, lines)
+    shown = columns.purchase_for_user(settings_for(request.user))
+    has_sources = purchase.part_out_sources.exists()
+    _lot_figures(lines, {c.key for c in shown})
+    for r in receipts:  # part-outs: no paid/cost before the pieces are in stock (the set's cost is spread)
+        r["columns"] = [c for c in shown if not (c.key in ("paid", "cost") and has_sources and not r["received_at"])]
+        r["colkeys"] = {c.key for c in r["columns"]}
     return render(request, "inventory/purchase.html", {
+        "chooser": columns.chooser(shown, purchase=True), "next": request.get_full_path(),
         "waiting_receipts": sum(1 for r in receipts if r["waiting"]),
         "purchase": purchase, "is_open": purchase.is_open, "is_draft": purchase.status == Purchase.Status.DRAFT,
         "lines": lines, "receipts": receipts, "can_correct": bool(with_batch),

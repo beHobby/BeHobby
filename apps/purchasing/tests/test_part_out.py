@@ -213,6 +213,26 @@ def test_fetch_prices_goes_up_only_as_far_as_needed(setup, staff):
     assert po.lines.get().sell_price is not None
 
 
+def test_fetch_prices_fetches_several_parts_together_within_the_budget(setup, staff):
+    from apps.inventory.models import PricingFormula
+
+    formula = PricingFormula.current()
+    formula.market = "eu"
+    formula.save()
+    rows = [BsxRow(item_type="P", number="3001", name="Brick", color_id=c, color_name="", quantity=10, price=None,
+                   cost=None, condition="U", completeness="", location="", comments="") for c in (1, 5, 11)]
+    po = draft_purchase_from_bsx(rows, supplier_name="Part-out")
+    po.price_source = "smart"
+    po.save()
+    data = {"unit_quantity": 30, "total_quantity": 90, "qty_avg_price": "0.12", "avg_price": "0.12"}
+    bl = FakeBL({"eu": data})
+    stats = {}
+    assert part_out.fetch_prices(po, adapter=bl, calls=4, stats=stats) == (2, 1)  # budget: 2 guides
+    assert stats["calls"] == 4
+    assert part_out.fetch_prices(po, adapter=bl) == (1, 0)  # the third one next time, nothing fetched twice
+    assert len(bl.calls) == 6
+
+
 def test_part_out_page_saves_the_price_choices(setup, staff):
     amazon_de = setup[0]
     batch = StockBatch.objects.get(purchase_line__purchase=amazon_de)

@@ -5,6 +5,18 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 5), "One BrickLink market",
+     "The BrickLink market is now one shop setting, in Settings › Price formula: smart prices, part-outs and the "
+     "lot page all use it. The market list on a lot's Pricing details only shows another market for a look; "
+     "it no longer changes anything. My preferences no longer has its own price guide market.", "inventory:pricing", ()),
+    (date(2026, 12, 5), "Choose the columns of a purchase",
+     "On a purchase, Columns (next to Receipt 1) opens the same Customize the view as the stock list: tick and "
+     "drag the columns of the lines. Extra ones: In stock, Lot price, Smart price, 6m avg, STR, Line value, "
+     "On cost, Profit, Comment and Note. Saved for you, separately from the stock list.", "inventory:purchases", ()),
+    (date(2026, 12, 5), "BrickLink prices come in faster",
+     "Fetching BrickLink prices for parted-out parts now asks BrickLink for several parts at the same time "
+     "instead of one by one, so the Part out page and Fetch BrickLink prices finish several times faster. "
+     "It uses the same number of BrickLink calls.", "inventory:part_out", ()),
     (date(2026, 12, 5), "See how far it got",
      "Part out, Fetch BrickLink prices, reading an invoice and bringing in an order now show a please-wait window "
      "with a moving bar and, where BeSync can count, how far it is (e.g. 9 / 20 inventories).", "inventory:part_out", ()),

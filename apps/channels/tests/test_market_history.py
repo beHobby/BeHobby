@@ -44,3 +44,22 @@ def test_stock_snapshot_without_sales(stock):
     snap = MarketSnapshot.objects.get()
     assert (snap.kind, snap.lots, snap.quantity, snap.min_price) == ("stock", 40, 90, Decimal("300"))
     assert not MarketSale.objects.exists()
+
+
+def test_price_guides_for_many_parts_are_fetched_in_parallel_and_stored(stock, bl_channel):
+    from apps.channels.adapters.bricklink import BrickLinkAdapter
+    from apps.channels.models import ApiCall, MarketInfo
+    from apps.channels.tests.fakes import FakeSession
+
+    part = stock["part"]
+    session = FakeSession().add("GET", r"/price$", lambda call: {"meta": {"code": 200}, "data": {
+        "avg_price": "0.20" if call["query"]["guide_type"] == "sold" else "0.30",
+        "region": call["query"].get("region", "")}})
+    adapter = BrickLinkAdapter(bl_channel, session=session)
+    entries = [(part.item, part.color_id, "N", "eu"), (part.item, part.color_id, "U", "europe")]
+    market.refresh_guides(entries, adapter=adapter)
+    assert len(session.calls) == 4 and ApiCall.objects.filter(endpoint="price_guide").count() == 4
+    assert all(c["headers"].get("Authorization", "").startswith("OAuth") for c in session.calls)
+    row = MarketInfo.objects.get(item=part.item, color_id=part.color_id, condition="U", kind="stock", market="europe")
+    assert row.data == {"avg_price": "0.30", "region": "europe"}
+    assert market.cached(part.item, part.color_id, "N", "eu")["sold"].data["avg_price"] == "0.20"

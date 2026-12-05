@@ -12,6 +12,7 @@ class Column:
     sort: str = ""  # the browse.SORTS key this column's header sorts on; empty = not sortable
     num: bool = False  # right-aligned number
     vat: str = ""  # "incl" / "excl": small VAT note under the header
+    fixed: bool = False  # always shown (it holds actions); can still be moved
 
 
 COLUMNS = [
@@ -49,20 +50,60 @@ NEEDS = {"smart": "smart", "avg6m": "smart", "str": "smart",
          "price_updated": "price_updated", "last_sold": "sales", "sold_days": "sales", "sold_qty": "sales"}
 
 
-def clean(keys) -> list[str]:
-    """Known keys only, each once, in the given order; never empty."""
+# Purchase lines (a purchase's receipts): the same Customize dialog, a separate choice per user.
+PURCHASE_COLUMNS = [
+    Column("picture", "Picture", "Picture of the item."),
+    Column("item", "Item", "Name and item number together."),
+    Column("number", "Item no.", "The BrickLink item number only."),
+    Column("name", "Description", "The item's name only."),
+    Column("color", "Colour", "Colour of the item."),
+    Column("cond", "Cond.", "New or used, and for sets how complete."),
+    Column("qty", "Qty", "Pieces on this line.", num=True),
+    Column("paid", "Paid per piece", "What you paid per piece (empty: a share of the invoice).", num=True,
+           vat="excl"),
+    Column("cost", "Cost per piece", "Paid per piece plus its share of the extra costs, in euro.", num=True,
+           vat="excl"),
+    Column("price", "Price", "Selling price per piece (new lots), what the buyer pays.", num=True, vat="incl"),
+    Column("location", "Location", "The bin the pieces go to."),
+    Column("goes", "Goes into", "The lot the pieces go into, with Split and Part out.", fixed=True),
+    Column("have", "In stock", "Pieces the lot has now, before this receipt.", num=True),
+    Column("lot_price", "Lot price", "The lot's current price per piece.", num=True, vat="incl"),
+    Column("smart", "Smart price", "What the price formula asks for the lot (from the last price guide).",
+           num=True, vat="incl"),
+    Column("avg6m", "6m avg", "Price guide: 6-month sold average used for the smart price.", num=True),
+    Column("str", "STR", "Price guide: 6-month sell-through rate.", num=True),
+    Column("value", "Line value", "Qty × price (the lot's price when the line has none).", num=True, vat="incl"),
+    Column("markup", "On cost", "Profit on the price excl. VAT, as a % of the cost per piece.", num=True),
+    Column("profit", "Profit", "Profit per piece excl. VAT: price excl. VAT minus the cost per piece.", num=True),
+    Column("comments", "Comment", "The description buyers will see on a new lot."),
+    Column("note", "Note", "The line's note (e.g. from the import)."),
+]
+PURCHASE_BY_KEY = {c.key: c for c in PURCHASE_COLUMNS}
+PURCHASE_DEFAULT = ["picture", "item", "color", "cond", "qty", "paid", "cost", "price", "location", "goes"]
+
+
+def clean(keys, *, purchase: bool = False) -> list[str]:
+    """Known keys only, each once, in the given order; never empty; fixed columns always in."""
+    by_key, default = (PURCHASE_BY_KEY, PURCHASE_DEFAULT) if purchase else (BY_KEY, DEFAULT)
     out = []
     for k in keys or []:
-        if k in BY_KEY and k not in out:
+        if k in by_key and k not in out:
             out.append(k)
-    return out or list(DEFAULT)
+    if not out:
+        return list(default)
+    return out + [c.key for c in by_key.values() if c.fixed and c.key not in out]
 
 
 def for_user(prefs) -> list[Column]:
     return [BY_KEY[k] for k in clean(getattr(prefs, "inventory_columns", None))]
 
 
-def chooser(shown: list[Column]) -> list[tuple[Column, bool]]:
+def purchase_for_user(prefs) -> list[Column]:
+    return [PURCHASE_BY_KEY[k] for k in clean(getattr(prefs, "purchase_columns", None), purchase=True)]
+
+
+def chooser(shown: list[Column], *, purchase: bool = False) -> list[tuple[Column, bool]]:
     """Every column for the Customize dialog: the shown ones first in their order, then the hidden ones."""
     keys = [c.key for c in shown]
-    return [(c, True) for c in shown] + [(c, False) for c in COLUMNS if c.key not in keys]
+    return [(c, True) for c in shown] + [(c, False) for c in (PURCHASE_COLUMNS if purchase else COLUMNS)
+                                         if c.key not in keys]

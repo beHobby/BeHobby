@@ -169,6 +169,9 @@ class FakeBrickLink:
 def test_market_panel_from_cache(staff, stock, monkeypatch):
     from apps.channels import market
 
+    from apps.inventory.models import PricingFormula
+
+    PricingFormula.objects.filter(pk=PricingFormula.current().pk).update(market="")  # the shop's market: worldwide
     fake = FakeBrickLink()
     lot = stock["part"]
     market.refresh(lot.item, lot.color_id, lot.condition, adapter=fake)
@@ -257,18 +260,23 @@ def test_contains_counts_lots_and_pieces():
     assert contains(data) == {"lots": 2, "pieces": 6}
 
 
-def test_market_choice_is_saved_and_sent_to_bricklink(staff, stock, monkeypatch):
+def test_one_market_setting_and_the_lot_page_can_look_at_another(staff, stock, monkeypatch):
     from apps.channels import market
-    from apps.sales.models import PickerSettings
+    from apps.inventory.models import PricingFormula
 
     calls = []
     real = market.refresh
     monkeypatch.setattr(market, "refresh", lambda *a, **kw: calls.append(kw.get("market")) or real(*a, adapter=FakeBrickLink(), **kw))
     lot = stock["part"]
-    staff.post(reverse("inventory:lot", args=[lot.pk]), {"action": "set_market", "market": "BE"})
-    assert PickerSettings.objects.get().price_guide_market == "BE" and calls == ["BE"]
-    page = staff.get(reverse("inventory:lot", args=[lot.pk]))
+    url = reverse("inventory:lot", args=[lot.pk])
+    assert staff.get(url).context["market"]["market"] == PricingFormula.current().market == "eu"  # Settings › Price formula
+    resp = staff.post(url, {"action": "set_market", "market": "BE"})
+    assert resp.url == url + "?market=BE#price-guide" and calls == ["BE"]
+    page = staff.get(url + "?market=BE")
     assert page.context["market"]["market_label"] == "Belgium" and page.context["market"]["sold"]["qty"] == 5
+    assert PricingFormula.current().market == "eu"  # only a look: the setting stays
+    staff.post(url, {"action": "market", "market": "BE"})  # Refresh refreshes the market shown
+    assert calls == ["BE", "BE"]
     fake = FakeBrickLink()
     real(lot.item, lot.color_id, lot.condition, adapter=fake, market="eu")
     assert fake.calls  # region goes as region=eu, a country as country_code

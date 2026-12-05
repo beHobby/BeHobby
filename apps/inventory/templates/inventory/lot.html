@@ -197,8 +197,8 @@
 </section>
 <section class="tab" id="tab-price-guide"><div class="card"><h3>Pricing details <span class="r muted">{% if market.fetched_at %}Updated {{ market.fetched_at|date:"d/m/Y" }}{% endif %}</span>
   <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="set_market"><input type="hidden" name="tab" value="price-guide">
-    <select name="market" class="copy" onchange="this.form.submit()" aria-label="Market">{% for v, l in markets %}<option value="{{ v }}" {% if market.market == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
-  <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="tab" value="price-guide"><button class="copy" name="action" value="market" title="Uses 4 of the 5,000 daily BrickLink calls">{% if market.has_data %}↻ Refresh{% else %}Load from BrickLink{% endif %}</button></form></h3>
+    <select name="market" class="copy" onchange="this.form.submit()" aria-label="Market" title="Your market is set in Settings › Price formula; another one here is only a look">{% for v, l in markets %}<option value="{{ v }}" {% if market.market == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
+  <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="tab" value="price-guide"><input type="hidden" name="market" value="{{ market.market }}"><button class="copy" name="action" value="market" title="Uses 4 of the 5,000 daily BrickLink calls">{% if market.has_data %}↻ Refresh{% else %}Load from BrickLink{% endif %}</button></form></h3>
   <div class="smart"><div class="big"><span>Smart price</span><b>{% if smart.price is not None %}€{{ smart.price|floatformat:2 }}{% else %}–{% endif %}</b>
       {% if smart.sell_through is not None %}<span>sell-through {{ smart.sell_through }}%</span>{% endif %}</div>
     <div>{% if smart.price is not None %}

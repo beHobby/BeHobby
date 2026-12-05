@@ -93,13 +93,49 @@ def refresh(item: CatalogItem, color_id: int, condition: str, adapter=None, mark
                             if item.item_type in (ItemType.SET, ItemType.MINIFIG, ItemType.GEAR) else []),
     }
     answers = {kind: calls[kind]() for kind in KINDS if kind in kinds}
+    _store(item, color_id, condition, market, answers)
+    return cached(item, color_id, condition, market)
+
+
+def _store(item, color_id: int, condition: str, market: str, answers: dict):
     now = timezone.now()
     for kind, data in answers.items():
         MarketInfo.objects.update_or_create(**_key(item, color_id, condition, kind, market),
                                             defaults={"data": data or {}, "fetched_at": now})
         if kind in ("sold", "stock"):
             record_history(item, color_id, condition, kind, market, data or {}, now)
-    return cached(item, color_id, condition, market)
+
+
+def _guide_params(item: CatalogItem, color_id: int, condition: str, market: str, kind: str) -> tuple:
+    color = color_id if item.item_type == ItemType.PART else 0
+    params = {"new_or_used": condition, "currency_code": "EUR", "color_id": color, "guide_type": kind}
+    if market in REGIONS:
+        params["region"] = market
+    elif market:
+        params["country_code"] = market
+    return f"/items/{TYPE_TO_BL[item.item_type]}/{item.number}/price", params, "price_guide"
+
+
+def refresh_guides(entries: list[tuple], adapter=None, kinds=("sold", "stock")):
+    """Fetch price guides for many (item, color_id, condition, market) at once and store them. With the real
+    BrickLink adapter the calls run in parallel (much faster than one by one); same API call count."""
+    if not entries:
+        return
+    if adapter is None:
+        from .adapters import adapter_for
+
+        channel = Channel.objects.filter(kind=Channel.Kind.BRICKLINK).first()
+        if channel is None:
+            raise MarketUnavailable("No BrickLink channel set up")
+        adapter = adapter_for(channel)
+    calls = [_guide_params(item, c, cond, m, kind) for (item, c, cond, m) in entries for kind in kinds]
+    if hasattr(adapter, "_call_many"):
+        data = adapter._call_many(calls)
+    else:  # adapters without parallel support: one by one
+        data = [adapter._call("GET", path, params, label=label) for path, params, label in calls]
+    it = iter(data)
+    for item, c, cond, m in entries:
+        _store(item, c, cond, m, {kind: next(it) for kind in kinds})
 
 
 def _when(value):

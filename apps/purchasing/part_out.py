@@ -260,6 +260,9 @@ def new_lines(purchase: Purchase) -> list[PurchaseLine]:
     return [l for l in waiting if (l.item_id, l.color_id, l.condition) not in have]
 
 
+BATCH = 15  # price guides fetched together (2 calls each, run in parallel)
+
+
 def fetch_prices(purchase: Purchase, *, calls: int = 100, adapter=None, stats: dict | None = None,
                  progress=None) -> tuple[int, int]:
     """Fetch BrickLink price guides for new parts still without a selling price (2 calls per market, going up from
@@ -272,36 +275,52 @@ def fetch_prices(purchase: Purchase, *, calls: int = 100, adapter=None, stats: d
     if source == "own" and not fallback:
         raise PartOutError("This part-out uses your own prices: fill them in on the lines")
     todo = [l for l in new_lines(purchase) if not l.sell_price]
-    used = priced = 0
+    plan = steps(source, fallback, formula)
     if progress is not None:
         progress(done=0, total=len(todo), text="Parts priced from BrickLink")
-    for line in todo:
-        if progress is not None and line is not todo[0]:
-            progress(add=1)
-        price = None
-        fetched = set()
-        for src, market in steps(source, fallback, formula):
-            if market not in fetched and not bl.cached(line.item, line.color_id, line.condition, market).get("sold"):
-                if used + 2 > calls:
-                    return priced, len(todo) - priced
-                try:
-                    bl.refresh(line.item, line.color_id, line.condition, adapter=adapter, market=market,
-                               kinds=("sold", "stock"))
-                except bl.MarketUnavailable as exc:
-                    raise PartOutError(str(exc)) from None
-                except Exception as exc:  # noqa: BLE001 - budget or network: keep what was priced so far
-                    raise PartOutError(f"BrickLink stopped answering ({exc}). {priced} parts got a price.") from None
-                used += 2
-                if stats is not None:
-                    stats["calls"] = stats.get("calls", 0) + 2
-            fetched.add(market)
-            price = _one_price(line.item, line.color_id, line.condition, src, formula, market)
+    used = priced = 0
+    at = {line.pk: 0 for line in todo}  # the step each line has reached
+    pending = list(todo)
+    while pending:
+        # price what the stored guides allow; a line stops at the first market not fetched yet
+        need, still = {}, []
+        for line in pending:
+            price = None
+            while at[line.pk] < len(plan):
+                src, market = plan[at[line.pk]]
+                if not bl.cached(line.item, line.color_id, line.condition, market).get("sold"):
+                    need.setdefault((line.item_id, line.color_id, line.condition, market),
+                                    (line.item, line.color_id, line.condition, market))
+                    break
+                price = _one_price(line.item, line.color_id, line.condition, src, formula, market)
+                if price is not None and price > 0:
+                    break
+                at[line.pk] += 1
             if price is not None and price > 0:
-                break
-        if price is not None and price > 0:
-            line.sell_price = price.quantize(Decimal("0.01"))
-            line.save(update_fields=["sell_price"])
-            priced += 1
+                line.sell_price = price.quantize(Decimal("0.01"))
+                line.save(update_fields=["sell_price"])
+                priced += 1
+            elif at[line.pk] < len(plan):
+                still.append(line)
+                continue
+            if progress is not None:
+                progress(add=1)
+        pending = still
+        if not need:
+            break
+        # fetch the missing guides together (parallel, a batch at a time so the progress keeps moving)
+        batch = list(need.values())[:min(BATCH, (calls - used) // 2)]
+        if not batch:
+            break
+        try:
+            bl.refresh_guides(batch, adapter=adapter)
+        except bl.MarketUnavailable as exc:
+            raise PartOutError(str(exc)) from None
+        except Exception as exc:  # noqa: BLE001 - budget or network: keep what was priced so far
+            raise PartOutError(f"BrickLink stopped answering ({exc}). {priced} parts got a price.") from None
+        used += 2 * len(batch)
+        if stats is not None:
+            stats["calls"] = stats.get("calls", 0) + 2 * len(batch)
     return priced, len(todo) - priced
 
 
