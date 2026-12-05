@@ -104,6 +104,7 @@
     if (touched) return;
     const conds = new Set();
     document.querySelectorAll("#po input.qty").forEach(i => { if ((parseInt(i.value || "0", 10) || 0) > 0) conds.add(i.dataset.cond); });
+    if (!conds.size) document.querySelectorAll("#po input.qty").forEach(i => conds.add(i.dataset.cond));  // nothing ticked yet: the sets listed
     radios.forEach(r => { r.checked = conds.size === 1 && conds.has(r.value); });
     note.textContent = conds.size > 1 ? "You ticked new and used sets: each set's parts get that set's condition."
       : "Like the sets you tick: parts of a new set are new, parts of a used set are used. Change it here if they are not.";
