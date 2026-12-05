@@ -855,9 +855,17 @@ def purchase_detail(request, pk):
                 messages.error(request, str(exc))
             if done:
                 left = len(todo) - done
-                messages.success(request, f"{done} item{'s' if done != 1 else ''} parted out into {parts_made} part "
-                                          f"line{'s' if parts_made != 1 else ''}."
-                                 + (f" {left} more: click again." if left else ""))
+                msg = (f"{done} item{'s' if done != 1 else ''} parted out into {parts_made} part "
+                       f"line{'s' if parts_made != 1 else ''}." + (f" {left} more: click again." if left else ""))
+                if InventorySettings.current().part_out_auto_prices:  # Yves 5 Dec: prices right away, with the bar
+                    try:
+                        priced, unpriced = part_out.fetch_prices(purchase, calls=200, progress=track)
+                        msg += f" {priced} new part{'s' if priced != 1 else ''} priced from BrickLink."
+                        if unpriced:
+                            msg += f" {unpriced} still without a price: BeSync keeps fetching in the background."
+                    except part_out.PartOutError as exc:
+                        msg += f" Prices not fetched: {exc}"
+                messages.success(request, msg)
                 landed.apply_auto(purchase, user=request.user)
             return redirect(reverse("inventory:purchase", args=[pk]) + "#receipts")
         if action == "fetchprices":
@@ -973,6 +981,7 @@ def purchase_detail(request, pk):
         "sets_marked": sum(1 for l in waiting if l.item.item_type == "S" and l.for_part_out),
         "price_source": dict(part_out.PRICE_SOURCES).get(purchase.price_source or "smart"),
         "auto_prices": bool(purchase.price_source) and InventorySettings.current().part_out_auto_prices,
+        "auto_prices_setting": InventorySettings.current().part_out_auto_prices,
         "price_fallback": dict(part_out.FALLBACKS).get(purchase.price_fallback) if purchase.price_fallback else "",
     })
 

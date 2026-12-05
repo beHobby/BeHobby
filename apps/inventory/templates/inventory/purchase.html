@@ -256,7 +256,7 @@
     const go = document.createElement("input");
     go.type = "hidden"; go.name = "action"; go.value = poBtn.value;
     const form = document.getElementById("main"); form.appendChild(go); podlg.close();
-    showWait("Parting out…", "BeSync gets the inventory from BrickLink (one call per item the first time) and adds the parts to this receipt.", form);
+    showWait("Parting out…", "BeSync gets the inventory from BrickLink (one call per item the first time), adds the parts to this receipt{% if auto_prices_setting %} and fetches their prices{% endif %}.", form);
     form.submit();
   });
   keep.addEventListener("input", () => { add.value = Math.max(0, total - (parseInt(keep.value, 10) || 0)); });

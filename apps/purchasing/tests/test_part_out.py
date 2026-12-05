@@ -351,3 +351,20 @@ def test_progress_is_reported_while_parting_out(setup, staff):
     page = staff.get(reverse("inventory:progress") + "?key=abcdef123456")
     assert page.json() == {"done": 1, "total": 1, "text": "Inventories from BrickLink"}
     assert staff.get(reverse("inventory:progress") + "?key=nope").json()["total"] == 0
+
+
+def test_parting_out_a_line_fetches_prices_right_away(setup, staff, monkeypatch):
+    part_out.store(CatalogItem.objects.get(number="sw0001a"), FIG_SUBSETS)
+    po = draft_purchase_from_bsx([BsxRow(item_type="M", number="sw0001a", name="Luke", color_id=0, color_name="",
+                                         quantity=2, price=None, cost=None, condition="U", completeness="",
+                                         location="", comments="")], supplier_name="Brickfan")
+    seen = {}
+
+    def fake_fetch(purchase, *, calls=100, adapter=None, stats=None, progress=None):
+        seen["calls"], seen["progress"] = calls, progress
+        return 1, 0
+    monkeypatch.setattr(part_out, "fetch_prices", fake_fetch)
+    page = staff.post(reverse("inventory:purchase", args=[po.pk]),
+                      {"action": f"split:{po.lines.get().pk}", "progress_key": "abcdef123456"}, follow=True)
+    assert seen["calls"] == 200 and seen["progress"].key == "abcdef123456"
+    assert "1 new part priced from BrickLink" in " ".join(str(m) for m in page.context["messages"])
