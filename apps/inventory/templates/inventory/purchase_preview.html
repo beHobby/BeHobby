@@ -4,7 +4,7 @@
 {% block header %}{% endblock %}
 {% block head %}{% include "inventory/_style.html" %}<style>
   .up { color:var(--bad); } .down { color:var(--ok); }
-  .bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; background:var(--card); border:2px solid var(--ink); border-radius:12px; padding:12px 16px; margin-top:14px; }
+  .bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; background:var(--card); border:1px solid var(--hair); border-radius:12px; padding:12px 16px; margin-top:14px; }
 </style>{% endblock %}
 {% block content %}
 <div class="phead"><div class="t"><h2>Purchase #{{ purchase.number }}: check the cost change</h2>

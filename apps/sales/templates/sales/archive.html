@@ -4,11 +4,11 @@
 {% block header %}<h1>Orders</h1>{% endblock %}
 {% block head %}<style>
   .atabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
-  .atabs a { display:flex; align-items:center; gap:6px; background:var(--card); border:2px solid var(--ink); border-radius:var(--brick-sm); padding:7px 14px; color:var(--text); font-family:var(--title); font-weight:500; }
-  .atabs a.on { background:var(--yellow); font-weight:700; } .atabs a:hover { text-decoration:none; background:var(--pale); }
+  .atabs a { display:flex; align-items:center; gap:6px; background:var(--card); border:1px solid var(--hair); border-radius:var(--brick-sm); padding:7px 14px; color:var(--text); font-family:var(--title); font-weight:500; }
+  .atabs a.on { background:var(--ink); color:#fff; font-weight:700; } .atabs a:hover { text-decoration:none; background:var(--pale); }
   .atabs .count { font-size:12px; background:var(--ink); color:#fff; border-radius:999px; padding:0 7px; }
   form.af { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; } form.af input[type=search] { flex:1; min-width:220px; }
-  .tablecard { background:var(--card); border:2px solid var(--ink); border-radius:var(--brick); overflow-x:auto; }
+  .tablecard { background:var(--card); border:1px solid var(--hair); border-radius:var(--brick); overflow-x:auto; }
   table.arch { width:100%; border-collapse:collapse; } table.arch th, table.arch td { padding:10px 14px; border-top:1px solid var(--line); text-align:left; vertical-align:middle; }
   table.arch th { border-top:0; background:#FAF8F3; font-family:var(--title); font-weight:500; white-space:nowrap; } table.arch .num { text-align:right; white-space:nowrap; }
   table.arch tr.row { cursor:pointer; } table.arch tr.row:hover td { background:color-mix(in srgb, var(--accent-soft) 45%, transparent); }
