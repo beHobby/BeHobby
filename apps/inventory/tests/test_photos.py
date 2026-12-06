@@ -117,3 +117,15 @@ def test_shadow_channel_sends_nothing(stock):
     lot.save()
     fake = FakeWoo()
     assert channel_photos.push_pending(woo, fake)["sent"] == 0 and fake.sent == []
+
+
+def test_cost_change_without_reason_changes_nothing_and_points_at_the_field(stock, staff):
+    """Yves: a missing reason must not lose what was typed; the warning goes next to the field."""
+    lot = stock["part"]
+    batch = lot.batches.first()
+    r = staff.post(reverse("inventory:lot", args=[lot.pk]), {
+        "action": "batches", "tab": "stock", f"c{batch.pk}": "0.05", f"b{batch.pk}": "90", "reason": ""}, follow=True)
+    batch.refresh_from_db()
+    assert batch.unit_cost != 0.05 and batch.quantity_remaining == 100  # nothing half-done
+    html = r.content.decode()
+    assert 'class="warning" data-field="reason"' in html and "needs a reason" in html

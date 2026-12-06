@@ -94,6 +94,10 @@
   .letter.big { width:56px; height:56px; font-size:28px; }
   .messages { list-style:none; padding:0; margin:0 0 14px; }
   .messages li { padding:10px 16px; border-radius:var(--brick-sm); background:var(--pale); border:1px solid #EAD9A0; margin-bottom:6px; }
+  /* A warning about a form shows in that form, next to what is missing (Yves 6 Dec), and the typing is kept */
+  .formwarn { display:flex; gap:8px; align-items:flex-start; margin:8px 0; padding:9px 12px; border-radius:10px; background:#FDECEA; border:1px solid #F3B8B0; color:#8A1F14; font-size:14px; font-weight:600; }
+  .formwarn::before { content:"!"; flex:none; width:20px; height:20px; border-radius:50%; background:var(--bad, #E63B2E); color:#fff; font-size:13px; font-weight:800; text-align:center; line-height:20px; }
+  .fieldbad { border-color:var(--bad, #E63B2E) !important; box-shadow:0 0 0 3px rgba(230,59,46,.15) !important; }
   input[type=number], input[type=text], input[type=search], input[type=date], input[type=email], select, textarea {
     font:inherit; font-weight:600; padding:8px 11px; border:1px solid var(--hair); border-radius:10px; background:#fff; color:var(--text); }
   input:focus, select:focus, textarea:focus { outline:none; border-color:var(--ink); box-shadow:0 0 0 3px var(--pale); }
@@ -162,7 +166,7 @@
 </header>
 <main>
 <div class="pagehead">{% block header %}<h1>Orders</h1>{% endblock %}</div>
-{% if messages %}<ul class="messages">{% for m in messages %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% if messages %}<ul class="messages">{% for m in messages %}<li class="{{ m.level_tag }}" data-field="{% for t in m.extra_tags.split %}{% if t|slice:':6' == 'field:' %}{{ t|slice:'6:' }}{% endif %}{% endfor %}">{{ m }}</li>{% endfor %}</ul>{% endif %}
 {% block content %}{% endblock %}
 </main>
 <footer class="foot"><div><span>One stock. Every shop. <em>In sync.</em></span><span>BeSync by BeHobby</span></div></footer>
@@ -203,6 +207,40 @@
     }, true);
     document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
     addEventListener('scroll', () => { if (!box.classList.contains('tap')) hide(); }, {passive: true});
+  })();
+</script>
+<script>
+  (function () { /* Keep what was typed when the server answers "something is missing", and show the warning in that form.
+     Every POST form saves its fields just before sending; when the page comes back with a warning, they are put back. */
+    const KEY = 'besync-form', path = location.pathname;
+    const postForms = () => [...document.querySelectorAll('main form')].filter(f => (f.getAttribute('method') || '').toLowerCase() === 'post');
+    const keep = el => el.name && !['file', 'hidden', 'password', 'submit', 'button', 'image', 'reset'].includes(el.type)
+                       && el.tagName !== 'BUTTON' && el.name !== 'csrfmiddlewaretoken';
+    const sig = f => [...f.querySelectorAll('input[type=hidden][name=action]')].map(i => i.value).join('|');
+    document.addEventListener('submit', e => {
+      const f = e.target, i = postForms().indexOf(f); if (i < 0) return;
+      const vals = [...f.elements].filter(keep).map(el => [el.name, (el.type === 'checkbox' || el.type === 'radio') ? !!el.checked : el.value]);
+      try { sessionStorage.setItem(KEY, JSON.stringify({path, i, sig: sig(f), vals, at: Date.now()})); } catch (err) {}
+    }, true);
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (err) {}
+    const warn = document.querySelector('.messages li.warning, .messages li.error');
+    if (!saved || !warn || saved.path !== path || Date.now() - saved.at > 120000) return;
+    const f = postForms()[saved.i]; if (!f || sig(f) !== saved.sig) return;
+    const els = [...f.elements].filter(keep);
+    saved.vals.forEach(([name, v], n) => {
+      const el = els[n] && els[n].name === name ? els[n] : els.find(x => x.name === name); if (!el) return;
+      if (typeof v === 'boolean') el.checked = v; else el.value = v;
+    });
+    const box = document.createElement('div'); box.className = 'formwarn'; box.setAttribute('role', 'alert'); box.textContent = warn.textContent;
+    const field = warn.dataset.field && f.querySelector(`[name="${warn.dataset.field}"]`);
+    if (field) (field.closest('.inl, .row, label, div') || field).insertAdjacentElement('afterend', box);
+    else { const btn = f.querySelector('button:not([type=button])');
+           (btn ? (btn.closest('.inl, .btns, div, p') || btn) : f.lastElementChild).insertAdjacentElement('beforebegin', box); }
+    const list = warn.parentNode; warn.remove(); if (!list.children.length) list.remove();
+    if (field) { field.classList.add('fieldbad'); field.addEventListener('input', () => { field.classList.remove('fieldbad'); box.remove(); }, {once: true}); }
+    const tab = f.closest('section.tab'); if (tab && tab.hidden && tab.id.startsWith('tab-')) location.hash = tab.id.slice(4);
+    setTimeout(() => { box.scrollIntoView({block: 'center', behavior: 'smooth'}); if (field) field.focus({preventScroll: true}); }, 50);
   })();
 </script>
 </body>

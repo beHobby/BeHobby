@@ -177,7 +177,7 @@
       <td class="num"><input class="cell" type="number" min="0" name="b{{ b.pk }}" value="{{ b.quantity_remaining }}" aria-label="Left in batch"></td></tr>
     {% empty %}<tr><td colspan="4" class="muted">No batches.</td></tr>{% endfor %}
   </table></div>
-  {% if batches %}<div class="inl" style="display:flex;gap:8px"><input class="field" name="reason" placeholder="Reason (wrong invoice, counted, damaged…)" style="flex:1"><button class="btn">Update batches</button></div>{% endif %}</form>
+  {% if batches %}<div class="inl" style="display:flex;gap:8px"><input class="field" name="reason" id="batchreason" placeholder="Reason (wrong invoice, counted, damaged…)" style="flex:1"><button class="btn">Update batches</button></div>{% endif %}</form>
 
 {% if lot.item.item_type == "S" or lot.item.item_type == "M" or lot.item.item_type == "G" %}<form method="post" class="card">{% csrf_token %}<input type="hidden" name="tab" value="stock">
   {% if lot.for_part_out %}<h3>Part-out stock</h3>
@@ -209,6 +209,19 @@
 </form></dialog>
 
 </section>
+<script>
+  (function () { /* a changed cost needs a reason: ask for it right there, before sending (nothing typed is lost) */
+    const reason = document.getElementById('batchreason'); if (!reason) return;
+    const costs = [...reason.form.querySelectorAll('input[name^="c"]')];
+    const MSG = 'A cost change needs a reason: say why (wrong invoice, shipping added…).';
+    const check = () => {
+      const needed = costs.some(c => c.value.trim() !== c.defaultValue.trim()) && !reason.value.trim();
+      reason.setCustomValidity(needed ? MSG : ''); if (!needed) reason.classList.remove('fieldbad');
+    };
+    costs.forEach(c => c.addEventListener('input', check)); reason.addEventListener('input', check);
+    reason.addEventListener('invalid', () => reason.classList.add('fieldbad'));
+  })();
+</script>
 <section class="tab" id="tab-pictures"><div class="cols"><div class="card"><h3 style="display:flex;align-items:center;gap:10px">Own pictures <button type="button" class="btn primary" style="margin-left:auto;min-height:36px" onclick="document.getElementById('photoin').click()">📷 Add photos</button></h3>
   <p class="small muted" style="margin-top:-4px">Add as many pictures of this lot as you like. The catalogue picture stays the main one: choose <b>Use as main</b> on one of yours only when it should replace it. The main picture shows in BeSync and goes to the marketplaces you tick on the right.</p>
   <form method="post" enctype="multipart/form-data" id="photoform">{% csrf_token %}<input type="hidden" name="action" value="photo_add"><input type="hidden" name="tab" value="pictures">

@@ -421,7 +421,14 @@ def lot_detail(request, pk):
                 set_locations(lot, wanted, user=request.user)
                 messages.success(request, f"Location: {', '.join(old) or 'none'} → {', '.join(wanted)}.")
             elif action == "batches":
-                reason = request.POST.get("reason", "").strip()[:300] or "Batch quantity corrected"
+                typed = request.POST.get("reason", "").strip()
+                if not typed and any(
+                        (request.POST.get(f"c{b.pk}") or "").strip()
+                        and _money(request.POST[f"c{b.pk}"]) != b.unit_cost for b in lot.batches.all()):
+                    messages.warning(request, "A cost change needs a reason: say why (wrong invoice, shipping added…).",
+                                     extra_tags="field:reason")
+                    return redirect(reverse("inventory:lot", args=[lot.pk]) + "#stock")
+                reason = typed[:300] or "Batch quantity corrected"
                 total = 0
                 for batch in lot.batches.all():
                     raw = request.POST.get(f"b{batch.pk}")
