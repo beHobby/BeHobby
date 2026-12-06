@@ -84,7 +84,7 @@ def order_groups(user=None) -> dict[str, list[OrderCard]]:
     short_lots = set(missing_stock())
     S = SalesOrder.Status
     for order in _orders(SalesOrder.objects.filter(
-            status__in=[S.AWAITING_PAYMENT, S.TO_PICK, S.PACKED], archived_at=None).order_by("ordered_at")):
+            status__in=[S.AWAITING_PAYMENT, S.TO_PICK, S.PACKED], archived_at=None).order_by("-ordered_at", "-pk")):  # newest first (Yves 6 Dec)
         card = _card(order)
         if order.status == S.AWAITING_PAYMENT:
             groups["waiting"].append(card)

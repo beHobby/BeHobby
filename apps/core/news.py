@@ -5,6 +5,9 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 6), "Orders: newest first",
+     "On the Orders page every section (waiting for payment, on hold, to pick, to pack, packed) now lists the newest "
+     "order first.", "sales:orders", ()),
     (date(2026, 12, 6), "Lot history: who, and filters",
      "The History tab on a lot now shows who made every change by hand (price, cost, quantities, location, comment, "
      "min price, pictures…) and \"automatic\" for orders, imports and repricing. Filter it by type and by dates.",
