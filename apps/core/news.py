@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 6), "Lot history: who, and filters",
+     "The History tab on a lot now shows who made every change by hand (price, cost, quantities, location, comment, "
+     "min price, pictures…) and \"automatic\" for orders, imports and repricing. Filter it by type and by dates.",
+     "inventory:list", ()),
     (date(2026, 12, 6), "Forgot a field? Your typing stays",
      "When something is missing (like the reason for a cost change), BeSync now keeps what you typed and shows the "
      "warning in red right under the field, instead of at the top of the page. Saved and done messages are now "

@@ -188,9 +188,25 @@ class LotPriceHistory(models.Model):
     old_price = money_field(null=True, blank=True)
     new_price = money_field()
     source = models.CharField(max_length=50, help_text="manual, repricing:<job id>, import")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
 
     class Meta:
         ordering = ["-at"]
+
+
+class LotChange(models.Model):
+    """Who changed which detail of a lot by hand (comment, min price, sale %, listed...), for the History tab.
+    Quantities, costs and prices have their own logs (StockMovement, CostAdjustment, LotPriceHistory)."""
+
+    at = models.DateTimeField(auto_now_add=True)
+    lot = models.ForeignKey(Lot, on_delete=models.CASCADE, related_name="changes")
+    field = models.CharField(max_length=40)
+    old = models.CharField(max_length=500, blank=True)
+    new = models.CharField(max_length=500, blank=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        ordering = ["-at", "-id"]
 
 
 def default_parts_points():
