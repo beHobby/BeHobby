@@ -95,7 +95,7 @@ def counter_desk(request):
     return render(request, "sales/counter.html", {
         "basket": basket, "lines": lines, "totals": counter.totals(lines), "q": q, "f": f, "page": page,
         "keep": keep.urlencode(), "sorts": counter.SORTS,
-        "types": [(t, ItemType(t).label, types[t]) for t in counter.TYPE_ORDER if types.get(t)],
+        "types": [(t.value, t.label, types.get(t.value, 0)) for t in ItemType if types.get(t.value)],
         "colors": stock.color_counts(f), "categories": stock.category_counts(f),
         "auto_add": page.paginator.count == 1 and q.isdigit() and len(q) >= 8,
         "payments": counter.PAYMENT_METHODS, "walk_in": counter.WALK_IN, "pick_up": counter.PICK_UP,

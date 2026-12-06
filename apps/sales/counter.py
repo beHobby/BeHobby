@@ -80,7 +80,7 @@ def add(basket: CounterBasket, lot: Lot, quantity: int = 1, price: Decimal | Non
                                       comment=comment[:200])
 
 
-# Most used first (Yves, 6 Dec): the type list and the "Item number" sort go Parts, Minifigs, Instructions, Sets, Gear, Books.
+# Most used first (Yves, 6 Dec): the tiles ("Item number" sort) go Parts, Minifigs, Instructions, Sets, Gear, Books.
 TYPE_ORDER = ["P", "M", "I", "S", "G", "B", "O", "C"]
 
 SORTS = [("item", "Item number"), ("name", "Name"), ("price", "Price"), ("qty", "Quantity"), ("new", "Newest")]

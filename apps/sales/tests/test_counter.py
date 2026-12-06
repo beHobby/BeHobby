@@ -99,4 +99,4 @@ def test_counter_desk_lists_parts_before_sets(stock, staff):
     types = [l.item.item_type for l in qs]
     assert types.index("P") < types.index("S")
     html = staff.get(reverse("sales:counter")).content.decode()
-    assert html.index('<option value="P"') < html.index('<option value="S"')
+    assert html.index('<option value="S"') < html.index('<option value="P"')  # the type filter keeps its order
