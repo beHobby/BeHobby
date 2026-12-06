@@ -38,6 +38,15 @@
   @media (max-width:900px) { .cols { grid-template-columns:minmax(0,1fr); } }
   .form { display:grid; grid-template-columns:130px 1fr; gap:10px 14px; align-items:center; }
   .form > label { font-weight:600; font-size:14px; }
+  .pgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px,1fr)); gap:12px; }
+  .pcard { position:relative; display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid var(--hair); border-radius:12px; background:#fff; }
+  .pcard img { width:100%; height:150px; object-fit:contain; background:#fff; border-radius:8px; }
+  .pcard .main { position:absolute; top:16px; left:16px; font-size:11px; font-weight:800; padding:1px 8px; border-radius:6px; background:var(--ink); color:#fff; }
+  .pcard .acts { display:flex; gap:6px; flex-wrap:wrap; } .pcard .acts .btn { min-height:30px; padding:3px 10px; font-size:13px; }
+  .drop { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:150px; padding:16px; border:2px dashed var(--hair); border-radius:12px; background:var(--soft); text-align:center; cursor:pointer; color:var(--muted); font-size:14px; }
+  .drop.over { border-color:var(--ink); color:var(--ink); } .drop b { color:var(--ink); font-size:15px; }
+  .ptargets { display:grid; gap:8px; } .ptarget { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 0; border-bottom:1px solid var(--hair-soft); }
+  .ptarget:last-child { border-bottom:0; } .ptarget .how { font-size:12px; color:var(--muted); } .ptarget .st { margin-left:auto; }
   .form .inl { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   .form .inl .field { width:auto; flex:1; min-width:90px; }
   @media (max-width:600px) { .form { grid-template-columns:1fr; gap:4px 0; } .form > label { margin-top:8px; } .form .inl > * { min-width:0; } .toggle { white-space:normal; } }
@@ -117,6 +126,7 @@
 
 <nav class="ltabs" id="ltabs">
   <a href="#stock" data-tab="stock">Stock &amp; price</a>
+  <a href="#pictures" data-tab="pictures">Pictures <span class="n">{{ photos|length }}</span></a>
   <a href="#price-guide" data-tab="price-guide">Price guide</a>
   {% if lot.item.item_type in 'PM' %}<a href="#sets" data-tab="sets">Sets <span class="n">{% if related_loaded %}{{ in_sets|length }}{% else %}–{% endif %}</span></a>{% endif %}
   {% if lot.item.item_type == 'P' %}<a href="#minifigs" data-tab="minifigs">Minifigures <span class="n">{% if related_loaded %}{{ in_minifigs|length }}{% else %}–{% endif %}</span></a>{% endif %}
@@ -194,6 +204,44 @@
   <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="movecancel">Cancel</button><button class="btn primary" id="moveok" disabled>Confirm move</button></div>
 </form></dialog>
 
+</section>
+<section class="tab" id="tab-pictures"><div class="cols"><div class="card"><h3>Own pictures</h3>
+  <p class="small muted" style="margin-top:-4px">Pictures you take yourself of this lot. The first one is the main picture: BeSync shows it instead of the catalogue picture and sends it to the marketplaces you tick on the right.</p>
+  <form method="post" enctype="multipart/form-data" id="photoform">{% csrf_token %}<input type="hidden" name="action" value="photo_add"><input type="hidden" name="tab" value="pictures">
+  <div class="pgrid">
+    {% for p in photos %}<div class="pcard">{% if forloop.first %}<span class="main">Main</span>{% endif %}
+      <img class="zoomable" src="{% url 'inventory:photo' p.pk 'thumb' %}" data-full="{% url 'inventory:photo' p.pk 'full' %}" alt="">
+      <span class="small muted">{{ p.width }} × {{ p.height }} · {{ p.created_at|date:"d/m/Y" }}</span>
+      <div class="acts">{% if not forloop.first %}<button class="btn soft" name="action" value="photo_main:{{ p.pk }}" formnovalidate>Make main</button>{% endif %}
+        <a class="btn soft" href="{% url 'inventory:photo' p.pk 'bricklink' %}?download=1" title="800 × 600 JPG, BrickLink's largest size">For BrickLink ↓</a>
+        <button class="btn soft" name="action" value="photo_delete:{{ p.pk }}" formnovalidate onclick="return confirm('Delete this picture?')">Delete</button></div>
+    </div>{% endfor %}
+    <label class="drop" id="drop"><span style="font-size:28px">📷</span><b>Add pictures</b><span>Drop them here, choose files, or take a photo with a phone or tablet</span>
+      <input type="file" name="photos" accept="image/*" multiple hidden id="photoin"></label>
+  </div></form>
+</div>
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="photo_channels"><input type="hidden" name="tab" value="pictures">
+  <h3>Send to</h3>
+  <p class="small muted" style="margin-top:-4px">Only your own pictures are sent, never pictures from another platform.</p>
+  <div class="ptargets">{% for t in photo_targets %}<div class="ptarget">
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="send" value="{{ t.channel.pk }}" {% if t.chosen %}checked{% endif %}>
+      <span class="mk {{ t.channel.kind|mk_class }}">{{ t.channel.kind|mk_label }}</span> {{ t.channel }}</label>
+    <span class="how">{% if t.auto %}sent automatically{% else %}by hand: its API takes no pictures{% endif %}</span>
+    {% if t.chosen and not t.auto %}<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="done" value="{{ t.channel.pk }}" {% if t.done %}checked{% endif %}> uploaded</label>{% endif %}
+    <span class="tag st {{ t.tone }}">{{ t.state }}</span></div>
+  {% empty %}<p class="muted small">No marketplaces set up.</p>{% endfor %}</div>
+  {% if photo_targets %}<p class="small muted">BrickLink and BrickOwl only take pictures on their own website: use <b>For BrickLink ↓</b> on a picture, upload it there, then tick <b>uploaded</b>. New marketplaces (eBay, Facebook Marketplace…) appear here once connected.</p>
+  <button class="btn primary">Save</button>{% endif %}
+</form></div>
+<script>
+  (function () { /* add pictures: choose, drop or phone camera; sends at once */
+    const form = document.getElementById('photoform'), input = document.getElementById('photoin'), drop = document.getElementById('drop');
+    input.addEventListener('change', () => { if (input.files.length) form.submit(); });
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', e => { if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; form.submit(); } });
+  })();
+</script>
 </section>
 <section class="tab" id="tab-price-guide"><div class="card"><h3>Pricing details <span class="r muted">{% if market.fetched_at %}Updated {{ market.fetched_at|date:"d/m/Y" }}{% endif %}</span>
   <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="set_market"><input type="hidden" name="tab" value="price-guide">

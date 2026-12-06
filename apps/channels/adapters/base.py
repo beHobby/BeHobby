@@ -98,6 +98,11 @@ class ChannelAdapter:
     def fetch_inventory(self) -> list[RemoteLot]:
         raise NotImplementedError
 
+    def set_picture(self, external_id: str, url: str, alt: str = "") -> None:
+        """Put the lot's own main picture (a public link the platform downloads) on its listing.
+        Only for platforms whose API takes pictures (apps/channels/photos.py SUPPORT)."""
+        raise NotImplementedError
+
     def fetch_order(self, ref: str) -> RemoteOrder:
         """One order by the platform's order number (for "Pull changes" on the order page)."""
         raise NotImplementedError

@@ -8,7 +8,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.paginator import Paginator
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.views.decorators.http import require_POST
 from django.db import transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, Sum
@@ -33,8 +33,9 @@ from apps.purchasing.posting import PostingError, allocate_by_price, post_receip
 from apps.sales.picker import settings_for
 from apps.sales.picking import image_url
 
-from . import backup, browse, brickognize, columns, export, phone, restore, rules
-from .models import CostAdjustment, InventorySettings, Lot, LotLocation, PricingFormula, StockBatch, StockMovement
+from . import backup, browse, brickognize, columns, export, phone, photos, restore, rules
+from .models import (CostAdjustment, InventorySettings, Lot, LotLocation, LotPhoto, PricingFormula, StockBatch,
+                     StockMovement)
 from .services import InsufficientStock, set_batch_quantity, set_locations, update_lot
 
 PER_PAGE = 50
@@ -101,8 +102,9 @@ def inventory(request):
     locs = {}
     for ll in LotLocation.objects.filter(lot__in=rows).select_related("location").order_by("-is_primary", "location__code"):
         locs.setdefault(ll.lot_id, []).append(ll.location.code)
+    own = photos.main_thumbs([lot.pk for lot in rows])  # own main picture wins over the catalogue one
     for lot in rows:
-        lot.image = image_url(lot.item, lot.color_id)
+        lot.image = own.get(lot.pk) or image_url(lot.item, lot.color_id)
         lot.codes = locs.get(lot.pk, [])
         lot.avg_cost = lot.cost_value / lot.qty if lot.qty and lot.cost_value is not None else None
         lot.markup = None if lot.for_part_out else markup_on_cost(lot.price, lot.avg_cost)
@@ -446,6 +448,35 @@ def lot_detail(request, pk):
                 messages.success(request, ("Put aside to part out: " if action == "aside" else "Back for sale: ")
                                  + f"{request.POST.get('quantity')} in lot {target.pk}.")
                 return redirect("inventory:lot", pk=target.pk if action == "back" else lot.pk)
+            elif action == "photo_add":
+                files = request.FILES.getlist("photos")
+                if not files:
+                    raise ValueError("Choose one or more pictures first.")
+                added = 0
+                for f in files:
+                    try:
+                        photos.add(lot, f, user=request.user)
+                        added += 1
+                    except photos.PhotoError as exc:
+                        messages.warning(request, str(exc))
+                if added:
+                    messages.success(request, f"{added} picture{'s' if added != 1 else ''} added.")
+            elif action.startswith("photo_main:") or action.startswith("photo_delete:"):
+                photo = get_object_or_404(LotPhoto, pk=action.split(":", 1)[1], lot=lot)
+                if action.startswith("photo_main:"):
+                    photos.make_main(photo)
+                    messages.success(request, "Main picture changed.")
+                else:
+                    photos.delete(photo)
+                    messages.success(request, "Picture deleted.")
+            elif action == "photo_channels":
+                from apps.channels import photos as channel_photos
+
+                ids = {c.pk for c in channel_photos.channels()}
+                lot.photo_channels = sorted(int(v) for v in request.POST.getlist("send") if v.isdigit() and int(v) in ids)
+                lot.photo_done = sorted(int(v) for v in request.POST.getlist("done") if v.isdigit() and int(v) in ids)
+                lot.save(update_fields=["photo_channels", "photo_done", "updated_at"])
+                messages.success(request, "Saved.")
             elif action == "set_market":  # a look at another market: nothing is saved
                 choice = request.POST.get("market", "")
                 if choice in dict(market.MARKETS):
@@ -489,7 +520,8 @@ def lot_detail(request, pk):
                          .values_list("location__code", flat=True))
     inv = InventorySettings.current()
     return render(request, "inventory/lot.html", {
-        "lot": lot, "image": image_url(lot.item, lot.color_id), "batches": batches, "quantity": quantity,
+        "lot": lot, "image": _lot_image(lot), "batches": batches, "quantity": quantity,
+        "photos": list(lot.photos.defer("image", "thumb")), "photo_targets": _photo_targets(lot),
         "avg_cost": avg_cost, "cost_value": cost_value, "ordered": ordered, "reserved_by": reserved_by, "sell_value": quantity * lot.price,
         "low_rule": rules.rule_for(lot.item.item_type, lot.guide_str, rules.low_stock_rules(inv)),
         "drafts": _drafts(), "one_bin": inv.location_strategy == "one", "upper_bins": inv.uppercase_locations,
@@ -514,7 +546,47 @@ def lot_detail(request, pk):
     })
 
 
-LOT_TABS = ("stock", "price-guide", "sets", "minifigs", "contains", "marketplaces", "history")
+LOT_TABS = ("stock", "pictures", "price-guide", "sets", "minifigs", "contains", "marketplaces", "history")
+
+
+def _lot_image(lot) -> str:
+    """The lot's own main picture when it has one, else the catalogue picture."""
+    main = lot.photos.only("pk").first()
+    return photos.thumb_url(main) if main else image_url(lot.item, lot.color_id)
+
+
+def _photo_targets(lot) -> list[dict]:
+    from apps.channels import photos as channel_photos
+
+    return channel_photos.targets(lot)
+
+
+@staff_member_required
+def photo(request, pk, size):
+    """A lot picture for BeSync screens: thumb, full, or the BrickLink size (800 x 600) to upload there by hand."""
+    p = get_object_or_404(LotPhoto, pk=pk)
+    if size == "thumb":
+        data = bytes(p.thumb)
+    elif size == "full":
+        data = bytes(p.image)
+    elif size == "bricklink":
+        data = photos.for_bricklink(p)
+    else:
+        raise Http404
+    resp = HttpResponse(data, content_type="image/jpeg")
+    resp["Cache-Control"] = "private, max-age=86400"
+    if request.GET.get("download"):
+        resp["Content-Disposition"] = f'attachment; filename="{p.lot.item.number}-{p.lot_id}-{p.pk}.jpg"'
+    return resp
+
+
+def photo_public(request, token):
+    """The link marketplaces download a picture from (WooCommerce, later eBay...). No login: the long random
+    token is the key, and it changes with every new picture."""
+    p = get_object_or_404(LotPhoto.objects.only("image"), token=token)
+    resp = HttpResponse(bytes(p.image), content_type="image/jpeg")
+    resp["Cache-Control"] = "public, max-age=604800"
+    return resp
 
 
 def _related(lot) -> dict:

@@ -62,6 +62,10 @@ class Lot(TimeStamped):
     comments = models.CharField(max_length=500, blank=True, help_text="Public description shown to buyers")
     remarks = models.CharField(max_length=500, blank=True, help_text="Private note")
     image_override = models.URLField(blank=True)
+    # Own pictures (LotPhoto): which marketplaces should get them. Ids of Channel rows; BrickLink and BrickOwl
+    # take pictures by hand only (their APIs have no picture upload), photo_done = those already uploaded by hand.
+    photo_channels = models.JSONField(default=list, blank=True)
+    photo_done = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
     managed_by = models.CharField(max_length=10, choices=ManagedBy.choices, default=ManagedBy.BRICQER)
     locations = models.ManyToManyField(Location, through="LotLocation", blank=True)
@@ -249,6 +253,27 @@ class StockSnapshot(models.Model):
 
     def __str__(self):
         return f"Stock {self.day}: {self.units} units in {self.lots} lots"
+
+
+class LotPhoto(models.Model):
+    """A picture the shop took of this lot itself (never one copied from another platform). Kept in the database
+    as JPEG, like the shop logo, so backups hold them. The first one (lowest position) is the main picture."""
+
+    lot = models.ForeignKey(Lot, on_delete=models.CASCADE, related_name="photos")
+    position = models.PositiveSmallIntegerField(default=0)
+    image = models.BinaryField(editable=False, help_text="JPEG, longest side at most 1600 px")
+    thumb = models.BinaryField(editable=False, help_text="JPEG, longest side at most 400 px")
+    width = models.PositiveIntegerField(default=0)
+    height = models.PositiveIntegerField(default=0)
+    token = models.CharField(max_length=40, unique=True, help_text="Key of the public link marketplaces fetch it from")
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self):
+        return f"Picture {self.pk} of lot {self.lot_id}"
 
 
 class PhoneLink(models.Model):

@@ -83,7 +83,7 @@
           data-item="{{ lot.item.label }}" data-name="{{ lot.item.name }}" data-color="{% if lot.color_id %}{{ lot.color.name }}{% endif %}"
           data-rgb="{{ lot.color.rgb|default:'eee' }}" data-ink="{{ lot.ink }}" data-cond="{{ lot.condition }}" data-qty="{{ lot.qty }}" data-bins="{{ lot.bins }}"
           data-price="{{ lot.counter_price|floatformat:2 }}" data-inb="{{ lot.in_basket }}">
-        <span class="pic">{% if lot.image %}<img src="{{ lot.image }}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">{% endif %}</span>
+        <span class="pic">{% if lot.image %}<img class="zoomable" src="{{ lot.image }}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">{% endif %}</span>
         <b>{{ lot.item.get_item_type_display }} {{ lot.item.number }}</b>
         <span class="nm">{{ lot.item.name }}</span>
         <span class="cd2">{{ lot.condition|cond }}{% if lot.bins %}<span class="bin">{{ lot.bins }}</span>{% endif %}</span>
@@ -123,7 +123,7 @@
 </div>
 <dialog class="addlot" id="addlot"><form method="post" id="addform">{% csrf_token %}
   <div class="bar"><h3>Add item to basket</h3><button type="button" class="x" onclick="this.closest('dialog').close()" aria-label="Close">×</button></div>
-  <div class="who2"><span class="pic"><img id="al-img" alt=""></span>
+  <div class="who2"><span class="pic"><img id="al-img" class="zoomable" alt=""></span>
     <div><b id="al-item"></b> <span class="pill" id="al-pill"></span><div class="muted small" id="al-name"></div>
       <div class="small">Condition: <span id="al-cond"></span></div>
       <div class="small">Available: <b id="al-qty"></b> <span class="muted" id="al-bins"></span></div></div></div>

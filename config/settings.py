@@ -24,6 +24,8 @@ def env_bool(name, default=False):
 SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
 DEBUG = env_bool("DJANGO_DEBUG", True)
 ALLOWED_HOSTS = [h for h in env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
+# Public address of BeSync, used in links marketplaces fetch (own lot pictures). Empty = https://<first allowed host>.
+PUBLIC_URL = env("BESYNC_PUBLIC_URL", "")
 
 INSTALLED_APPS = [
     "django.contrib.admin",

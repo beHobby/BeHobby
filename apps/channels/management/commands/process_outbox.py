@@ -25,6 +25,16 @@ class Command(BaseCommand):
                 f"{ch.name} ({ch.mode}): sent {r.sent}, logged only {r.skipped_shadow}, failed {r.failed}, "
                 f"postponed {r.postponed}" + (f" [{r.stopped_reason}]" if r.stopped_reason else "")
             )
+            if adapter is not None:  # own lot pictures (lot page › Pictures), where the platform takes them
+                from apps.channels import photos
+
+                try:
+                    p = photos.push_pending(ch, adapter)
+                    if any(p.values()):
+                        self.stdout.write(f"{ch.name} pictures: sent {p['sent']}, failed {p['failed']}, "
+                                          f"waiting {p['waiting']}")
+                except Exception as exc:  # noqa: BLE001 - never block the outbox
+                    self.stderr.write(f"{ch.name} pictures failed: {exc}")
         if not channel:  # piggyback: part-out prices in the background (Settings › Inventory › Part-outs)
             from apps.purchasing import part_out
 
