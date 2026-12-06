@@ -5,6 +5,11 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 6), "Your own pictures on a lot",
+     "A lot page has a Pictures tab: add your own photos (drop them, choose files or use the phone camera). The "
+     "main one shows on the stock list, the lot page and the Counter Desk, and goes to the marketplaces you tick: "
+     "behobby.com automatically; BrickLink and BrickOwl by hand (their APIs take no pictures), with a download at "
+     "BrickLink's size.", "inventory:list", ()),
     (date(2026, 12, 6), "Picture zoom on the Counter Desk",
      "Hover a picture on the Counter Desk tiles or in the Add item window to see it big. On a phone or tablet, "
      "tap the picture in the Add item window.", "sales:counter", ()),

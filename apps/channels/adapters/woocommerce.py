@@ -303,6 +303,16 @@ class WooCommerceAdapter(ChannelAdapter):
 
     # -- push ------------------------------------------------------------------------------
 
+    def set_picture(self, external_id: str, url: str, alt: str = "") -> None:
+        """WooCommerce downloads the picture from BeSync into its media library and shows it on the variation
+        (one picture per variation)."""
+        product_id, variation_id = external_id.split(":")
+        self.transport.request(
+            "PUT", f"{self.api}/products/{product_id}/variations/{variation_id}", auth=self.auth,
+            json={"image": {"src": url, "alt": alt[:200]}},
+            endpoint_label="/products/{id}/variations/{id}",
+        )
+
     def push(self, lot, external_id: str, quantity: int, price: Decimal) -> str:
         if not external_id:
             raise ChannelError(

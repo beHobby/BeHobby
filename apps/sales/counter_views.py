@@ -70,8 +70,11 @@ def counter_desk(request):
         return redirect("sales:counter")
 
     lines = list(basket.lines.select_related("lot__item", "lot__color").prefetch_related("lot__locations"))
+    from apps.inventory.photos import main_thumbs
+
+    own = main_thumbs([l.lot_id for l in lines])  # the shop's own main picture wins over the catalogue one
     for l in lines:
-        l.image = image_url(l.lot.item, l.lot.color_id)
+        l.image = own.get(l.lot_id) or image_url(l.lot.item, l.lot.color_id)
         l.stock = l.lot.quantity
         l.bins = ", ".join(loc.code for loc in l.lot.locations.all())
         l.list_price = counter.counter_price(l.lot)
@@ -80,8 +83,9 @@ def counter_desk(request):
     in_basket = {}
     for l in lines:
         in_basket[l.lot_id] = in_basket.get(l.lot_id, 0) + l.quantity
+    own = main_thumbs([lot.pk for lot in page])
     for lot in page:
-        lot.image = image_url(lot.item, lot.color_id)
+        lot.image = own.get(lot.pk) or image_url(lot.item, lot.color_id)
         lot.bins = ", ".join(loc.code for loc in lot.locations.all())
         lot.counter_price = counter.counter_price(lot)
         lot.in_basket = in_basket.get(lot.pk, 0)

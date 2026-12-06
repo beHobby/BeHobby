@@ -110,6 +110,8 @@ class Listing(TimeStamped):
     pushed_price = money_field(null=True, blank=True)
     pushed_at = models.DateTimeField(null=True, blank=True)
     sale_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    photo_sent = models.CharField(max_length=40, blank=True, help_text="Token of the own picture last sent")
+    photo_error = models.CharField(max_length=300, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["lot", "channel"], name="listing_unique_lot_channel")]
