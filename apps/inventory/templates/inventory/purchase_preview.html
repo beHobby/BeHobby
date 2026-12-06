@@ -21,7 +21,7 @@
   <tr><th>Receipt</th><th>Item</th><th>Colour</th><th>Cond.</th><th class="num">Received</th><th class="num">Sold</th><th class="num">Cost per piece now <span class="vat">€ excl. VAT</span></th><th class="num">New <span class="vat">€ excl. VAT</span></th><th class="num">Change</th><th>Lot</th></tr>
   {% for c in changes %}<tr>
     <td>{{ c.line.receipt_no }}</td>
-    <td><b>{{ c.line.item.item_type }} {{ c.line.item.number }}</b> <span class="small muted">{{ c.line.item.name|truncatechars:40 }}</span></td>
+    <td><b>{{ c.line.item.label }}</b> <span class="small muted">{{ c.line.item.name|truncatechars:40 }}</span></td>
     <td class="small">{% if c.line.color_id %}<span class="sw" style="background:#{{ c.line.color.rgb|default:'ccc' }}"></span>{{ c.line.color.name }}{% endif %}</td>
     <td>{{ c.line.condition|cond }}</td>
     <td class="num">{{ c.batch.quantity_received }}</td>

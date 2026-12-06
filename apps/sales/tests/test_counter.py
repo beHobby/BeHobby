@@ -80,7 +80,7 @@ def test_add_from_inventory_tiles_and_dialog(stock, staff, django_user_model):
     page = staff.get(reverse("sales:counter")).content.decode()
     assert page.count('data-lot=') == 2 and "Add item to basket" in page
     page = staff.get(reverse("sales:counter"), {"type": "P"}).content.decode()
-    assert page.count('data-lot=') == 1 and 'data-item="P 3001"' in page and "Black" in page
+    assert page.count('data-lot=') == 1 and 'data-item="Part 3001"' in page and "Black" in page
     staff.post(reverse("sales:counter") + "?type=P", {"action": f"add:{stock['part'].pk}", "qty": "12",
                                                      "price": "0,04", "comment": "loose"})
     line = counter.basket_for(django_user_model.objects.get(username="yves")).lines.get()

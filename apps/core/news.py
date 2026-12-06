@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 6), "Part 3001 instead of P 3001",
+     "Items now show their type in words, like Bricqer: Part 3001, Set 10365-1, Minifig sw0001a, Gear, Book, "
+     "Instruction, Original box. On the stock list, lot pages, purchases, part-outs, the Counter Desk and photo "
+     "search. Searching for P3001 still works.", "inventory:list", ()),
     (date(2026, 12, 6), "Counter Desk: add from inventory",
      "The Counter Desk shows your stock as picture tiles (like Bricqer's Storefront): filter by type, condition, "
      "colour and category, sort, search or scan. Tap a tile to choose the quantity (− / +), change the price and "

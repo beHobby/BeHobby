@@ -111,6 +111,11 @@ class CatalogItem(TimeStamped):
         return f"{self.get_item_type_display()} {self.number}"
 
     @property
+    def label(self) -> str:
+        """How shop owners know the item, like Bricqer: 'Part 3001', 'Minifig sw0001a', 'Set 10365-1' (Yves 6 Dec)."""
+        return f"{self.get_item_type_display()} {self.number}"
+
+    @property
     def sku(self) -> str:
         """WooCommerce product SKU: type letter + BrickLink number (S75367-1, P3001)."""
         return f"{self.item_type}{self.number}"

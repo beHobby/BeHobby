@@ -112,4 +112,5 @@ def matches(answer) -> dict:
         f["lots"] = row["lots"] if row else 0
         f["units"] = row["units"] if row else 0
         f["sku"] = f"{f['type']}{f['number']}"
+        f["label"] = f"{ItemType(f['type']).label} {f['number']}" if f["type"] in ItemType.values else f["sku"]
     return {"items": found, "colors": _colors(answer), "box": answer.get("bounding_box") or None}

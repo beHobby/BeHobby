@@ -170,7 +170,7 @@ def timeline(now: datetime | None = None) -> list[dict]:
 
 
 def _lot_link(lot) -> tuple[str, str]:
-    name = f"{lot.item.item_type} {lot.item.number}" + (f" · {lot.color.name}" if lot.item.item_type == "P" and lot.color_id else "")
+    name = f"{lot.item.label}" + (f" · {lot.color.name}" if lot.item.item_type == "P" and lot.color_id else "")
     return name, reverse("inventory:lot", args=[lot.pk])
 
 

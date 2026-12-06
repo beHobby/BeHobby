@@ -80,7 +80,7 @@
       </div></form>
     {% if page.object_list %}<div class="tiles">
       {% for lot in page %}<button type="button" class="tile{% if lot.in_basket %} inb{% endif %}" data-lot="{{ lot.pk }}" data-img="{{ lot.image }}"
-          data-item="{{ lot.item.item_type }} {{ lot.item.number }}" data-name="{{ lot.item.name }}" data-color="{% if lot.color_id %}{{ lot.color.name }}{% endif %}"
+          data-item="{{ lot.item.label }}" data-name="{{ lot.item.name }}" data-color="{% if lot.color_id %}{{ lot.color.name }}{% endif %}"
           data-rgb="{{ lot.color.rgb|default:'eee' }}" data-ink="{{ lot.ink }}" data-cond="{{ lot.condition }}" data-qty="{{ lot.qty }}" data-bins="{{ lot.bins }}"
           data-price="{{ lot.counter_price|floatformat:2 }}" data-inb="{{ lot.in_basket }}">
         <span class="pic">{% if lot.image %}<img src="{{ lot.image }}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">{% endif %}</span>
@@ -105,7 +105,7 @@
       <tr><th></th><th>Item</th><th class="num">Qty</th><th class="num">Each</th><th class="num">Total</th><th></th></tr>
       {% for l in lines %}<tr {% if l.pk in short %}class="short"{% endif %}>
         <td>{% if l.image %}<img class="thumb" src="{{ l.image }}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">{% endif %}</td>
-        <td class="it"><b>{{ l.lot.item.item_type }} {{ l.lot.item.number }} {{ l.lot.condition|cond }}</b><small>{% if l.lot.color_id %}{{ l.lot.color.name }} · {% endif %}{{ l.lot.item.name|truncatechars:40 }}{% if l.bins %} · {{ l.bins }}{% endif %}</small>
+        <td class="it"><b>{{ l.lot.item.label }} {{ l.lot.condition|cond }}</b><small>{% if l.lot.color_id %}{{ l.lot.color.name }} · {% endif %}{{ l.lot.item.name|truncatechars:40 }}{% if l.bins %} · {{ l.bins }}{% endif %}</small>
           {% if l.pk in short %}<small style="color:#E63B2E;display:block">Only {{ l.stock }} left in stock</small>{% endif %}
           {% if l.lot.managed_by != "own" %}<small class="muted" style="display:block">Still in Bricqer: stock follows Bricqer until the switch-over</small>{% endif %}</td>
         <td class="num"><input class="q" type="number" min="0" name="q{{ l.pk }}" value="{{ l.quantity }}" onchange="this.form.requestSubmit()"></td>

@@ -176,7 +176,7 @@
       if (/^https:\/\//.test(it.bricklink)) st.append(' · ', el('a', {href: it.bricklink, target: '_blank', rel: 'noopener', textContent: 'BrickLink'}));
       out.push(el('div', {className: 'hit'}, img, el('div', {},
         el('div', {className: 'nm', textContent: it.name}),
-        el('div', {className: 'sc', textContent: it.sku + (it.category ? ' · ' + it.category : '') + ' · ' + it.score + '% sure'}), st)));
+        el('div', {className: 'sc', textContent: (it.label || it.sku) + (it.category ? ' · ' + it.category : '') + ' · ' + it.score + '% sure'}), st)));
     });
     side.replaceChildren(...out);
   }

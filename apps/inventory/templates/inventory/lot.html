@@ -184,7 +184,7 @@
 </div></div>
 <dialog id="move" class="movedlg"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="move"><input type="hidden" name="tab" value="stock">
   <h3 style="margin-top:0">Change location</h3>
-  <p class="small muted" style="margin-top:-6px">{{ lot.item.item_type }} {{ lot.item.number }}{% if lot.color_id %} · {{ lot.color.name }}{% endif %} · {{ lot.get_condition_display }} · {{ quantity }} pcs</p>
+  <p class="small muted" style="margin-top:-6px">{{ lot.item.label }}{% if lot.color_id %} · {{ lot.color.name }}{% endif %} · {{ lot.get_condition_display }} · {{ quantity }} pcs</p>
   <div class="mv"><div><span class="f">Current location</span><div class="box">{% for c in location_list %}<span class="loc">{{ c }}</span>{% empty %}<span class="muted">none</span>{% endfor %}</div></div>
     <span class="arrow">→</span>
     <div><label class="f" for="new_location">New location</label><input class="field" id="new_location" name="new_location" placeholder="e.g. B07" autocomplete="off" required></div></div>

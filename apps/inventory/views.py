@@ -721,7 +721,7 @@ def _add_line(purchase, data, prefix: str, receipt_no: int | None) -> int:
         color = table_import.find_color(get("color"))
         if color is None:
             raise ValueError(f"Colour \"{get('color')}\" is unknown: use the BrickLink colour name" if get("color")
-                             else f"Choose the colour of {item.item_type} {item.number}")
+                             else f"Choose the colour of {item.label}")
     qty = _whole(get("qty") or "1", "Quantity")
     if qty < 1:
         raise ValueError("Quantity must be at least 1")
@@ -950,7 +950,7 @@ def purchase_detail(request, pk):
             except part_out.PartOutError as exc:
                 messages.error(request, str(exc))
             else:
-                messages.success(request, f"{line.item.item_type} {line.item.number}: split into {line.quantity} and "
+                messages.success(request, f"{line.item.label}: split into {line.quantity} and "
                                           f"{new.quantity}. Give the new line its own bin, or part it out.")
                 landed.apply_auto(purchase, user=request.user)
             return redirect(reverse("inventory:purchase", args=[pk]) + "#receipts")

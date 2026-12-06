@@ -30,14 +30,14 @@
 {% if batches or lines %}<div class="tablecard"><table class="grid">
   <tr><th>Set</th><th>Where</th><th>Bought</th><th class="num">Cost per set <span class="vat">excl. VAT</span></th><th class="num">Available</th><th class="num">Part out</th></tr>
   {% for b in batches %}<tr {% if b.pk in picked_batch %}class="picked"{% endif %}>
-    <td class="it"><b>{{ b.lot.item.item_type }} {{ b.lot.item.number }}</b> {{ b.lot.condition|cond }}<span class="nm">{{ b.lot.item.name }}</span></td>
+    <td class="it"><b>{{ b.lot.item.label }}</b> {{ b.lot.condition|cond }}<span class="nm">{{ b.lot.item.name }}</span></td>
     <td>{% if b.lot.for_part_out %}<span class="tag po">Part-out stock</span>{% elif b.lot.is_listed %}<span class="tag">For sale</span>{% else %}<span class="tag">Stockroom</span>{% endif %} <a class="small" href="{% url 'inventory:lot' b.lot.pk %}">lot {{ b.lot.pk }}</a></td>
     <td class="small">{% if b.purchase_line %}<a href="{% url 'inventory:purchase' b.purchase_line.purchase_id %}">#{{ b.purchase_line.purchase.number }}</a> {{ b.purchase_line.purchase.supplier|default:"" }}{% else %}<span class="muted">{% if b.moved_from_id %}put aside{% else %}opening stock{% endif %}</span>{% endif %}<br><span class="muted">{{ b.received_at|date:"d/m/Y" }}</span></td>
     <td class="num">{% if b.unit_cost is not None %}{{ b.unit_cost|money }}{% else %}<span class="muted">no cost</span>{% endif %}</td>
     <td class="num">{{ b.quantity_remaining }}</td>
     <td class="num"><input class="qty" type="number" min="0" max="{{ b.quantity_remaining }}" name="b{{ b.pk }}" data-cond="{{ b.lot.condition }}" value="{% if b.pk in picked_batch %}{{ b.quantity_remaining }}{% endif %}" placeholder="0" data-cost="{{ b.unit_cost|default_if_none:'' }}" aria-label="How many to part out"></td></tr>{% endfor %}
   {% for l in lines %}<tr {% if l.pk in picked_line %}class="picked"{% endif %}>
-    <td class="it"><b>{{ l.item.item_type }} {{ l.item.number }}</b> {{ l.condition|cond }}<span class="nm">{{ l.item.name }}</span></td>
+    <td class="it"><b>{{ l.item.label }}</b> {{ l.condition|cond }}<span class="nm">{{ l.item.name }}</span></td>
     <td><span class="tag warn">Waiting</span>{% if l.for_part_out %} <span class="tag po">To part out</span>{% endif %}</td>
     <td class="small"><a href="{% url 'inventory:purchase' l.purchase_id %}#r{{ l.receipt_no }}">#{{ l.purchase.number }}</a> {{ l.purchase.supplier|default:"" }}<br><span class="muted">receipt {{ l.receipt_no }}</span></td>
     <td class="num">{% if l.price_paid is not None %}{{ l.price_paid|money:l.purchase.currency }}{% else %}<span class="muted">share of the invoice</span>{% endif %}</td>

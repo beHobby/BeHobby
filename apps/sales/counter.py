@@ -156,7 +156,7 @@ def create_order(basket: CounterBasket, *, payment_method: str, user=None) -> Sa
     short = short_lines(lines)
     if short:
         raise CounterError("Not enough in stock any more: " + ", ".join(
-            f"{l.lot.item.item_type} {l.lot.item.number} ({have} left, {l.quantity} in the basket)" for l, have in short))
+            f"{l.lot.item.label} ({have} left, {l.quantity} in the basket)" for l, have in short))
     ch = channel()
     now = timezone.now()
     total = sum((l.line_total for l in lines), Decimal(0))

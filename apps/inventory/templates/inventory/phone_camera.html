@@ -45,7 +45,7 @@
           const img = el('img', {alt: ''}); if (/^https:\/\//.test(it.image)) img.src = it.image;
           return el('div', {className: 'hit'}, img, el('div', {},
             el('div', {className: 'nm', textContent: it.name}),
-            el('div', {className: 'sc', textContent: it.sku + ' · ' + it.score + '% sure'}),
+            el('div', {className: 'sc', textContent: (it.label || it.sku) + ' · ' + it.score + '% sure'}),
             el('div', {className: 'st' + (it.lots ? ' have' : ''), textContent: it.lots ? 'In stock: ' + it.lots + ' lot' + (it.lots > 1 ? 's' : '') + ' · ' + it.units.toLocaleString() + ' pcs' : 'Not in stock'})));
         }));
       } catch (err) { out.replaceChildren(el('p', {className: 'err', textContent: err.message})); }

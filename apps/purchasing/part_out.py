@@ -85,11 +85,11 @@ def inventory(item: CatalogItem, adapter=None) -> list[CatalogInventory]:
     except market.MarketUnavailable as exc:
         raise PartOutError(str(exc)) from None
     except Exception as exc:  # noqa: BLE001 - any API failure
-        raise PartOutError(f"BrickLink did not give the inventory of {item.item_type} {item.number}: {exc}") from None
+        raise PartOutError(f"BrickLink did not give the inventory of {item.label}: {exc}") from None
     store(item, info["subsets"].data if "subsets" in info else [])
     rows = list(item.contents.select_related("child", "color"))
     if not rows:
-        raise PartOutError(f"BrickLink has no inventory for {item.item_type} {item.number}")
+        raise PartOutError(f"BrickLink has no inventory for {item.label}")
     return rows
 
 
@@ -424,11 +424,11 @@ def split_line(line: PurchaseLine, *, extras: bool = True, adapter=None) -> int:
     if StockBatch.objects.filter(purchase_line=line).exists():
         raise PartOutError("This line is in stock already: part it out from Inventory › Part out")
     if line.item.item_type not in PARTABLE:
-        raise PartOutError(f"{line.item.item_type} {line.item.number} has nothing to part out")
+        raise PartOutError(f"{line.item.label} has nothing to part out")
     by_section = sectioned({line.item: line.quantity}, how=section_choices(), adapter=adapter)
     found = OrderedDict(((ic, sec), q) for sec, d in by_section.items() for ic, q in d.items())  # ((item, colour), section)
     if not by_section.get(""):
-        raise PartOutError(f"BrickLink has no inventory for {line.item.item_type} {line.item.number}")
+        raise PartOutError(f"BrickLink has no inventory for {line.item.label}")
     purchase = line.purchase
     source, fallback = purchase.price_source or "smart", purchase.price_fallback
     from apps.inventory.models import Lot
@@ -465,7 +465,7 @@ def split_line(line: PurchaseLine, *, extras: bool = True, adapter=None) -> int:
                 condition=line.condition, quantity=qty, price_paid=share,
                 sell_price=new_price[(item, color_id)], comments=line.comments,
                 included=line.included and not section, section=section,
-                note=f"From {line.item.item_type} {line.item.number}"[:300])
+                note=f"From {line.item.label}"[:300])
         line.delete()
     return len(regular)
 
