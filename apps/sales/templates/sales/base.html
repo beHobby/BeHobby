@@ -130,7 +130,7 @@
              border-radius:14px; box-shadow:0 12px 32px rgba(26,26,34,.18); pointer-events:none; display:none; }
   .zoompic img { width:100%; height:100%; object-fit:contain; image-rendering:auto; }
   .zoompic.tap { pointer-events:auto; left:50% !important; top:50% !important; transform:translate(-50%,-50%); width:min(80vw,360px); height:min(80vw,360px); }
-  main td img, main img.thumb, main .hero > img { cursor:zoom-in; }
+  main td img, main img.thumb, main .hero > img, img.zoomable { cursor:zoom-in; }
 </style>
 {% block head %}{% endblock %}
 </head>
@@ -173,7 +173,7 @@
 <script>
   (function () { /* picture zoom: hover with a mouse, tap on a touch screen; tap again or anywhere to close */
     const box = document.getElementById('zoompic'), big = box.querySelector('img');
-    const pick = t => t && t.matches && t.matches('main td img, main img.thumb, main .hero > img') && t.style.visibility !== 'hidden' ? t : null;
+    const pick = t => t && t.matches && t.matches('main td img, main img.thumb, main .hero > img, img.zoomable') && t.style.visibility !== 'hidden' ? t : null;
     let timer = null;
     function place(x, y) {
       const w = box.offsetWidth || 260, h = box.offsetHeight || 260;
@@ -182,20 +182,23 @@
       top = Math.max(8, Math.min(top, innerHeight - h - 8));
       box.style.left = left + 'px'; box.style.top = top + 'px';
     }
+    // A picture inside an open dialog (Counter Desk "Add item") needs the zoom inside that dialog to show on top of it.
+    function home(img) { const host = img.closest('dialog[open]') || document.body; if (box.parentNode !== host) host.appendChild(box); }
     function hide() { clearTimeout(timer); box.style.display = 'none'; box.classList.remove('tap'); box.style.width = box.style.height = ''; }
     document.addEventListener('mouseover', e => {
       const img = pick(e.target); if (!img || box.classList.contains('tap')) return;
       clearTimeout(timer);
-      timer = setTimeout(() => { const side = Math.min(520, Math.max(260, img.offsetWidth * 3)) + 'px'; box.style.width = box.style.height = side; big.src = img.currentSrc || img.src; box.style.display = 'block'; place(e.clientX, e.clientY); }, 120);
+      timer = setTimeout(() => { home(img); const side = Math.min(520, Math.max(260, img.offsetWidth * 3)) + 'px'; box.style.width = box.style.height = side; big.src = img.currentSrc || img.src; box.style.display = 'block'; place(e.clientX, e.clientY); }, 120);
     });
     document.addEventListener('mousemove', e => { if (box.style.display === 'block' && !box.classList.contains('tap')) place(e.clientX, e.clientY); });
     document.addEventListener('mouseout', e => { if (pick(e.target) && !box.classList.contains('tap')) hide(); });
     document.addEventListener('click', e => {
       if (box.classList.contains('tap')) { hide(); e.preventDefault(); e.stopPropagation(); return; }
       const img = pick(e.target);
-      if (img && matchMedia('(hover: none)').matches) {
+      // On a touch screen a tap zooms, except on a Counter Desk tile, where a tap opens the Add item dialog (zoom there).
+      if (img && matchMedia('(hover: none)').matches && !img.closest('.tile')) {
         e.preventDefault(); e.stopPropagation();
-        big.src = img.currentSrc || img.src; box.classList.add('tap'); box.style.display = 'block';
+        home(img); big.src = img.currentSrc || img.src; box.classList.add('tap'); box.style.display = 'block';
       }
     }, true);
     document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });

@@ -5,6 +5,9 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 6), "Picture zoom on the Counter Desk",
+     "Hover a picture on the Counter Desk tiles or in the Add item window to see it big. On a phone or tablet, "
+     "tap the picture in the Add item window.", "sales:counter", ()),
     (date(2026, 12, 6), "Counter Desk: parts first",
      "On the Counter Desk the tiles now go Parts, Minifigs, Instructions, Sets, Gear, Books: "
      "the most used first.", "sales:counter", ()),
