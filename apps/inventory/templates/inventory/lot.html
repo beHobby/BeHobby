@@ -6,6 +6,9 @@
   main { max-width:1280px; }
   .hero { display:flex; gap:16px; align-items:center; }
   .hero img { width:110px; height:88px; object-fit:contain; background:#fff; border-radius:var(--brick-sm); border:1px solid var(--hair); flex:none; }
+  .heropic { display:flex; flex-direction:column; gap:6px; align-items:stretch; flex:none; }
+  .addpics { display:block; text-align:center; font-size:13px; font-weight:700; padding:4px 8px; border-radius:8px; border:1px dashed #CFC9BA; background:var(--soft); color:var(--ink); white-space:nowrap; }
+  .addpics:hover { text-decoration:none; border-color:var(--ink); }
   .hero h2 { margin:0 0 6px; font-size:30px; line-height:1.1; display:block; }
   .hero { align-items:flex-start; flex-wrap:wrap; } .hero .hl { flex:1; min-width:240px; }
   .hchips { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:14px; }
@@ -105,7 +108,8 @@
 </style>{% endblock %}
 {% block content %}
 {% include "inventory/_subnav.html" %}
-<div class="card hero">{% if image %}<img src="{{ image }}" alt="" onerror="this.style.visibility='hidden'">{% endif %}
+<div class="card hero"><div class="heropic">{% if image %}<img class="zoomable" src="{{ image }}" alt="" onerror="this.style.visibility='hidden'">{% endif %}
+  <a class="addpics" href="#pictures" data-tab="pictures" title="Add your own photos of this lot">📷 {% if photos %}Photos <b>{{ photos|length }}</b>{% else %}Add photos{% endif %}</a></div>
   <div class="hl"><h2>{{ lot.item.name|default:"(no name yet)" }}</h2>
     <div class="hchips"><span class="chip big">{{ lot.item.get_item_type_display }} {{ lot.item.number }}</span>
       {{ lot.condition|cond }} {{ lot.get_condition_display }}
@@ -126,7 +130,7 @@
 
 <nav class="ltabs" id="ltabs">
   <a href="#stock" data-tab="stock">Stock &amp; price</a>
-  <a href="#pictures" data-tab="pictures">Pictures <span class="n">{{ photos|length }}</span></a>
+  <a href="#pictures" data-tab="pictures">📷 Pictures <span class="n">{{ photos|length }}</span></a>
   <a href="#price-guide" data-tab="price-guide">Price guide</a>
   {% if lot.item.item_type in 'PM' %}<a href="#sets" data-tab="sets">Sets <span class="n">{% if related_loaded %}{{ in_sets|length }}{% else %}–{% endif %}</span></a>{% endif %}
   {% if lot.item.item_type == 'P' %}<a href="#minifigs" data-tab="minifigs">Minifigures <span class="n">{% if related_loaded %}{{ in_minifigs|length }}{% else %}–{% endif %}</span></a>{% endif %}
@@ -173,7 +177,7 @@
       <td class="num"><input class="cell" type="number" min="0" name="b{{ b.pk }}" value="{{ b.quantity_remaining }}" aria-label="Left in batch"></td></tr>
     {% empty %}<tr><td colspan="4" class="muted">No batches.</td></tr>{% endfor %}
   </table></div>
-  {% if batches %}<div class="inl" style="display:flex;gap:8px"><input class="field" name="reason" placeholder="Reason (wrong invoice, counted, damaged…)" style="flex:1"><button class="btn">Update batches</button></div>{% endif %}</form>
+  {% if batches %}<div class="inl" style="display:flex;gap:8px"><input class="field" name="reason" id="batchreason" placeholder="Reason (wrong invoice, counted, damaged…)" style="flex:1"><button class="btn">Update batches</button></div>{% endif %}</form>
 
 {% if lot.item.item_type == "S" or lot.item.item_type == "M" or lot.item.item_type == "G" %}<form method="post" class="card">{% csrf_token %}<input type="hidden" name="tab" value="stock">
   {% if lot.for_part_out %}<h3>Part-out stock</h3>
@@ -205,14 +209,32 @@
 </form></dialog>
 
 </section>
-<section class="tab" id="tab-pictures"><div class="cols"><div class="card"><h3>Own pictures</h3>
-  <p class="small muted" style="margin-top:-4px">Pictures you take yourself of this lot. The first one is the main picture: BeSync shows it instead of the catalogue picture and sends it to the marketplaces you tick on the right.</p>
+<script>
+  (function () { /* a changed cost needs a reason: ask for it right there, before sending (nothing typed is lost) */
+    const reason = document.getElementById('batchreason'); if (!reason) return;
+    const costs = [...reason.form.querySelectorAll('input[name^="c"]')];
+    const MSG = 'A cost change needs a reason: say why (wrong invoice, shipping added…).';
+    const check = () => {
+      const needed = costs.some(c => c.value.trim() !== c.defaultValue.trim()) && !reason.value.trim();
+      reason.setCustomValidity(needed ? MSG : ''); if (!needed) reason.classList.remove('fieldbad');
+    };
+    costs.forEach(c => c.addEventListener('input', check)); reason.addEventListener('input', check);
+    reason.addEventListener('invalid', () => reason.classList.add('fieldbad'));
+  })();
+</script>
+<section class="tab" id="tab-pictures"><div class="cols"><div class="card"><h3 style="display:flex;align-items:center;gap:10px">Own pictures <button type="button" class="btn primary" style="margin-left:auto;min-height:36px" onclick="document.getElementById('photoin').click()">📷 Add photos</button></h3>
+  <p class="small muted" style="margin-top:-4px">Add as many pictures of this lot as you like. The catalogue picture stays the main one: choose <b>Use as main</b> on one of yours only when it should replace it. The main picture shows in BeSync and goes to the marketplaces you tick on the right.</p>
   <form method="post" enctype="multipart/form-data" id="photoform">{% csrf_token %}<input type="hidden" name="action" value="photo_add"><input type="hidden" name="tab" value="pictures">
   <div class="pgrid">
-    {% for p in photos %}<div class="pcard">{% if forloop.first %}<span class="main">Main</span>{% endif %}
+    <div class="pcard">{% if not lot.main_photo_id %}<span class="main">Main</span>{% endif %}
+      <img class="zoomable" src="{{ catalogue_image }}" alt="" onerror="this.style.visibility='hidden'">
+      <span class="small muted">Catalogue picture</span>
+      <div class="acts">{% if lot.main_photo_id %}<button class="btn soft" name="action" value="photo_catalogue" formnovalidate>Use as main</button>{% endif %}</div>
+    </div>
+    {% for p in photos %}<div class="pcard">{% if p.pk == lot.main_photo_id %}<span class="main">Main</span>{% endif %}
       <img class="zoomable" src="{% url 'inventory:photo' p.pk 'thumb' %}" data-full="{% url 'inventory:photo' p.pk 'full' %}" alt="">
       <span class="small muted">{{ p.width }} × {{ p.height }} · {{ p.created_at|date:"d/m/Y" }}</span>
-      <div class="acts">{% if not forloop.first %}<button class="btn soft" name="action" value="photo_main:{{ p.pk }}" formnovalidate>Make main</button>{% endif %}
+      <div class="acts">{% if p.pk != lot.main_photo_id %}<button class="btn soft" name="action" value="photo_main:{{ p.pk }}" formnovalidate>Use as main</button>{% endif %}
         <a class="btn soft" href="{% url 'inventory:photo' p.pk 'bricklink' %}?download=1" title="800 × 600 JPG, BrickLink's largest size">For BrickLink ↓</a>
         <button class="btn soft" name="action" value="photo_delete:{{ p.pk }}" formnovalidate onclick="return confirm('Delete this picture?')">Delete</button></div>
     </div>{% endfor %}
@@ -222,7 +244,7 @@
 </div>
 <form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="photo_channels"><input type="hidden" name="tab" value="pictures">
   <h3>Send to</h3>
-  <p class="small muted" style="margin-top:-4px">Only your own pictures are sent, never pictures from another platform.</p>
+  <p class="small muted" style="margin-top:-4px">Only your own picture chosen as main is sent, never pictures from another platform. Without one, the marketplaces keep their catalogue picture.</p>
   <div class="ptargets">{% for t in photo_targets %}<div class="ptarget">
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="send" value="{{ t.channel.pk }}" {% if t.chosen %}checked{% endif %}>
       <span class="mk {{ t.channel.kind|mk_class }}">{{ t.channel.kind|mk_label }}</span> {{ t.channel }}</label>

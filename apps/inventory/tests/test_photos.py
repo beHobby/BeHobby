@@ -26,7 +26,7 @@ def staff(client, django_user_model):
     return client
 
 
-def test_upload_shrinks_and_first_is_main(stock, staff):
+def test_upload_keeps_catalogue_picture_as_main_until_chosen(stock, staff):
     lot = stock["part"]
     url = reverse("inventory:lot", args=[lot.pk])
     r = staff.post(url, {"action": "photo_add", "tab": "pictures", "photos": [_png(), _png(color=(0, 0, 200))]})
@@ -37,14 +37,25 @@ def test_upload_shrinks_and_first_is_main(stock, staff):
     bl = Image.open(io.BytesIO(photos.for_bricklink(first)))
     assert bl.size == (800, 600)
 
+    lot.refresh_from_db()
+    assert photos.main(lot) is None  # Yves: extra pictures; the catalogue picture stays main
+    thumb = reverse("inventory:photo", args=[second.pk, "thumb"])
+    assert thumb not in staff.get(reverse("inventory:list")).content.decode()
+
     staff.post(url, {"action": f"photo_main:{second.pk}"})
+    lot.refresh_from_db()
     assert photos.main(lot).pk == second.pk
-    html = staff.get(reverse("inventory:list")).content.decode()
-    assert reverse("inventory:photo", args=[second.pk, "thumb"]) in html  # own picture on the stock list
+    assert thumb in staff.get(reverse("inventory:list")).content.decode()  # chosen: replaces it on the stock list
     assert staff.get(reverse("inventory:photo", args=[second.pk, "thumb"])).status_code == 200
 
+    staff.post(url, {"action": "photo_catalogue"})
+    lot.refresh_from_db()
+    assert lot.main_photo_id is None
+
+    staff.post(url, {"action": f"photo_main:{second.pk}"})
     staff.post(url, {"action": f"photo_delete:{second.pk}"})
-    assert list(lot.photos.values_list("pk", "position")) == [(first.pk, 0)]
+    lot.refresh_from_db()
+    assert list(lot.photos.values_list("pk", "position")) == [(first.pk, 0)] and lot.main_photo_id is None
 
 
 def test_not_a_picture_is_refused(stock, staff):
@@ -81,11 +92,15 @@ def test_main_picture_goes_to_woocommerce_once(stock, staff):
     lot.refresh_from_db()
     assert lot.photo_channels == sorted([woo.pk, bl.pk])
 
+    fake = FakeWoo()
+    assert channel_photos.push_pending(woo, fake)["sent"] == 0  # no own main picture chosen: nothing sent
+    photos.make_main(p)
+    lot.refresh_from_db()
+
     states = {t["channel"].pk: t for t in channel_photos.targets(lot)}
     assert states[bl.pk]["state"] == "To upload by hand" and not states[bl.pk]["auto"]
     assert states[woo.pk]["auto"]
 
-    fake = FakeWoo()
     assert channel_photos.push_pending(woo, fake)["sent"] == 1
     assert fake.sent == [("10:11", photos.public_url(p))]
     assert channel_photos.push_pending(woo, fake)["sent"] == 0  # unchanged: not sent again
@@ -97,8 +112,20 @@ def test_shadow_channel_sends_nothing(stock):
     lot = stock["part"]
     woo = Channel.objects.create(name="behobby.com", kind=Channel.Kind.WOOCOMMERCE, mode=Channel.Mode.SHADOW)
     Listing.objects.create(lot=lot, channel=woo, external_id="10:11")
-    photos.add(lot, _png())
+    photos.make_main(photos.add(lot, _png()))
     lot.photo_channels = [woo.pk]
     lot.save()
     fake = FakeWoo()
     assert channel_photos.push_pending(woo, fake)["sent"] == 0 and fake.sent == []
+
+
+def test_cost_change_without_reason_changes_nothing_and_points_at_the_field(stock, staff):
+    """Yves: a missing reason must not lose what was typed; the warning goes next to the field."""
+    lot = stock["part"]
+    batch = lot.batches.first()
+    r = staff.post(reverse("inventory:lot", args=[lot.pk]), {
+        "action": "batches", "tab": "stock", f"c{batch.pk}": "0.05", f"b{batch.pk}": "90", "reason": ""}, follow=True)
+    batch.refresh_from_db()
+    assert batch.unit_cost != 0.05 and batch.quantity_remaining == 100  # nothing half-done
+    html = r.content.decode()
+    assert 'class="warning" data-field="reason"' in html and "needs a reason" in html

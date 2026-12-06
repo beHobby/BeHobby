@@ -5,9 +5,13 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 6), "Forgot a field? Your typing stays",
+     "When something is missing (like the reason for a cost change), BeSync now keeps what you typed and shows the "
+     "warning in red right under the field, instead of at the top of the page.", "", ()),
     (date(2026, 12, 6), "Your own pictures on a lot",
-     "A lot page has a Pictures tab: add your own photos (drop them, choose files or use the phone camera). The "
-     "main one shows on the stock list, the lot page and the Counter Desk, and goes to the marketplaces you tick: "
+     "A lot page has a Pictures tab: add as many of your own photos as you like (drop them, choose files or use the "
+     "phone camera). The catalogue picture stays the main one; choose Use as main on one of yours to replace it on "
+     "the stock list, the lot page and the Counter Desk, and on the marketplaces you tick: "
      "behobby.com automatically; BrickLink and BrickOwl by hand (their APIs take no pictures), with a download at "
      "BrickLink's size.", "inventory:list", ()),
     (date(2026, 12, 6), "Picture zoom on the Counter Desk",

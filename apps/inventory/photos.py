@@ -1,8 +1,9 @@
 """Own pictures of a lot (Yves, 6 Dec): taken by the shop, never copied from another platform.
 
 Uploaded on the lot page (from a computer or straight from a phone camera), turned upright, shrunk and kept as
-JPEG. The first picture is the main one: BeSync shows it instead of the catalogue picture, and the marketplaces
-the shop ticks get it where their API allows (see apps/channels/photos.py).
+JPEG. They are extra pictures: the catalogue picture stays the main one unless the shop picks one of its own as
+main (Lot.main_photo). Only then does BeSync show it instead of the catalogue picture, and the marketplaces the
+shop ticks get it where their API allows (see apps/channels/photos.py).
 """
 
 import io
@@ -69,15 +70,11 @@ def add(lot: Lot, upload, user=None) -> LotPhoto:
     )
 
 
-@transaction.atomic
-def make_main(photo: LotPhoto) -> None:
-    others = [p for p in photo.lot.photos.exclude(pk=photo.pk)]
-    photo.position = 0
-    photo.save(update_fields=["position"])
-    for i, p in enumerate(others, start=1):
-        if p.position != i:
-            p.position = i
-            p.save(update_fields=["position"])
+def make_main(photo: LotPhoto | None, lot: Lot | None = None) -> None:
+    """Use this own picture as the lot's main picture; None = back to the catalogue picture."""
+    lot = photo.lot if photo else lot
+    lot.main_photo = photo
+    lot.save(update_fields=["main_photo", "updated_at"])
 
 
 @transaction.atomic
@@ -96,7 +93,8 @@ def for_bricklink(photo: LotPhoto) -> bytes:
 
 
 def main(lot: Lot) -> LotPhoto | None:
-    return lot.photos.first()
+    """The own picture chosen as main, or None when the catalogue picture is the main one."""
+    return lot.main_photo
 
 
 def thumb_url(photo: LotPhoto) -> str:
@@ -117,9 +115,8 @@ def public_base() -> str:
 
 
 def main_thumbs(lot_ids) -> dict[int, str]:
-    """{lot id: thumbnail url of its main picture} for a page of lots, in one query."""
-    seen: dict[int, str] = {}
-    for pk, lot_id in LotPhoto.objects.filter(lot_id__in=list(lot_ids)).order_by("lot_id", "position", "id") \
-            .values_list("pk", "lot_id"):
-        seen.setdefault(lot_id, reverse("inventory:photo", args=[pk, "thumb"]))
-    return seen
+    """{lot id: thumbnail url of the own picture chosen as main} for a page of lots, in one query.
+    Lots without a chosen one are left out: they keep the catalogue picture."""
+    return {lot_id: reverse("inventory:photo", args=[pk, "thumb"])
+            for lot_id, pk in Lot.objects.filter(pk__in=list(lot_ids), main_photo__isnull=False)
+            .values_list("pk", "main_photo_id")}
