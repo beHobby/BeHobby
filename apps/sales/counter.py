@@ -67,13 +67,48 @@ def find_lots(text: str, limit: int = 40):
     return list(qs.distinct().select_related("item", "color").prefetch_related("locations")[:limit])
 
 
-def add(basket: CounterBasket, lot: Lot, quantity: int = 1) -> CounterLine:
-    line = basket.lines.filter(lot=lot).first()
+def add(basket: CounterBasket, lot: Lot, quantity: int = 1, price: Decimal | None = None,
+        comment: str = "") -> CounterLine:
+    """Same lot, same price and no new comment: the quantity goes up; otherwise a line of its own."""
+    price = counter_price(lot) if price is None else price
+    line = basket.lines.filter(lot=lot, unit_price=price).first() if not comment else None
     if line:
         line.quantity += quantity
         line.save(update_fields=["quantity"])
         return line
-    return CounterLine.objects.create(basket=basket, lot=lot, quantity=quantity, unit_price=counter_price(lot))
+    return CounterLine.objects.create(basket=basket, lot=lot, quantity=quantity, unit_price=price,
+                                      comment=comment[:200])
+
+
+SORTS = [("item", "Item number"), ("name", "Name"), ("price", "Price"), ("qty", "Quantity"), ("new", "Newest")]
+TILES_PER_PAGE = 30
+
+
+def browse(get):
+    """Add from inventory (like Bricqer's Storefront picker): lots in stock as picture tiles, with the stock list's
+    filters (type, colour, category, condition, keyword) and a sort. A barcode in the keyword box finds its set."""
+    from dataclasses import replace
+
+    from apps.inventory import browse as stock
+
+    f = stock.Filters.from_request(get)
+    f = replace(f, stock="in", listed="", sort=f.sort if f.sort in dict(SORTS) else "item",
+                dir=f.dir or ("desc" if f.sort in ("qty", "new") else ""))
+    if f.q.isdigit() and len(f.q) >= 8 and CatalogItem.objects.filter(ean=f.q).exists():
+        qs = stock.lots(replace(f, q="")).filter(item__ean=f.q)
+    else:
+        qs = stock.lots(f)
+    qs = qs.exclude(for_part_out=True).filter(status=Lot.Status.ACTIVE)
+    return f, qs
+
+
+def ink_on(rgb: str) -> str:
+    """Black or white text on a colour pill, whichever reads better."""
+    try:
+        r, g, b = (int(rgb[i:i + 2], 16) for i in (0, 2, 4))
+    except (ValueError, TypeError):
+        return "#1A1A22"
+    return "#1A1A22" if (r * 299 + g * 587 + b * 114) / 1000 > 140 else "#fff"
 
 
 @dataclass
@@ -121,7 +156,7 @@ def create_order(basket: CounterBasket, *, payment_method: str, user=None) -> Sa
     short = short_lines(lines)
     if short:
         raise CounterError("Not enough in stock any more: " + ", ".join(
-            f"{l.lot.item.item_type} {l.lot.item.number} ({have} left, {l.quantity} in the basket)" for l, have in short))
+            f"{l.lot.item.label} ({have} left, {l.quantity} in the basket)" for l, have in short))
     ch = channel()
     now = timezone.now()
     total = sum((l.line_total for l in lines), Decimal(0))
@@ -132,7 +167,8 @@ def create_order(basket: CounterBasket, *, payment_method: str, user=None) -> Sa
         grand_total=total, vat_amount=(total - total / vat.factor()).quantize(Decimal("0.01")))
     touched = []
     for l in lines:
-        line = OrderLine.objects.create(order=order, lot=l.lot, description=str(l.lot.item.name)[:300],
+        name = str(l.lot.item.name) + (f" · {l.comment}" if l.comment else "")
+        line = OrderLine.objects.create(order=order, lot=l.lot, description=name[:300],
                                         quantity=l.quantity, unit_price=l.unit_price, vat_rate=vat.rate(),
                                         picked_quantity=l.quantity)
         if _takes_stock(ch, l.lot):

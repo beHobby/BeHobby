@@ -67,3 +67,25 @@ def test_counter_price_follows_marketplace_pricing(stock):
     ch = counter.channel()
     pricing.set_percentages({ch.pk: "90"})
     assert counter.counter_price(stock["set"]) == Decimal("449.99")
+
+
+def test_photo_search_on_counter_desk(staff, db):
+    page = staff.get(reverse("sales:counter")).content.decode()
+    assert 'id="openscan"' in page and "Photo search" in page and "counterMode = true" in page
+    assert "listUrl = '/orders/counter/'" in page  # matches open the Counter Desk search, not the stock list
+
+
+def test_add_from_inventory_tiles_and_dialog(stock, staff, django_user_model):
+    """Like Bricqer's Storefront picker: picture tiles with filters; the dialog sets quantity, price and comment."""
+    page = staff.get(reverse("sales:counter")).content.decode()
+    assert page.count('data-lot=') == 2 and "Add item to basket" in page
+    page = staff.get(reverse("sales:counter"), {"type": "P"}).content.decode()
+    assert page.count('data-lot=') == 1 and 'data-item="Part 3001"' in page and "Black" in page
+    staff.post(reverse("sales:counter") + "?type=P", {"action": f"add:{stock['part'].pk}", "qty": "12",
+                                                     "price": "0,04", "comment": "loose"})
+    line = counter.basket_for(django_user_model.objects.get(username="yves")).lines.get()
+    assert (line.quantity, line.unit_price, line.comment) == (12, Decimal("0.04"), "loose")
+    page = staff.get(reverse("sales:counter"), {"type": "P"}).content.decode()
+    assert "12 in basket" in page
+    staff.post(reverse("sales:counter"), {"action": "create", "payment": "cash"})
+    assert SalesOrder.objects.get().lines.get().description == "Brick 2 x 4 · loose"

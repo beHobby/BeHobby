@@ -153,7 +153,7 @@
 </section>
 <section id="pane-details">
 {% if sources %}<div class="card small"><b>Part-out of {{ sources|length }} set batch{{ sources|length|pluralize:"es" }}</b> <span class="muted">· their cost is the goods total, spread over the parts</span>
-  <ul style="margin:6px 0 0;padding-left:18px">{% for s in sources %}<li>{{ s.quantity }} × {{ s.batch.lot.item.item_type }} {{ s.batch.lot.item.number }} {{ s.batch.lot.item.name }} at {% if s.unit_cost is not None %}{{ s.unit_cost|money }} <span class="vat">excl. VAT</span>{% else %}no cost{% endif %} each, lot <a href="{% url 'inventory:lot' s.batch.lot_id %}">{{ s.batch.lot_id }}</a></li>{% endfor %}</ul>
+  <ul style="margin:6px 0 0;padding-left:18px">{% for s in sources %}<li>{{ s.quantity }} × {{ s.batch.lot.item.label }} {{ s.batch.lot.item.name }} at {% if s.unit_cost is not None %}{{ s.unit_cost|money }} <span class="vat">excl. VAT</span>{% else %}no cost{% endif %} each, lot <a href="{% url 'inventory:lot' s.batch.lot_id %}">{{ s.batch.lot_id }}</a></li>{% endfor %}</ul>
   {% if not has_stock %}<p class="muted" style="margin:6px 0 0">Delete this purchase to put the sets back in stock.</p>{% endif %}</div>{% endif %}
 {% if sets_waiting %}<div class="card small" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><span style="flex:1;min-width:220px"><b>Bought to part out?</b> {{ sets_waiting }} set line{{ sets_waiting|pluralize }} still waiting{% if sets_marked %}, {{ sets_marked }} marked{% endif %}. Marked sets go in stock in a part-out lot of their own: never for sale, ready on the Part out page.</span>
   <button form="main" class="btn soft" name="action" value="allpartout">Mark every set to part out</button></div>{% endif %}
