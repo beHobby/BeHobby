@@ -580,3 +580,11 @@ def test_marketplace_pricing_in_settings(staff, bl_channel, stock):
     assert SyncOutbox.objects.filter(listing__channel=bl_channel).exists()  # the new price goes out
     resp = staff.post("/orders/settings/", {"action": "marketplace_pricing", f"pct_{bl_channel.pk}": "abc"}, follow=True)
     assert "Not a percentage" in resp.content.decode() and channel_price(Decimal("10"), bl_channel) == Decimal("11.50")
+
+
+def test_each_section_lists_newest_order_first(orders):
+    """Yves 6 Dec: on the Orders page every section is newest first."""
+    first, second = orders
+    SalesOrder.objects.filter(pk=first.pk).update(ordered_at=datetime(2026, 12, 1, tzinfo=timezone.utc))
+    SalesOrder.objects.filter(pk=second.pk).update(ordered_at=datetime(2026, 12, 5, tzinfo=timezone.utc))
+    assert [c.order.pk for c in picker.order_groups()["to_pick"]] == [second.pk, first.pk]
