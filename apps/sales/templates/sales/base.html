@@ -94,6 +94,10 @@
   .letter.big { width:56px; height:56px; font-size:28px; }
   .messages { list-style:none; padding:0; margin:0 0 14px; }
   .messages li { padding:10px 16px; border-radius:var(--brick-sm); background:var(--pale); border:1px solid #EAD9A0; margin-bottom:6px; }
+  /* Message colours (Yves 6 Dec): done = green, problem = red, other news stays yellow */
+  .messages li.success { background:#E3F4E9; border-color:#9FD5B2; color:#14532D; }
+  .messages li.success::before { content:"✓"; font-weight:800; margin-right:8px; color:var(--ok, #2E9E5B); }
+  .messages li.warning, .messages li.error { background:#FDECEA; border-color:#F3B8B0; color:#8A1F14; }
   /* A warning about a form shows in that form, next to what is missing (Yves 6 Dec), and the typing is kept */
   .formwarn { display:flex; gap:8px; align-items:flex-start; margin:8px 0; padding:9px 12px; border-radius:10px; background:#FDECEA; border:1px solid #F3B8B0; color:#8A1F14; font-size:14px; font-weight:600; }
   .formwarn::before { content:"!"; flex:none; width:20px; height:20px; border-radius:50%; background:var(--bad, #E63B2E); color:#fff; font-size:13px; font-weight:800; text-align:center; line-height:20px; }

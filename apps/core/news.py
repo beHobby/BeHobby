@@ -7,7 +7,8 @@ from datetime import date
 NEWS = [
     (date(2026, 12, 6), "Forgot a field? Your typing stays",
      "When something is missing (like the reason for a cost change), BeSync now keeps what you typed and shows the "
-     "warning in red right under the field, instead of at the top of the page.", "", ()),
+     "warning in red right under the field, instead of at the top of the page. Saved and done messages are now "
+     "green.", "", ()),
     (date(2026, 12, 6), "Your own pictures on a lot",
      "A lot page has a Pictures tab: add as many of your own photos as you like (drop them, choose files or use the "
      "phone camera). The catalogue picture stays the main one; choose Use as main on one of yours to replace it on "
