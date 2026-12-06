@@ -5,6 +5,10 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 6), "Counter Desk: add from inventory",
+     "The Counter Desk shows your stock as picture tiles (like Bricqer's Storefront): filter by type, condition, "
+     "colour and category, sort, search or scan. Tap a tile to choose the quantity (− / +), change the price and "
+     "add a comment before it goes in the basket.", "sales:counter", ()),
     (date(2026, 12, 5), "Photo search on the Counter Desk",
      "The Counter Desk has the same 📷 Photo search as the stock list (Brickognize): show a piece, minifig or set "
      "to the camera (or your phone) and pick the match to find it in your stock and add it to the basket.",

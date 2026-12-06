@@ -380,6 +380,7 @@ class CounterLine(models.Model):
     lot = models.ForeignKey(Lot, on_delete=models.CASCADE, related_name="+")
     quantity = models.PositiveIntegerField(default=1)
     unit_price = money_field(help_text="EUR incl. VAT, as the customer pays it")
+    comment = models.CharField(max_length=200, blank=True, help_text="Note on the line, kept on the order line")
     added_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

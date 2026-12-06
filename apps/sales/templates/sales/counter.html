@@ -3,7 +3,7 @@
 {% block title %}Counter Desk{% endblock %}
 {% block header %}{% endblock %}
 {% block head %}<style>
-  .cd { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(360px,1fr); gap:18px; align-items:start; }
+  .cd { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(360px,1fr); gap:18px; align-items:start; }
   @media (max-width:980px) { .cd { grid-template-columns:1fr; } }
   .cd .card { padding:16px 18px; }
   .cd h2 { margin:0 0 4px; }
@@ -30,30 +30,71 @@
   .cd .x { background:none; border:0; color:var(--muted); font-size:20px; cursor:pointer; padding:4px 8px; }
   .cd .empty { text-align:center; color:var(--muted); padding:28px 10px; }
   .cd .head { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .cd .find { flex-wrap:wrap; }
+  .cd .fl { display:flex; flex-wrap:wrap; gap:6px; width:100%; }
+  .cd .fl select { font:inherit; font-size:14px; padding:6px 10px; border:1px solid var(--hair); border-radius:999px; background:#fff; max-width:200px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+  .tile { display:flex; flex-direction:column; gap:3px; text-align:left; font:inherit; color:var(--ink); background:#fff; border:1px solid var(--hair);
+          border-radius:12px; padding:10px; cursor:pointer; min-width:0; }
+  .tile:hover { border-color:var(--ink); } .tile.inb { border-color:var(--yellow); box-shadow:0 0 0 2px var(--pale) inset; }
+  .tile .pic { display:flex; align-items:center; justify-content:center; height:96px; }
+  .tile .pic img { max-width:100%; max-height:96px; object-fit:contain; }
+  .tile b { font-size:15px; } .tile .nm { font-size:13px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile .cd2 { display:flex; align-items:center; gap:6px; font-size:12px; } .tile .bin { color:var(--muted); }
+  .pill { display:inline-block; font-size:11.5px; font-weight:700; border-radius:999px; padding:1px 8px; border:1px solid rgba(0,0,0,.12);
+          white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; text-align:center; }
+  .tile .ft { display:flex; justify-content:space-between; align-items:baseline; margin-top:2px; font-size:14px; } .tile .pr { font-weight:700; }
+  .tile .ft small { color:var(--muted); } .pill[hidden] { display:none; }
+  .pager { display:flex; justify-content:center; align-items:center; gap:10px; margin-top:12px; }
+  dialog.addlot { width:min(520px, calc(100vw - 24px)); padding:0; border:1px solid var(--hair); border-radius:16px; }
+  dialog.addlot::backdrop { background:rgba(26,26,34,.55); }
+  .addlot .bar { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid var(--hair); }
+  .addlot .bar h3 { margin:0; } .addlot .x { font-size:22px; background:none; border:0; cursor:pointer; }
+  .addlot .who2 { display:flex; gap:14px; margin:14px 16px; padding:12px; border:1px solid var(--hair); border-radius:12px; }
+  .addlot .who2 .pic { flex:none; width:110px; height:90px; display:flex; align-items:center; justify-content:center; }
+  .addlot .who2 img { max-width:110px; max-height:90px; object-fit:contain; }
+  .addlot .row { display:flex; align-items:center; gap:10px; margin:10px 16px; font-weight:700; }
+  .addlot .row > input, .addlot .row .eur, .addlot .row .stepper { margin-left:auto; }
+  .addlot .row input { font:inherit; padding:8px 10px; border:1px solid var(--hair); border-radius:8px; }
+  .addlot .row > input { width:60%; } .addlot .eur input { width:110px; text-align:right; }
+  .addlot .stepper { display:flex; gap:6px; } .addlot .stepper input { width:80px; text-align:center; }
+  .addlot .stepper button { width:40px; font-size:20px; border:1px solid var(--hair); border-radius:8px; background:var(--soft); cursor:pointer; }
+  .addlot .btns { display:flex; justify-content:flex-end; gap:8px; padding:12px 16px; border-top:1px solid var(--hair); }
 </style>{% endblock %}
 {% block content %}
 <div class="phead"><div class="t"><h2>Counter Desk</h2><p class="muted">Sell over the counter or at a fair. Nothing is reserved until you create the order.</p></div>
   <div><button type="button" class="btn soft" onclick="document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()">Full screen</button></div></div>
 <div class="cd">
   <section class="card">
-    <h2>Add items</h2>
-    <form method="get" class="find"><input type="search" name="q" value="{{ q }}" placeholder="3001 red, P3001, a bin or an EAN" autofocus autocomplete="off">
+    <h2>Add from inventory</h2>
+    <form method="get" class="find" id="pick">
+      <input type="search" name="q" value="{{ q }}" placeholder="3001 red, P3001, a bin or an EAN" autofocus autocomplete="off">
       <button class="btn">Search</button>
-      <button type="button" class="btn soft" id="openscan" title="Photo search with Brickognize: show the piece to the camera">📷 Photo</button></form>
-    {% if q %}{% if found %}<table>
-      <tr><th></th><th>Item</th><th>Bin</th><th class="num">Stock</th><th class="num">Price <span class="vat">incl. VAT</span></th><th></th></tr>
-      {% for lot in found %}<tr>
-        <td>{% if lot.image %}<img class="thumb" src="{{ lot.image }}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">{% endif %}</td>
-        <td class="it"><b>{{ lot.item.item_type }} {{ lot.item.number }} {{ lot.condition|cond }}</b><small>{% if lot.color_id %}{{ lot.color.name }} · {% endif %}{{ lot.item.name }}</small></td>
-        <td class="small">{{ lot.bins|default:"–" }}</td>
-        <td class="num">{{ lot.stock }}{% if lot.in_basket %}<br><small class="muted">{{ lot.in_basket }} in basket</small>{% endif %}</td>
-        <td class="num">{{ lot.counter_price|money }}</td>
-        <td class="num"><form method="post" action="?q={{ q|urlencode }}" {% if auto_add %}id="autoadd"{% endif %}>{% csrf_token %}
-          <input class="q" type="number" min="1" max="{{ lot.stock }}" name="n{{ lot.pk }}" value="1">
-          <button class="btn primary" name="action" value="add:{{ lot.pk }}" style="min-height:38px;padding:4px 14px">Add</button></form></td>
-      </tr>{% endfor %}</table>
-    {% else %}<p class="empty">Nothing in stock matches “{{ q }}”.</p>{% endif %}
-    {% else %}<p class="empty">Search your stock or scan a barcode to add it to the basket.</p>{% endif %}
+      <button type="button" class="btn soft" id="openscan" title="Photo search with Brickognize: show the piece to the camera">📷 Photo</button>
+      <div class="fl">
+        <select name="type" aria-label="Type"><option value="">All types</option>{% for v, label, n in types %}<option value="{{ v }}" {% if f.type == v %}selected{% endif %}>{{ label }} ({{ n }})</option>{% endfor %}</select>
+        <select name="condition" aria-label="Condition"><option value="">New + used</option><option value="N" {% if f.condition == "N" %}selected{% endif %}>New</option><option value="U" {% if f.condition == "U" %}selected{% endif %}>Used</option></select>
+        <select name="color" aria-label="Colour"><option value="">All colours</option>{% for c in colors %}<option value="{{ c.color_id }}" {% if f.color == c.color_id %}selected{% endif %}>{{ c.color__name }} ({{ c.n }})</option>{% endfor %}</select>
+        <select name="category" aria-label="Category"><option value="">All categories</option>{% for c in categories %}<option value="{{ c.item__category_id }}" {% if f.category == c.item__category_id %}selected{% endif %}>{{ c.item__category__name }} ({{ c.n }})</option>{% endfor %}</select>
+        <select name="sort" aria-label="Sort">{% for v, label in sorts %}<option value="{{ v }}" {% if f.sort == v %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </div></form>
+    {% if page.object_list %}<div class="tiles">
+      {% for lot in page %}<button type="button" class="tile{% if lot.in_basket %} inb{% endif %}" data-lot="{{ lot.pk }}" data-img="{{ lot.image }}"
+          data-item="{{ lot.item.item_type }} {{ lot.item.number }}" data-name="{{ lot.item.name }}" data-color="{% if lot.color_id %}{{ lot.color.name }}{% endif %}"
+          data-rgb="{{ lot.color.rgb|default:'eee' }}" data-ink="{{ lot.ink }}" data-cond="{{ lot.condition }}" data-qty="{{ lot.qty }}" data-bins="{{ lot.bins }}"
+          data-price="{{ lot.counter_price|floatformat:2 }}" data-inb="{{ lot.in_basket }}">
+        <span class="pic">{% if lot.image %}<img src="{{ lot.image }}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">{% endif %}</span>
+        <b>{{ lot.item.get_item_type_display }} {{ lot.item.number }}</b>
+        <span class="nm">{{ lot.item.name }}</span>
+        <span class="cd2">{{ lot.condition|cond }}{% if lot.bins %}<span class="bin">{{ lot.bins }}</span>{% endif %}</span>
+        {% if lot.color_id %}<span class="pill" style="background:#{{ lot.color.rgb|default:'eee' }};color:{{ lot.ink }}">{{ lot.color.name }}</span>{% endif %}
+        <span class="ft"><span>{{ lot.qty }}{% if lot.in_basket %} <small>· {{ lot.in_basket }} in basket</small>{% endif %}</span><span class="pr">{{ lot.counter_price|money }}</span></span>
+      </button>{% endfor %}</div>
+    {% if page.paginator.num_pages > 1 %}<div class="pager">
+      {% if page.has_previous %}<a class="btn soft" href="?{{ keep }}&page={{ page.previous_page_number }}">‹</a>{% endif %}
+      <span class="muted small">Page {{ page.number }} of {{ page.paginator.num_pages }} · {{ page.paginator.count }} lots</span>
+      {% if page.has_next %}<a class="btn soft" href="?{{ keep }}&page={{ page.next_page_number }}">›</a>{% endif %}</div>{% endif %}
+    {% else %}<p class="empty">Nothing in stock matches{% if q %} “{{ q }}”{% endif %}.</p>{% endif %}
   </section>
 
   <section class="card">
@@ -80,6 +121,40 @@
     </form>
   </section>
 </div>
+<dialog class="addlot" id="addlot"><form method="post" id="addform">{% csrf_token %}
+  <div class="bar"><h3>Add item to basket</h3><button type="button" class="x" onclick="this.closest('dialog').close()" aria-label="Close">×</button></div>
+  <div class="who2"><span class="pic"><img id="al-img" alt=""></span>
+    <div><b id="al-item"></b> <span class="pill" id="al-pill"></span><div class="muted small" id="al-name"></div>
+      <div class="small">Condition: <span id="al-cond"></span></div>
+      <div class="small">Available: <b id="al-qty"></b> <span class="muted" id="al-bins"></span></div></div></div>
+  <label class="row">Quantity <span class="stepper"><button type="button" data-step="-1">−</button><input type="number" name="qty" id="al-n" min="1" value="1"><button type="button" data-step="1">+</button></span></label>
+  <label class="row">Price <span class="vat">incl. VAT</span><span class="eur">€ <input type="text" inputmode="decimal" name="price" id="al-price"></span></label>
+  <label class="row">Comment <input type="text" name="comment" maxlength="200" placeholder="Optional"></label>
+  <div class="btns"><button type="button" class="btn soft" onclick="this.closest('dialog').close()">Cancel</button>
+    <button class="btn primary" name="action" id="al-go" value="">Add to basket</button></div>
+</form></dialog>
+<script>
+  (function () {  /* Add from inventory: a tile opens the add dialog (quantity, price, comment) */
+    const dlg = document.getElementById('addlot'), $ = id => document.getElementById(id);
+    document.querySelectorAll('.tile').forEach(t => t.addEventListener('click', e => {
+      if (e.target.closest('img') && matchMedia('(hover: hover)').matches && e.detail === 0) return;
+      const d = t.dataset;
+      $('al-img').src = d.img || ''; $('al-item').textContent = d.item; $('al-name').textContent = d.name;
+      $('al-pill').textContent = d.color; $('al-pill').hidden = !d.color;
+      $('al-pill').style.background = '#' + d.rgb; $('al-pill').style.color = d.ink;
+      $('al-cond').textContent = d.cond === 'N' ? 'New' : 'Used';
+      const free = Math.max(+d.qty - (+d.inb || 0), 0);
+      $('al-qty').textContent = d.qty + ' in stock' + (+d.inb ? ', ' + d.inb + ' already in the basket' : '');
+      $('al-bins').textContent = d.bins ? '· bin ' + d.bins : '';
+      $('al-n').value = 1; $('al-n').max = d.qty; $('al-price').value = d.price; $('al-go').value = 'add:' + d.lot;
+      document.getElementById('addform').action = location.search;
+      dlg.showModal(); $('al-n').select();
+    }));
+    dlg.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
+      const n = $('al-n'); n.value = Math.max(1, (+n.value || 1) + (+b.dataset.step));
+    }));
+  })();
+</script>
 {% include "inventory/_photo_search.html" %}
-{% if auto_add %}<script>document.getElementById('autoadd').querySelector('button').click();</script>{% endif %}
+{% if auto_add %}<script>document.querySelector('.tile').click();</script>{% endif %}
 {% endblock %}
