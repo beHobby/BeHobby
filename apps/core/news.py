@@ -5,6 +5,9 @@ Each item: (date, title, text, url name or "" , url args)."""
 from datetime import date
 
 NEWS = [
+    (date(2026, 12, 6), "Counter Desk filters apply at once",
+     "Picking a type, condition, colour, category or sort on the Counter Desk now filters the tiles straight away, "
+     "no Search click needed.", "sales:counter", ()),
     (date(2026, 12, 6), "Part 3001 instead of P 3001",
      "Items now show their type in words, like Bricqer: Part 3001, Set 10365-1, Minifig sw0001a, Gear, Book, "
      "Instruction, Original box. On the stock list, lot pages, purchases, part-outs, the Counter Desk and photo "

@@ -134,6 +134,8 @@
     <button class="btn primary" name="action" id="al-go" value="">Add to basket</button></div>
 </form></dialog>
 <script>
+// Filters and sort apply as soon as one is picked (no Search click).
+document.querySelectorAll("#pick select").forEach(s => s.addEventListener("change", () => s.form.submit()));
   (function () {  /* Add from inventory: a tile opens the add dialog (quantity, price, comment) */
     const dlg = document.getElementById('addlot'), $ = id => document.getElementById(id);
     document.querySelectorAll('.tile').forEach(t => t.addEventListener('click', e => {
