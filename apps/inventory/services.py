@@ -110,10 +110,18 @@ def set_lot_quantity(lot: Lot, total: int, *, kind=StockMovement.Kind.STOCKTAKE,
     return change
 
 
+def _shown(value) -> str:
+    if value is None or value == "":
+        return "–"
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return str(value)[:500]
+
+
 @transaction.atomic
 def update_lot(lot: Lot, *, price=None, user=None, **fields) -> list[str]:
     """Save edits from the lot page. A new price is kept in the price history. Returns what changed."""
-    from .models import LotPriceHistory
+    from .models import LotChange, LotPriceHistory
 
     from .rules import lock_for_comment
 
@@ -121,11 +129,12 @@ def update_lot(lot: Lot, *, price=None, user=None, **fields) -> list[str]:
         fields["price_locked"] = True  # Settings › Inventory: a lot that gets a comment is locked
     changed = []
     if price is not None and price != lot.price:
-        LotPriceHistory.objects.create(lot=lot, old_price=lot.price, new_price=price, source="manual")
+        LotPriceHistory.objects.create(lot=lot, old_price=lot.price, new_price=price, source="manual", user=user)
         lot.price = price
         changed.append("price")
     for name, value in fields.items():
         if getattr(lot, name) != value:
+            LotChange.objects.create(lot=lot, field=name, old=_shown(getattr(lot, name)), new=_shown(value), user=user)
             setattr(lot, name, value)
             changed.append(name)
     if changed:

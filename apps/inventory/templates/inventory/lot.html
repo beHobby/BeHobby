@@ -41,6 +41,13 @@
   @media (max-width:900px) { .cols { grid-template-columns:minmax(0,1fr); } }
   .form { display:grid; grid-template-columns:130px 1fr; gap:10px 14px; align-items:center; }
   .form > label { font-weight:600; font-size:14px; }
+  .hfilter { display:flex; flex-wrap:wrap; gap:10px; align-items:center; } .hfilter .field { width:auto; min-height:36px; padding:4px 10px; }
+  .hchips { display:flex; flex-wrap:wrap; gap:6px; flex-basis:100%; }
+  .hchip { display:inline-flex; gap:6px; align-items:center; padding:4px 11px; border:1px solid var(--hair); border-radius:999px; background:#fff; font-size:13px; cursor:pointer; }
+  .hchip:has(input:checked) { background:var(--ink); border-color:var(--ink); color:#fff; } .hchip input { margin:0; }
+  .htype { font-size:12px; font-weight:700; padding:1px 8px; border-radius:6px; background:var(--soft); white-space:nowrap; }
+  .htype.t-sale { background:#E3F4E9; color:#14532D; } .htype.t-purchase { background:#E6EEFB; color:#1D3F7A; }
+  .htype.t-cost, .htype.t-price { background:#FFF3D6; color:#7A5300; } .htype.t-quantity, .htype.t-partout { background:#FDECEA; color:#8A1F14; }
   .pgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px,1fr)); gap:12px; }
   .pcard { position:relative; display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid var(--hair); border-radius:12px; background:#fff; }
   .pcard img { width:100%; height:150px; object-fit:contain; background:#fff; border-radius:8px; }
@@ -136,7 +143,7 @@
   {% if lot.item.item_type == 'P' %}<a href="#minifigs" data-tab="minifigs">Minifigures <span class="n">{% if related_loaded %}{{ in_minifigs|length }}{% else %}–{% endif %}</span></a>{% endif %}
   {% if lot.item.item_type in 'SMG' %}<a href="#contains" data-tab="contains">Contains <span class="n">{% if contains_list %}{{ market.contains.lots }}{% else %}–{% endif %}</span></a>{% endif %}
   <a href="#marketplaces" data-tab="marketplaces">Marketplaces</a>
-  <a href="#history" data-tab="history">History <span class="n">{{ movements|length|add:cost_changes|length }}</span></a>
+  <a href="#history" data-tab="history">History <span class="n">{{ hist_total }}</span></a>
 </nav>
 <section class="tab" id="tab-stock"><div class="cols"><div>
 <form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="save"><input type="hidden" name="tab" value="stock">
@@ -326,16 +333,29 @@
   {% if lot.managed_by == "bricqer" %}<p class="small muted" style="margin-bottom:0">Ids appear here once BeSync manages this lot.</p>{% endif %}</div>
 
 </section>
-<section class="tab" id="tab-history"><div class="card"><h3>Audit log</h3>
-  <div class="tablecard" style="margin:0 -18px -16px;border-radius:0 0 14px 14px;border-left:0;border-right:0;border-bottom:0"><table class="grid"><tr><th>When</th><th>What</th><th class="num">Change</th><th>Reference / reason</th></tr>
-  {% for m in movements %}<tr><td class="small">{{ m.at|date:"d/m/Y H:i" }}</td>
-    <td>{{ m.get_kind_display }}{% if m.kind == "move" %}: {% if m.from_location %}<span class="loc">{{ m.from_location }}</span>{% endif %}{% if m.from_location and m.to_location %} → {% endif %}{% if m.to_location %}<span class="loc">{{ m.to_location }}</span>{% endif %}{% endif %}</td>
-    <td class="num {% if m.quantity < 0 %}neg{% elif m.quantity > 0 %}pos{% endif %}">{% if m.quantity %}{{ m.quantity|stringformat:"+d" }}{% endif %}</td>
-    <td class="small">{{ m.reference }}{% if m.reason %} · {{ m.reason }}{% endif %}{% if m.user %} <span class="muted">({{ m.user }})</span>{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="4" class="muted">Nothing yet.</td></tr>{% endfor %}
-  {% for c in cost_changes %}{% if forloop.first %}<tr><th colspan="4">Cost corrections</th></tr>{% endif %}<tr><td class="small">{{ c.at|date:"d/m/Y H:i" }}</td><td>Cost, batch {{ c.batch_id }}</td><td class="num">€{{ c.new_unit_cost|floatformat:4 }}</td><td class="small">was {% if c.old_unit_cost is not None %}€{{ c.old_unit_cost|floatformat:4 }}{% else %}no cost{% endif %} · {{ c.reason }}{% if c.user %} <span class="muted">({{ c.user }})</span>{% endif %}</td></tr>{% endfor %}
-  {% for p in prices %}{% if forloop.first %}<tr><th colspan="4">Price changes (incl. VAT)</th></tr>{% endif %}<tr><td class="small">{{ p.at|date:"d/m/Y H:i" }}</td><td>Price</td><td class="num">€{{ p.new_price|floatformat:2 }}</td><td class="small">was €{{ p.old_price|floatformat:2 }} · {{ p.source }}</td></tr>{% endfor %}
-  </table></div></div></section>
+<section class="tab" id="tab-history"><div class="card"><h3>Audit log <span class="r small muted">{% if hist_f.active %}{{ hist|length }}{% if hist_cut %}+{% endif %} of {{ hist_total }} changes{% else %}{{ hist_total }} change{{ hist_total|pluralize }}{% endif %}</span></h3>
+  <form method="get" action="{% url 'inventory:lot' lot.pk %}#history" class="hfilter">
+    <div class="hchips">{% for v, label in hist_types %}<label class="hchip"><input type="checkbox" name="h" value="{{ v }}" {% if v in hist_f.types %}checked{% endif %}> {{ label }}</label>{% endfor %}</div>
+    <label class="small">From <input type="date" name="from" class="field" value="{{ hist_f.from|date:'Y-m-d' }}"></label>
+    <label class="small">To <input type="date" name="to" class="field" value="{{ hist_f.to|date:'Y-m-d' }}"></label>
+    {% if hist_f.active %}<a class="btn soft" href="{% url 'inventory:lot' lot.pk %}#history">Clear</a>{% endif %}
+  </form>
+  <div class="tablecard" style="margin:12px -18px -16px;border-radius:0 0 14px 14px;border-left:0;border-right:0;border-bottom:0"><table class="grid"><tr><th>When</th><th>Type</th><th>What</th><th class="num">Change</th><th>Reference / reason</th><th>Who</th></tr>
+  {% for e in hist %}<tr><td class="small" style="white-space:nowrap">{{ e.at|date:"d/m/Y H:i" }}</td>
+    <td><span class="htype t-{{ e.type }}">{{ e.type_label }}</span></td>
+    <td>{{ e.what }}{% if e.from_location or e.to_location %}: {% if e.from_location %}<span class="loc">{{ e.from_location }}</span>{% endif %}{% if e.from_location and e.to_location %} → {% endif %}{% if e.to_location %}<span class="loc">{{ e.to_location }}</span>{% endif %}{% endif %}</td>
+    <td class="num {{ e.tone }}">{{ e.change }}</td>
+    <td class="small">{{ e.note }}</td>
+    <td class="small">{% if e.user %}<b>{{ e.user }}</b>{% elif e.by_hand %}<span class="muted" title="Changed by hand before BeSync noted who">by hand</span>{% else %}<span class="muted" title="Done by BeSync itself: an order, an import, repricing…">automatic</span>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="muted">{% if hist_f.active %}Nothing matches these filters.{% else %}Nothing yet.{% endif %}</td></tr>{% endfor %}
+  {% if hist_cut %}<tr><td colspan="6" class="small muted">Showing the latest {{ hist|length }}. Narrow the dates to see older changes.</td></tr>{% endif %}
+  </table></div></div>
+<script>
+  (function () { /* History filters apply at once */
+    const f = document.querySelector('.hfilter'); if (!f) return;
+    f.addEventListener('change', () => f.submit());
+  })();
+</script></section>
 {{ location_list|json_script:"locs" }}
 <script>
   const dlg = document.getElementById('move'), newLoc = document.getElementById('new_location'), sum = document.getElementById('movesum'), ok = document.getElementById('moveok');

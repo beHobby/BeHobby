@@ -183,7 +183,7 @@ def run(name: str, parts, user=None) -> tuple[Plan, str]:
             simple = [k for k in c.fields if k not in ("locations", "quantity")]
             if "price" in simple:
                 LotPriceHistory.objects.create(lot=lot, old_price=lot.price, new_price=c.fields["price"][1],
-                                               source="restore")
+                                               source="restore", user=user)
             for k in simple:
                 setattr(lot, k, c.fields[k][1])
             if simple:

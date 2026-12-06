@@ -33,7 +33,7 @@ from apps.purchasing.posting import PostingError, allocate_by_price, post_receip
 from apps.sales.picker import settings_for
 from apps.sales.picking import image_url
 
-from . import backup, browse, brickognize, columns, export, phone, photos, restore, rules
+from . import backup, browse, brickognize, columns, export, history, phone, photos, restore, rules
 from .models import (CostAdjustment, InventorySettings, Lot, LotLocation, LotPhoto, PricingFormula, StockBatch,
                      StockMovement)
 from .services import InsufficientStock, set_batch_quantity, set_locations, update_lot
@@ -401,6 +401,7 @@ def lot_detail(request, pk):
                                      **fields)
                 ean = request.POST.get("ean", "").strip()[:20]
                 if "ean" in request.POST and ean != lot.item.ean:
+                    history.log(lot, "ean", lot.item.ean, ean, request.user)
                     lot.item.ean = ean
                     lot.item.save(update_fields=["ean", "updated_at"])
                     changed.append("ean")
@@ -467,16 +468,20 @@ def lot_detail(request, pk):
                     except photos.PhotoError as exc:
                         messages.warning(request, str(exc))
                 if added:
+                    history.log(lot, "picture", "", f"{added} added", request.user)
                     messages.success(request, f"{added} picture{'s' if added != 1 else ''} added.")
             elif action == "photo_catalogue":
                 photos.make_main(None, lot)
+                history.log(lot, "picture", "own main picture", "catalogue picture is main", request.user)
                 messages.success(request, "The catalogue picture is the main picture again.")
             elif action.startswith("photo_main:") or action.startswith("photo_delete:"):
                 photo = get_object_or_404(LotPhoto, pk=action.split(":", 1)[1], lot=lot)
                 if action.startswith("photo_main:"):
                     photos.make_main(photo)
+                    history.log(lot, "picture", "", f"picture {photo.pk} is main", request.user)
                     messages.success(request, "This picture now replaces the catalogue picture.")
                 else:
+                    history.log(lot, "picture", f"picture {photo.pk}", "deleted", request.user)
                     photos.delete(photo)
                     messages.success(request, "Picture deleted.")
             elif action == "photo_channels":
@@ -541,10 +546,8 @@ def lot_detail(request, pk):
         "profit": excl_vat(lot.price) - avg_cost if avg_cost is not None else None,
         "stock_profit": excl_vat(quantity * lot.price) - cost_value if avg_cost is not None else None,
         "location_list": location_list,
-        "movements": lot.movements.select_related("from_location", "to_location", "user").order_by("-at", "-id")[:40],
+        **_history(lot, request.GET),
         "listings": lot.listings.select_related("channel").order_by("channel__name"),
-        "prices": lot.price_history.all()[:10],
-        "cost_changes": CostAdjustment.objects.filter(batch__lot=lot).select_related("user", "batch").order_by("-at")[:20],
         "market": market.panel(lot.item, lot.color_id, lot.condition, lot.price, _market_for(request)),
         "smart": _smart_price(lot),
         "cost_floor": ((avg_cost * vat.factor()).quantize(Decimal("0.01"), rounding="ROUND_CEILING")
@@ -558,6 +561,14 @@ def lot_detail(request, pk):
 
 
 LOT_TABS = ("stock", "pictures", "price-guide", "sets", "minifigs", "contains", "marketplaces", "history")
+
+
+def _history(lot, get) -> dict:
+    f = history.filters(get)
+    rows, cut = history.events(lot, f)
+    total = (lot.movements.count() + CostAdjustment.objects.filter(batch__lot=lot).count()
+             + lot.price_history.count() + lot.changes.count())
+    return {"hist": rows, "hist_cut": cut, "hist_f": f, "hist_types": history.TYPES, "hist_total": total}
 
 
 def _lot_image(lot) -> str:
