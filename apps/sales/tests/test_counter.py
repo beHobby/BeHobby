@@ -89,3 +89,14 @@ def test_add_from_inventory_tiles_and_dialog(stock, staff, django_user_model):
     assert "12 in basket" in page
     staff.post(reverse("sales:counter"), {"action": "create", "payment": "cash"})
     assert SalesOrder.objects.get().lines.get().description == "Brick 2 x 4 · loose"
+
+
+def test_counter_desk_lists_parts_before_sets(stock, staff):
+    """Yves: the most used types first, Parts, Minifigs, Instructions, Sets, Gear, Books."""
+    from django.http import QueryDict
+
+    _, qs = counter.browse(QueryDict(""))
+    types = [l.item.item_type for l in qs]
+    assert types.index("P") < types.index("S")
+    html = staff.get(reverse("sales:counter")).content.decode()
+    assert html.index('<option value="P"') < html.index('<option value="S"')

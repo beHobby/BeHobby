@@ -80,6 +80,9 @@ def add(basket: CounterBasket, lot: Lot, quantity: int = 1, price: Decimal | Non
                                       comment=comment[:200])
 
 
+# Most used first (Yves, 6 Dec): the type list and the "Item number" sort go Parts, Minifigs, Instructions, Sets, Gear, Books.
+TYPE_ORDER = ["P", "M", "I", "S", "G", "B", "O", "C"]
+
 SORTS = [("item", "Item number"), ("name", "Name"), ("price", "Price"), ("qty", "Quantity"), ("new", "Newest")]
 TILES_PER_PAGE = 30
 
@@ -99,6 +102,13 @@ def browse(get):
     else:
         qs = stock.lots(f)
     qs = qs.exclude(for_part_out=True).filter(status=Lot.Status.ACTIVE)
+    if f.sort == "item":
+        from django.db.models import Case, IntegerField, Value, When
+        rank = Case(*[When(item__item_type=t, then=Value(i)) for i, t in enumerate(TYPE_ORDER)],
+                    default=Value(len(TYPE_ORDER)), output_field=IntegerField())
+        desc = f.dir == "desc"
+        qs = qs.annotate(type_rank=rank).order_by(*(("-type_rank", "-item__number") if desc else ("type_rank", "item__number")),
+                                                    "color__name", "pk")
     return f, qs
 
 
