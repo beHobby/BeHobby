@@ -66,6 +66,8 @@ class Lot(TimeStamped):
     # take pictures by hand only (their APIs have no picture upload), photo_done = those already uploaded by hand.
     photo_channels = models.JSONField(default=list, blank=True)
     photo_done = models.JSONField(default=list, blank=True)
+    # Empty = the catalogue picture stays the main one (Yves, 6 Dec); the shop picks one of its own to replace it.
+    main_photo = models.ForeignKey("LotPhoto", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
     managed_by = models.CharField(max_length=10, choices=ManagedBy.choices, default=ManagedBy.BRICQER)
     locations = models.ManyToManyField(Location, through="LotLocation", blank=True)
@@ -257,7 +259,8 @@ class StockSnapshot(models.Model):
 
 class LotPhoto(models.Model):
     """A picture the shop took of this lot itself (never one copied from another platform). Kept in the database
-    as JPEG, like the shop logo, so backups hold them. The first one (lowest position) is the main picture."""
+    as JPEG, like the shop logo, so backups hold them. Extra pictures: the catalogue picture stays the main one unless
+    the shop picks one of these as main (Lot.main_photo)."""
 
     lot = models.ForeignKey(Lot, on_delete=models.CASCADE, related_name="photos")
     position = models.PositiveSmallIntegerField(default=0)

@@ -1,4 +1,4 @@
-"""Send a lot's own main picture to the marketplaces the shop ticked on the lot page, where possible.
+"""Send the own picture the shop chose as a lot's main picture to the marketplaces the shop ticked on the lot page, where possible.
 
 * behobby.com (WooCommerce): yes, automatically. WooCommerce downloads the picture from BeSync's public picture
   link and puts it on the lot's variation (WooCommerce has one picture per variation, so the main one).
@@ -48,8 +48,10 @@ def targets(lot: Lot) -> list[dict]:
         listing = listings.get(ch.pk)
         if not chosen:
             state, tone = "Not sent", ""
-        elif not main:
-            state, tone = "No picture yet", ""
+        elif not main and auto:
+            state, tone = "Keeps the catalogue picture (no own main picture chosen)", ""
+        elif not main and not lot.photos.exists():
+            state, tone = "No own pictures yet", ""
         elif auto:
             if listing and listing.photo_error:
                 state, tone = f"Failed: {listing.photo_error}", "warn"
@@ -77,7 +79,7 @@ def push_pending(channel: Channel, adapter, *, limit: int = 100) -> dict:
     if channel.kind not in AUTOMATIC or channel.mode != Channel.Mode.LIVE or adapter is None:
         return out
     lots = Lot.objects.filter(photo_channels__contains=[channel.pk], managed_by=Lot.ManagedBy.OWN,
-                              photos__isnull=False).distinct()
+                              main_photo__isnull=False)
     done = 0
     for lot in lots:
         if done >= limit:

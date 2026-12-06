@@ -461,11 +461,14 @@ def lot_detail(request, pk):
                         messages.warning(request, str(exc))
                 if added:
                     messages.success(request, f"{added} picture{'s' if added != 1 else ''} added.")
+            elif action == "photo_catalogue":
+                photos.make_main(None, lot)
+                messages.success(request, "The catalogue picture is the main picture again.")
             elif action.startswith("photo_main:") or action.startswith("photo_delete:"):
                 photo = get_object_or_404(LotPhoto, pk=action.split(":", 1)[1], lot=lot)
                 if action.startswith("photo_main:"):
                     photos.make_main(photo)
-                    messages.success(request, "Main picture changed.")
+                    messages.success(request, "This picture now replaces the catalogue picture.")
                 else:
                     photos.delete(photo)
                     messages.success(request, "Picture deleted.")
@@ -522,6 +525,7 @@ def lot_detail(request, pk):
     return render(request, "inventory/lot.html", {
         "lot": lot, "image": _lot_image(lot), "batches": batches, "quantity": quantity,
         "photos": list(lot.photos.defer("image", "thumb")), "photo_targets": _photo_targets(lot),
+        "catalogue_image": image_url(lot.item, lot.color_id),
         "avg_cost": avg_cost, "cost_value": cost_value, "ordered": ordered, "reserved_by": reserved_by, "sell_value": quantity * lot.price,
         "low_rule": rules.rule_for(lot.item.item_type, lot.guide_str, rules.low_stock_rules(inv)),
         "drafts": _drafts(), "one_bin": inv.location_strategy == "one", "upper_bins": inv.uppercase_locations,
@@ -551,8 +555,7 @@ LOT_TABS = ("stock", "pictures", "price-guide", "sets", "minifigs", "contains", 
 
 def _lot_image(lot) -> str:
     """The lot's own main picture when it has one, else the catalogue picture."""
-    main = lot.photos.only("pk").first()
-    return photos.thumb_url(main) if main else image_url(lot.item, lot.color_id)
+    return photos.thumb_url(lot.main_photo) if lot.main_photo_id else image_url(lot.item, lot.color_id)
 
 
 def _photo_targets(lot) -> list[dict]:
