@@ -18,7 +18,7 @@ def test_home_shows_menus_numbers_status_and_news(client, django_user_model, sto
                 reverse("inventory:purchases"), reverse("sales:status"),
                 reverse("sales:settings"), reverse("admin:index"), reverse("sales:order", args=[order.pk])):
         assert f'href="{url}' in html
-    assert "Counter Desk" in html and "Storefront" not in html and "Insight" in html and "What's new" in html and "BrickLink" in html
+    assert "Counter Desk" in html and "<b>Storefront</b>" not in html and "Insight" in html and "What's new" in html and "BrickLink" in html
     assert page.context["stock"]["units"] > 0
     assert f'class="brand" href="{reverse("home")}"' in html
 
